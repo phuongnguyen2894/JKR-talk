@@ -261,8 +261,60 @@ api.get('/public/news', guestLimit, wrap((req, res) => {
   res.json({ news: rows.map((n) => ({ ...newsTexts(n, req.query.lang), id: n.id, imageUrl: newsImgs(n)[0] || null, imageUrls: newsImgs(n), pinned: !!n.pinned, edited: !!n.edited, createdAt: n.created_at, hearts: newsHearts(n.id) })) });
 }));
 
+
+// ---- Chia sẻ một chạm từ X vào Đẩy trend ------------------------------------------------
+// iPhone: Phím tắt (Shortcuts) trong menu Chia sẻ của X gọi POST /api/share/trend với header x-share-key.
+// Android: app cài trên màn hình chính nhận link qua share_target (xem manifest), gửi bằng phiên đăng nhập như bình thường.
+// Khoá chỉ dùng được cho đúng route này; bài vẫn qua mọi luật của Đẩy trend (trùng link, chờ duyệt, giới hạn tốc độ).
+const shareHash = (k) => crypto.createHash('sha256').update(String(k)).digest('hex');
+const xLinkOf = (text) => {
+  const m = String(text || '').match(/https?:\/\/(?:www\.|mobile\.)?(?:x|twitter)\.com\/([A-Za-z0-9_]{1,15})\/status\/(\d{5,25})/i);
+  return m ? `https://x.com/${m[1]}/status/${m[2]}` : null;
+};
+const SHARE_MSG = {
+  posted: ['Đã gửi vào Đẩy trend', 'Posted to Boost trend', 'ส่งเข้าดันเทรนด์แล้ว', '已发到推热门', 'Publicado en Impulsar tendencia', 'Publicado em Impulsionar trend'],
+  pending: ['Đã gửi, bài đang chờ admin duyệt', 'Sent; your post is waiting for review', 'ส่งแล้ว โพสต์รออนุมัติ', '已发送，帖子正在等待审核', 'Enviado; tu publicación está en revisión', 'Enviado; sua publicação está em revisão'],
+};
+const shareText = (k, L) => SHARE_MSG[k][['vi', 'en', 'th', 'zh', 'es', 'pt'].indexOf(L)] || SHARE_MSG[k][1];
+api.post('/share/trend', wrap((req, res, next) => {
+  const key = String(req.get('x-share-key') || '').trim();
+  rateLimit(`share:${req.ip}`, 30, 60_000);
+  const u = /^jks_[0-9a-f]{40}$/.test(key) && db.prepare('SELECT id FROM users WHERE share_key_hash = ?').get(shareHash(key));
+  if (!u) throw new HttpError(401, 'Khoá chia sẻ không đúng hoặc đã bị tắt. Hãy tạo khoá mới trong Cài đặt');
+  const user = getUser(u.id);
+  if (!user || user.status !== 'active') throw new HttpError(403, 'Tài khoản đã bị khóa');
+  req.user = user;
+  const link = xLinkOf(req.body?.text) || xLinkOf(req.body?.url);
+  if (!link) throw bad('Không thấy link bài đăng X. Hãy chia sẻ từ một bài đăng trên X');
+  sendShared(req, res, next, link);
+}));
+// gửi link vào Đẩy trend bằng đúng route gửi tin nhắn (cùng mọi luật); trả lời ngắn gọn cho Phím tắt
+function sendShared(req, res, next, link) {
+  const L = langOf(req);
+  req.params = { id: String(trendGroupId()) };
+  req.body = { body: link };
+  const out = { status(c) { this.code = c; return this; }, json(d) { res.status(200).json({ ok: true, pending: !!d.pending, text: shareText(d.pending ? 'pending' : 'posted', L), link }); } };
+  postMessage(req, out, next);
+}
+
 // Mọi route bên dưới cần đăng nhập
 api.use(auth);
+// khoá chia sẻ một chạm: xem có khoá chưa, tạo khoá mới (khoá cũ hết hiệu lực), tắt
+api.get('/me/share-key', wrap((req, res) => res.json({ on: !!db.prepare('SELECT share_key_hash h FROM users WHERE id = ?').get(req.user.id).h })));
+api.post('/me/share-key', wrap((req, res) => {
+  rateLimit(`skey:${req.user.id}`, 10, 3600_000);
+  const key = `jks_${crypto.randomBytes(20).toString('hex')}`;
+  db.prepare('UPDATE users SET share_key_hash = ? WHERE id = ?').run(shareHash(key), req.user.id);
+  log(req.user.id, 'share_key', { reason: 'tạo khoá chia sẻ' });
+  res.json({ on: true, key });
+}));
+api.delete('/me/share-key', wrap((req, res) => { db.prepare('UPDATE users SET share_key_hash = NULL WHERE id = ?').run(req.user.id); res.json({ on: false }); }));
+// Android (share_target) và trang chia sẻ: gửi bằng phiên đăng nhập
+api.post('/share/trend-app', wrap((req, res, next) => {
+  const link = xLinkOf(req.body?.text) || xLinkOf(req.body?.url);
+  if (!link) throw bad('Không thấy link bài đăng X. Hãy chia sẻ từ một bài đăng trên X');
+  sendShared(req, res, next, link);
+}));
 
 api.post('/auth/logout', wrap((req, res) => {
   db.prepare('DELETE FROM sessions WHERE token = ?').run(req.token);
@@ -1174,9 +1226,7 @@ api.get(
   })
 );
 
-api.post(
-  '/groups/:id/messages',
-  wrap((req, res) => {
+const postMessage = wrap((req, res) => {
     rateLimit(`msg:${req.user.id}`, 20, 10_000);
     const gid = int(req.params.id);
     autoJoinTopic(gid, req.user.id);
@@ -1251,8 +1301,8 @@ api.post(
         hub.sendMany(memberIds(gid), { type: 'message_preview', groupId: gid, messageId: dto.id, preview: p });
       }).catch(() => {});
     }
-  })
-);
+  });
+api.post('/groups/:id/messages', postMessage);
 
 // Chuyển tiếp tin từ nhóm khác (kể cả chưa tham gia, nếu là nhóm công khai) vào nhóm mình đã tham gia
 api.post(

@@ -2587,3 +2587,36 @@ test('Tỉnh/thành Việt Nam theo ngôn ngữ người xem', async () => {
   assert.equal(groupNameFor(g, 'th'), 'ฮานอย');
   assert.equal(groupNameFor(g, 'vi'), 'Hà Nội');
 });
+
+test('Chia sẻ một chạm từ X: khoá chia sẻ gửi link vào Đẩy trend (Phím tắt iPhone) và route cho app (Android)', async () => {
+  const adm = (await call('POST', '/auth/login', { email: 'admin@jkr.local', password: 'admin12345' })).data;
+  const share = (key, body, lang) => fetch(BASE + '/share/trend', { method: 'POST', headers: { 'content-type': 'application/json', ...(key ? { 'x-share-key': key } : {}), ...(lang ? { 'x-lang': lang } : {}) }, body: JSON.stringify(body) }).then(async (r) => ({ status: r.status, data: await r.json() }));
+  assert.equal((await call('GET', '/me/share-key', null, adm.token)).data.on, false);
+  assert.equal((await share('jks_' + '0'.repeat(40), { text: 'https://x.com/a/status/123456789' })).status, 401);
+  const { key } = (await call('POST', '/me/share-key', null, adm.token)).data;
+  assert.match(key, /^jks_[0-9a-f]{40}$/);
+  assert.equal((await call('GET', '/me/share-key', null, adm.token)).data.on, true);
+  // X chia sẻ kèm chữ và tham số ?s=...: lấy đúng link bài, bỏ tham số
+  const r = await share(key, { text: 'Look at this https://twitter.com/LingOrm_BH/status/2126638000000000001?s=46&t=abc' }, 'en');
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal(r.data.text, 'Posted to Boost trend');
+  assert.equal(r.data.link, 'https://x.com/LingOrm_BH/status/2126638000000000001');
+  // link trùng: lỗi theo ngôn ngữ
+  assert.equal((await share(key, { url: 'https://x.com/LingOrm_BH/status/2126638000000000001' })).status, 409);
+  assert.equal((await share(key, { text: 'no link here' }, 'en')).data.error, 'No X post link found. Share from a post on X');
+  // khoá không dùng được cho route khác
+  assert.equal((await fetch(BASE + '/me', { headers: { 'x-share-key': key } })).status, 401);
+  // Android: gửi bằng phiên đăng nhập
+  const a = await call('POST', '/share/trend-app', { text: 'https://x.com/MagnoliaVer3/status/2126638000000000002' }, adm.token);
+  assert.equal(a.status, 200); assert.equal(a.data.ok, true);
+  // người dưới cấp đăng thẳng: bài chờ duyệt
+  const u = await signup('sharer', 1);
+  const k2 = (await call('POST', '/me/share-key', null, u.token)).data.key;
+  const p = await share(k2, { text: 'https://x.com/someone/status/2126638000000000003' });
+  assert.equal(p.status, 200); assert.equal(p.data.pending, true);
+  // tạo khoá mới: khoá cũ hết hiệu lực; tắt khoá
+  const k3 = (await call('POST', '/me/share-key', null, u.token)).data.key;
+  assert.equal((await share(k2, { text: 'https://x.com/someone/status/2126638000000000004' })).status, 401);
+  await call('DELETE', '/me/share-key', null, u.token);
+  assert.equal((await share(k3, { text: 'https://x.com/someone/status/2126638000000000004' })).status, 401);
+});

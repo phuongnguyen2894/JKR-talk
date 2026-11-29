@@ -190,7 +190,22 @@ function connectWs() {
 }
 
 // ---- boot / logout ---------------------------------------------------------------
+// Android: app trên màn hình chính nhận link từ menu Chia sẻ của X (share_target trong manifest) → ?share_text=...
+// Giữ lại trong sessionStorage để gửi sau khi đăng nhập xong.
+function takeShared() {
+  const q = new URLSearchParams(location.search);
+  const v = ['share_url', 'share_text', 'share_title'].map((k) => q.get(k)).filter(Boolean).join(' ');
+  if (v) { try { sessionStorage.setItem('jkr_share', v); } catch { /* bỏ qua */ } history.replaceState(null, '', `/${location.hash}`); }
+  try { return sessionStorage.getItem('jkr_share'); } catch { return null; }
+}
+async function sendShared(text) {
+  try { sessionStorage.removeItem('jkr_share'); } catch { /* bỏ qua */ }
+  const tg = S.groups.find((g) => g.type === 'trend');
+  if (tg) history.replaceState(null, '', `#/chat/${tg.id}`);
+  try { toast((await api('POST', '/share/trend-app', { text })).text); } catch (e) { fail(e); }
+}
 async function boot() {
+  const shared = takeShared();
   try {
     S.geo ||= await api('GET', '/geo');
     if (!S.token) { startTracking(); return route(); } // khách
@@ -210,6 +225,7 @@ async function boot() {
       try { next = sessionStorage.getItem('jkr_next'); sessionStorage.removeItem('jkr_next'); } catch { /* bỏ qua */ }
       history.replaceState(null, '', next && /^#\/chat\/\d+$/.test(next) ? next : '#/chat');
     }
+    if (shared) await sendShared(shared);
     root.innerHTML = '';
     route();
     showLevelUp(meRes.levelUp);

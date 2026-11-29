@@ -263,9 +263,11 @@ export async function renderSettings(view) {
       <label class="check"><input type="checkbox" id="np" ${u.newsPush ? 'checked' : ''}> ${t('set.newsPush')}</label>
       <label class="check"><input type="checkbox" id="hs" ${u.hideSuggestions ? 'checked' : ''}> ${t('set.hideSug')}</label>
       <button class="btn" id="savepriv">${t('set.savePriv')}</button></section>
+    <section class="card col" id="sharesec"><div class="h2" style="margin:0">${t('sh.title')}</div><p class="small muted" style="margin:0">${t('sh.intro')}</p><div id="shareslot"></div></section>
     <section class="card col"><div class="h2" style="margin:0">${t('set.account')}</div>
       <div class="row wrap">${S.me.role === 'admin' ? '' : `<button class="btn" data-act="report-bug">${t('nav.reportBug')}</button>`}<button class="btn" data-act="logout">${t('set.logout')}</button><button class="btn danger" data-act="delete-account">${t('set.deleteAccount')}</button></div></section>
   </div></div>`;
+  shareSection().catch(() => {});
   pushSectionHtml().then((html) => { const slot = $('#pushslot'); if (slot) slot.outerHTML = html; }).catch(() => {});
   let pendingAvatar;
   $('#avf').onchange = async (e) => {
@@ -533,4 +535,25 @@ export function renderTools(view) {
       <span class="tool-go" aria-hidden="true">${icon('ext', 18)}</span>
       <span class="sr-only">(${tr('pg.newTab')})</span></a>`).join('')}</div>
   </div></div>`;
+}
+
+// Chia sẻ một chạm từ X vào Đẩy trend: Android dùng menu Chia sẻ (share_target), iPhone dùng Phím tắt + khoá chia sẻ
+async function shareSection(key) {
+  const slot = $('#shareslot'); if (!slot) return;
+  const { on } = key ? { on: true } : await api('GET', '/me/share-key');
+  const endpoint = `${location.origin}/api/share/trend`;
+  const copyBtn = (v) => `<button type="button" class="btn" data-shcopy="${esc(v)}">${t('sh.copy')}</button>`;
+  slot.innerHTML = `<div class="col" style="gap:6px"><b>${t('sh.android')}</b><p class="small" style="margin:0">${t('sh.androidSteps')}</p></div>
+    <div class="col" style="gap:6px;margin-top:10px"><b>${t('sh.iphone')}</b>
+      <p class="small muted" style="margin:0">${on ? t('sh.keyOn') : t('sh.keyOff')}</p>
+      ${key ? `<p class="small" style="margin:0">${t('sh.keyShown')}</p><div class="row"><input class="input grow" readonly value="${esc(key)}" aria-label="${t('sh.title')}">${copyBtn(key)}</div>` : ''}
+      <div class="row wrap"><button type="button" class="btn" id="shnew">${on ? t('sh.recreate') : t('sh.create')}</button>${on ? `<button type="button" class="btn" id="shoff">${t('sh.off')}</button>` : ''}</div>
+      <details><summary class="small">${t('sh.howTo')}</summary><ol class="small" style="margin:6px 0 0;padding-left:20px">${[1, 2, 3, 4, 5, 6, 7].map((i) => `<li>${t(`sh.s${i}`)}</li>`).join('')}</ol>
+        <div class="row" style="margin-top:6px"><input class="input grow" readonly value="${esc(endpoint)}" aria-label="URL">${copyBtn(endpoint)}</div></details></div>`;
+  slot.querySelectorAll('[data-shcopy]').forEach((b) => (b.onclick = () => navigator.clipboard?.writeText(b.dataset.shcopy).then(() => toast(t('sh.copied')))));
+  $('#shnew').onclick = async () => {
+    if (on && !(await confirmBox(t('sh.recreate'), t('sh.recreateQ')))) return;
+    try { shareSection((await api('POST', '/me/share-key')).key); } catch (e) { fail(e); }
+  };
+  if ($('#shoff')) $('#shoff').onclick = async () => { try { await api('DELETE', '/me/share-key'); toast(t('sh.offDone')); shareSection(); } catch (e) { fail(e); } };
 }

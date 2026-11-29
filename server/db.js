@@ -248,6 +248,9 @@ try { db.exec('ALTER TABLE users ADD COLUMN is_super INTEGER NOT NULL DEFAULT 0'
 try { db.exec('ALTER TABLE users ADD COLUMN hot_seen INTEGER NOT NULL DEFAULT 0'); } catch { /* đã có cột */ }
 // game_net: lãi/lỗ cộng dồn từ mini game Muay Thai (có thể âm); số dư = coins - coins_spent + game_net, không ảnh hưởng cấp
 try { db.exec('ALTER TABLE users ADD COLUMN game_net INTEGER NOT NULL DEFAULT 0'); } catch { /* đã có cột */ }
+// khoá chia sẻ một chạm (Phím tắt iPhone): chỉ lưu mã băm SHA-256; khoá chỉ dùng được để gửi link bài X vào Đẩy trend
+try { db.exec('ALTER TABLE users ADD COLUMN share_key_hash TEXT'); } catch { /* đã có cột */ }
+try { db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_share_key ON users(share_key_hash) WHERE share_key_hash IS NOT NULL'); } catch { /* bỏ qua */ }
 if (!db.prepare('SELECT 1 FROM users WHERE is_super = 1').get()) db.exec("UPDATE users SET is_super = 1 WHERE role = 'admin'");
 for (const u of db.prepare("SELECT id, display_name FROM users WHERE name_key IS NULL AND status != 'deleted'").all()) {
   try { db.prepare('UPDATE users SET name_key = ? WHERE id = ?').run(nameKey(u.display_name), u.id); } catch { /* trùng cũ: bỏ qua */ }
