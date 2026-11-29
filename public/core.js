@@ -212,7 +212,7 @@ export async function refreshCounters() {
 }
 
 export const isStaff = () => S.me?.role === 'admin' || S.groups.some((g) => (g.type === 'private' ? g.role === 'admin' : g.role === 'mod'));
-export const provinceName = (id) => S.geo?.provinces.find((p) => p.id === id)?.name || '';
+export const provinceName = (id) => { const p = S.geo?.provinces.find((x) => x.id === id); return p?.names?.[getLang()] || p?.name || ''; };
 export const mutedNow = (g) => g.muted && (g.mutedUntil === -1 || g.mutedUntil > Date.now());
 
 // Bảng hành động cho các nút data-act (app.js gắn listener click toàn cục)

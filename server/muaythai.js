@@ -261,7 +261,7 @@ export function mountMuayThai(api, wrap, adminOnly, checkUploadUrl, uploadDir) {
       WHERE m1.user_id = ? AND g.type IN ('private','topic','province','region')`).all(me(req)).map((r) => r.id));
     const rank = { friend: 0, group: 1, none: 2 };
     const users = rows.filter((u) => !isBlockedEither(me(req), u.id)).map((u) => ({
-      id: String(u.id), name: u.display_name, initials: initialsOf(u.display_name), color: avatarHex(u.avatar_color), province: locationOf(u).province,
+      id: String(u.id), name: u.display_name, initials: initialsOf(u.display_name), color: avatarHex(u.avatar_color), province: (({ province, provinceNames }) => provinceNames?.[langOf(req)] || province)(locationOf(u)),
       headUrl: u.avatar_url || defaultHead(), isDefaultHead: !u.avatar_url,
       relation: friends.has(u.id) ? 'friend' : mates.has(u.id) ? 'group' : 'none', self: u.id === me(req),
       canChallenge: u.id !== me(req), // ai cũng nhận được lời thách đấu

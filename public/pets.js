@@ -210,7 +210,7 @@ function drawShop(root) {
       : tr('pt.hintHome', { h: sp.home.name, p: sp.pets.join(', ') });
   const items = cat === 'home' ? sp.home.items : sp[cat];
   root.innerHTML = `<header class="pt-top"><button type="button" class="pt-back" data-pt="shop-close" aria-label="${tr('pt.back')}">‹</button><h1>${tr('pt.shop')}</h1><span class="pt-coin" aria-label="${tr('pt.balance')}">${coinIcon(18)} ${fmt(d.balance)}</span></header>
-    <div class="pt-tabs" role="tablist" aria-label="${tr('pt.speciesAria')}">${d.species.map((x) => `<button type="button" role="tab" aria-selected="${x.id === sp.id}" class="pt-tab" data-pt="shop-sp" data-sp="${x.id}">${esc(x.name)}${x.mine ? '' : ` <small>${tr('pt.notRaised')}</small>`}</button>`).join('')}</div>
+    ${d.species.length > 1 ? `<div class="pt-tabs" role="tablist" aria-label="${tr('pt.speciesAria')}">${d.species.map((x) => `<button type="button" role="tab" aria-selected="${x.id === sp.id}" class="pt-tab" data-pt="shop-sp" data-sp="${x.id}">${esc(x.name)}${x.mine ? '' : ` <small>${tr('pt.notRaised')}</small>`}</button>`).join('')}</div>` : ''}
     <div class="pt-tabs" role="tablist" aria-label="${tr('pt.catAria')}">${CATS.map((id) => `<button type="button" role="tab" aria-selected="${id === cat}" class="pt-tab sub" data-pt="shop-cat" data-cat="${id}">${id === 'home' ? esc(sp.home.name) : catName(id)}</button>`).join('')}</div>
     <p class="pt-sub">${esc(hint)}</p>
     ${cat === 'home' ? `<div class="pt-int"><div class="row between"><span class="pt-sub">${tr('pt.homeArea', { u: d.area.used, t: d.area.total })}</span></div>${bar(Math.min(100, Math.round((d.area.used / d.area.total) * 100)), '#14B8A6')}</div>` : ''}

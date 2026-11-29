@@ -8,7 +8,80 @@ export const REGIONS = [
   { code: 'south', name: 'Miền Nam', short: 'MN' },
 ];
 
-const P = (region, names) => names.map((name) => ({ name, region }));
+// Tên tỉnh/thành theo ngôn ngữ người xem: tiếng Việt | Latinh không dấu (en, es, pt) | tiếng Thái | tiếng Trung.
+// Vài nơi có tên quen riêng cho es/pt (VN_ES_PT). Tên nhóm chat lưu trong DB vẫn là tiếng Việt.
+const VN_NAMES = `Hà Nội|Hanoi|ฮานอย|河内市
+Hải Phòng|Hai Phong|ไฮฟอง|海防市
+Quảng Ninh|Quang Ninh|กว๋างนิญ|广宁省
+Hải Dương|Hai Duong|ไห่เซือง|海阳省
+Hưng Yên|Hung Yen|หึงเอียน|兴安省
+Thái Bình|Thai Binh|ท้ายบิ่ญ|太平省
+Hà Nam|Ha Nam|ห่านาม|河南省
+Nam Định|Nam Dinh|นามดิ่ญ|南定省
+Ninh Bình|Ninh Binh|นิญบิ่ญ|宁平省
+Vĩnh Phúc|Vinh Phuc|หวิญฟุก|永福省
+Bắc Ninh|Bac Ninh|บั๊กนิญ|北宁省
+Bắc Giang|Bac Giang|บั๊กซาง|北江省
+Phú Thọ|Phu Tho|ฟู้เถาะ|富寿省
+Thái Nguyên|Thai Nguyen|ท้ายเงวียน|太原省
+Lạng Sơn|Lang Son|หลั่งเซิน|谅山省
+Cao Bằng|Cao Bang|กาวบั่ง|高平省
+Bắc Kạn|Bac Kan|บั๊กกั๋น|北件省
+Tuyên Quang|Tuyen Quang|เตวียนกวาง|宣光省
+Hà Giang|Ha Giang|ห่าซาง|河江省
+Lào Cai|Lao Cai|หล่าวกาย|老街省
+Yên Bái|Yen Bai|เอียนบ๊าย|安沛省
+Điện Biên|Dien Bien|เดี่ยนเบียน|奠边省
+Lai Châu|Lai Chau|ลายเจิว|莱州省
+Sơn La|Son La|เซินลา|山罗省
+Hòa Bình|Hoa Binh|หว่าบิ่ญ|和平省
+Thanh Hóa|Thanh Hoa|แทญฮว้า|清化省
+Nghệ An|Nghe An|เหงะอาน|乂安省
+Hà Tĩnh|Ha Tinh|ห่าติ๋ญ|河静省
+Quảng Bình|Quang Binh|กว๋างบิ่ญ|广平省
+Quảng Trị|Quang Tri|กว๋างจิ|广治省
+Thừa Thiên Huế|Thua Thien Hue|เถื่อเทียน-เว้|承天顺化省
+Đà Nẵng|Da Nang|ดานัง|岘港市
+Quảng Nam|Quang Nam|กว๋างนาม|广南省
+Quảng Ngãi|Quang Ngai|กว๋างหงาย|广义省
+Bình Định|Binh Dinh|บิ่ญดิ่ญ|平定省
+Phú Yên|Phu Yen|ฟู้เอียน|富安省
+Khánh Hòa|Khanh Hoa|คั้ญฮหว่า|庆和省
+Ninh Thuận|Ninh Thuan|นิญถ่วน|宁顺省
+Bình Thuận|Binh Thuan|บิ่ญถ่วน|平顺省
+Kon Tum|Kon Tum|กอนตูม|昆嵩省
+Gia Lai|Gia Lai|ซาลาย|嘉莱省
+Đắk Lắk|Dak Lak|ดั๊กลั๊ก|多乐省
+Đắk Nông|Dak Nong|ดั๊กนง|得农省
+Lâm Đồng|Lam Dong|เลิมด่ง|林同省
+TP. Hồ Chí Minh|Ho Chi Minh City|นครโฮจิมินห์|胡志明市
+Bình Phước|Binh Phuoc|บิ่ญเฟื้อก|平福省
+Tây Ninh|Tay Ninh|เต็ยนิญ|西宁省
+Bình Dương|Binh Duong|บิ่ญเซือง|平阳省
+Đồng Nai|Dong Nai|ด่งนาย|同奈省
+Bà Rịa - Vũng Tàu|Ba Ria - Vung Tau|บ่าเสียะ-หวุงเต่า|巴地头顿省
+Long An|Long An|ล็องอาน|隆安省
+Tiền Giang|Tien Giang|เตี่ยนซาง|前江省
+Bến Tre|Ben Tre|เบ๊นแจ|槟椥省
+Trà Vinh|Tra Vinh|จ่าวิญ|茶荣省
+Vĩnh Long|Vinh Long|หวิญล็อง|永隆省
+Đồng Tháp|Dong Thap|ด่งท้าป|同塔省
+An Giang|An Giang|อานซาง|安江省
+Kiên Giang|Kien Giang|เกียนซาง|坚江省
+Cần Thơ|Can Tho|เกิ่นเทอ|芹苴市
+Hậu Giang|Hau Giang|เหิ่วซาง|后江省
+Sóc Trăng|Soc Trang|ซ้อกจัง|朔庄省
+Bạc Liêu|Bac Lieu|บักเลียว|薄辽省
+Cà Mau|Ca Mau|ก่าเมา|金瓯省`.split(/\r?\n/).map((l) => l.split('|'));
+const VN_ES_PT = { 'Hà Nội': ['Hanói', 'Hanói'], 'TP. Hồ Chí Minh': ['Ciudad Ho Chi Minh', 'Cidade de Ho Chi Minh'] };
+const namesOf = (vi) => {
+  const r = VN_NAMES.find((x) => x[0] === vi);
+  if (!r) return { vi, en: vi, th: vi, zh: vi, es: vi, pt: vi };
+  const [es, pt] = VN_ES_PT[vi] || [r[1], r[1]];
+  return { vi, en: r[1], th: r[2], zh: r[3], es, pt };
+};
+
+const P = (region, names) => names.map((name) => ({ name, names: namesOf(name), region }));
 
 export const PROVINCES = [
   ...P('north', ['Hà Nội', 'Hải Phòng', 'Quảng Ninh', 'Hải Dương', 'Hưng Yên', 'Thái Bình', 'Hà Nam', 'Nam Định', 'Ninh Bình', 'Vĩnh Phúc', 'Bắc Ninh', 'Bắc Giang', 'Phú Thọ', 'Thái Nguyên', 'Lạng Sơn', 'Cao Bằng', 'Bắc Kạn', 'Tuyên Quang', 'Hà Giang', 'Lào Cai', 'Yên Bái', 'Điện Biên', 'Lai Châu', 'Sơn La', 'Hòa Bình']),
@@ -17,6 +90,8 @@ export const PROVINCES = [
 ].map((p, i) => ({ id: i + 1, ...p }));
 
 export const provinceById = (id) => PROVINCES.find((p) => p.id === Number(id));
+// tên tỉnh/thành Việt Nam theo ngôn ngữ (không có thì tiếng Việt)
+export const provinceNameFor = (p, lang) => p?.names?.[lang] || p?.name || '';
 export const regionByCode = (code) => REGIONS.find((r) => r.code === code);
 
 // ---- Quốc gia trên thế giới (mở rộng đa quốc gia) -------------------------------

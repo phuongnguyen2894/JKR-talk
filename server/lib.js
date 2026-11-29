@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { emojiMeta } from './emoji.js';
 import { pushToUser, PUSH_TYPE_MAP } from './push.js';
 import { db, now } from './db.js';
-import { provinceById, regionByCode, COUNTRY, COUNTRIES, countryByCode, isIntlCountry } from './geo.js';
+import { provinceById, provinceNameFor, regionByCode, COUNTRY, COUNTRIES, countryByCode, isIntlCountry } from './geo.js';
 import { subdivisionOf, subdivisionName } from './geo_sea.js';
 import { nt, regionNameFor, trendNameFor } from './i18n.js';
 
@@ -64,7 +64,7 @@ export function locationOf(u) {
   }
   const p = provinceById(u.province_id);
   const r = p && regionByCode(p.region);
-  return { country: c.name, countryCode: c.code, countryNames: c.names, province: p?.name || null, region: r?.name || null, regionCode: p?.region || null };
+  return { country: c.name, countryCode: c.code, countryNames: c.names, province: p?.name || null, ...(p ? { provinceNames: p.names } : {}), region: r?.name || null, regionCode: p?.region || null };
 }
 
 // Cờ mở các quốc gia ngoài Việt Nam cho mọi người (mặc định tắt: chỉ Admin thấy). Lưu trong app_settings.
@@ -82,6 +82,7 @@ export function groupNameFor(g, lang) {
     const [cc, , slug] = String(g.key || '').split(':');
     const s = cc && cc !== COUNTRY.code ? subdivisionOf(cc, slug) : null;
     if (s) return subdivisionName(s, lang); // tỉnh Thái: người dùng ไทย thấy tên tiếng Thái
+    if (cc === COUNTRY.code) { const p = provinceById(slug); if (p) return provinceNameFor(p, lang); } // tỉnh/thành Việt Nam
   }
   return g.name;
 }

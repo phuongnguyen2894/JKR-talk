@@ -63,7 +63,7 @@ export async function renderRegister(root) {
     </form>
     <p class="small muted">${t('auth.haveAccount')} <a href="#/login" style="color:var(--accent);font-weight:600">${t('auth.login')}</a></p></div></div>`;
   const fillCities = () => {
-    $('#city').innerHTML = provinces.filter((p) => p.region === $('#region').value).map((p) => `<option value="${p.id}">${esc(p.name)}</option>`).join('');
+    $('#city').innerHTML = provinces.filter((p) => p.region === $('#region').value).map((p) => `<option value="${p.id}">${esc(provinceName(p.id))}</option>`).join('');
     hint();
   };
   const hint = () => {
@@ -237,7 +237,7 @@ export async function renderSettings(view) {
   view.innerHTML = `<div class="page"><div class="page-inner">
     <h1>${t('set.title')}</h1>
     <section class="card col"><div class="h2" style="margin:0">${t('set.profile')}</div>
-      <div class="row">${avatar(u, 'lg')}<div class="grow"><div class="small muted">${esc(u.email)}</div><div class="small muted">${esc(u.location.province ? `${u.location.province} · ${u.location.regionCode ? tr(`rg.${u.location.regionCode}`) : u.location.region}` : locText(u.location))}</div></div></div>
+      <div class="row">${avatar(u, 'lg')}<div class="grow"><div class="small muted">${esc(u.email)}</div><div class="small muted">${esc(u.location.province ? `${u.location.provinceNames?.[getLang()] || u.location.province}· ${u.location.regionCode ? tr(`rg.${u.location.regionCode}`) : u.location.region}` : locText(u.location))}</div></div></div>
       <form id="pf" class="col">
         <div class="field"><label for="dn">${t('auth.displayName')}</label><input class="input" id="dn" value="${esc(u.displayName)}" required minlength="2" maxlength="30"></div>
         <div class="field"><label for="lang">${t('lang.label')}</label><select class="input" id="lang">${LANGS.map((l) => `<option value="${l.code}" ${u.language === l.code ? 'selected' : ''}>${l.name}</option>`).join('')}</select></div>

@@ -7,6 +7,7 @@ import { db, tx, now } from './db.js';
 import { HttpError, bad, forbidden, notFound, getUser, rateLimit, isBlockedEither, areFriends, notify, hub, locationOf, log } from './lib.js';
 import { balanceOf } from './levels.js';
 import { langOf, noName } from './i18n.js';
+const provText = (l, L) => l.provinceNames?.[L] || l.province;
 import { MT, validStake, payoutFor, generateScript, fighterView, initialsOf, defaultHead, avatarHex } from './muaythai.js';
 
 export const PVP = { TTL_MS: 30 * 60_000, START_DELAY_MS: 3000, MAX_PENDING_OUT: 5, INVITES_PER_HOUR: 10, PAIR_PER_DAY: 10 };
@@ -64,7 +65,7 @@ const sideOf = (c, uid) => (uid === redId(c) ? 'A' : 'B');
 function userCard(uid, L = 'vi') {
   const u = getUser(uid);
   const own = u && u.status === 'active' ? u.avatar_url : null;
-  return { id: uid, name: u && u.status !== 'deleted' ? u.display_name : noName('user', L), initials: initialsOf(u?.display_name), color: avatarHex(u?.avatar_color), headUrl: own || defaultHead(), province: u ? locationOf(u).province : null };
+  return { id: uid, name: u && u.status !== 'deleted' ? u.display_name : noName('user', L), initials: initialsOf(u?.display_name), color: avatarHex(u?.avatar_color), headUrl: own || defaultHead(), province: u ? provText(locationOf(u), L) : null };
 }
 function dto(c, viewer, L = 'vi') {
   const mine = viewer === c.from_id ? 'from' : 'to';
