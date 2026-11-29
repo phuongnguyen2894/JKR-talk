@@ -111,7 +111,7 @@ function petPanel(p) {
     <div class="pt-stats">${STAT.map(([k, c]) => `<div class="pt-stat"><span>${stN(k)}</span>${bar(p.stats[k], c)}<b>${p.stats[k]}</b></div>`).join('')}</div>
     <p class="pt-sub" style="margin:2px 0">${esc(p.trait)}</p>
     ${habLine(p)}
-    <button type="button" class="pt-btn" data-pt="closet" data-id="${p.id}" aria-expanded="${P.closet === p.id}">👕 ${tr('pt.outfits')}${p.outfit || p.collar ? ` · ${[p.outfit?.name, p.collar?.name].filter(Boolean).map(esc).join(', ')}` : ''}</button>
+    <div class="pt-row2"><button type="button" class="pt-btn" data-pt="closet" data-id="${p.id}" aria-expanded="${P.closet === p.id}">👕 ${tr('pt.outfits')}${p.outfit || p.collar ? ` · ${[p.outfit?.name, p.collar?.name].filter(Boolean).map(esc).join(', ')}` : ''}</button><button type="button" class="pt-btn" data-pt="shop-open" data-cat="food" data-sp="${p.sp}">🛒 ${tr('pt.shopBtn')}</button></div>
     ${P.closet === p.id ? closetHtml(p) : ''}
     <div class="pt-acts">${ACT.map(([a, e]) => `<button type="button" class="pt-act" data-pt="${a}" data-id="${p.id}" data-cd="${cdAt(a)}" ${p.cooldowns[a] > 0 ? 'disabled' : ''}><span aria-hidden="true">${e}</span>${tr(`pt.act.${a}`)}<em class="pt-cd">${p.cooldowns[a] > 0 ? `${Math.ceil(p.cooldowns[a] / 1000)}s` : ''}</em></button>`).join('')}</div>
     ${P.food ? `<div class="pt-foods" role="group" aria-label="${tr('pt.pickFood')}">${P.s.foodsBySp[p.sp].map((f) => `<button type="button" class="pt-food${f.id === p.favFood ? ' fav' : ''}" data-pt="food" data-id="${p.id}" data-food="${f.id}"><span aria-hidden="true">${f.emoji}</span>${esc(f.name)}<small>${LV[p.tastes[f.id]] || ''}</small></button>`).join('')}
@@ -176,7 +176,7 @@ function draw(root) {
   if (P.visit) return drawVisit(root);
   const sel = s.pets.find((p) => p.id === P.sel);
   root.innerHTML = `<header class="pt-top"><a class="pt-back" href="#/games" aria-label="${tr('pt.backGames')}">‹</a><h1>${tr('gm.pets')}${s.beta ? ` <span class="pt-beta">${tr('gm.beta')}</span>` : ''}</h1><span class="pt-coin" aria-label="${tr('pt.balance')}">${coinIcon(18)} ${fmt(s.balance)}</span></header>
-    <button type="button" class="pt-btn block" data-pt="shop-open" data-cat="food">🛒 ${tr('pt.shopBtn')}</button>
+    ${sel ? '' : `<button type="button" class="pt-btn block" data-pt="shop-open" data-cat="food">🛒 ${tr('pt.shopBtn')}</button>`}
     ${sceneHtml(s.pets, { sel: P.sel, home: s.home, habs: s.habitat })}
     ${sel ? petPanel(sel) : ''}
     ${homeCard(s)}

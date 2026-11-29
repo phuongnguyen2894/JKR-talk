@@ -65,6 +65,8 @@
 .pt-btn.danger { color: #B42318; border-color: #FDA29B; }
 .pt-btn.ghost { opacity: .6; }
 .pt-btn.block { width: 100%; }
+.pt-row2 { display: flex; gap: 8px; }
+.pt-row2 .pt-btn { flex: 1 1 0; min-width: 0; }
 .pt-btn:disabled { opacity: .55; cursor: default; }
 .pt-btn small { font-weight: 500; opacity: .7; }
 .pt-next { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
