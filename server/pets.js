@@ -185,7 +185,7 @@ export function checkPetName(raw, exceptPetId = 0, L = 'vi') {
   if (name.length < 2 || name.length > 20) throw bad(ptr(L, 'err.nameLen', 'Tên thú từ 2 đến 20 ký tự'));
   if (!/^[\p{L}\p{N} _.'-]+$/u.test(name)) throw bad(ptr(L, 'err.nameChars', "Tên chỉ gồm chữ, số, dấu cách và các dấu - _ . '"));
   const key = nameKey(name);
-  if (KINDS.some((k) => nameKey(k.name) === key)) throw bad(ptr(L, 'err.nameDefault', 'Không được đặt trùng tên mặc định của các bạn thú'));
+  if (KINDS.some((k) => nameKey(k.name) === key)) throw bad(ptr(L, 'err.nameDefault', 'Không được đặt trùng tên mặc định (Abu, Charsiu, Juad, Tofu, Udon, Uni)'));
   if (db.prepare('SELECT id, name FROM pets WHERE id != ?').all(exceptPetId).some((r) => nameKey(r.name) === key)) throw bad(ptr(L, 'err.nameTaken', 'Tên này đã có bạn thú khác dùng, hãy chọn tên khác'));
   return name;
 }
@@ -248,7 +248,7 @@ const kindL = (L, k) => ({ species: spName(L, k.sp), trait: ptr(L, `trait.${k.id
 const ART = { abu: true };
 // Bạn nào đang cho nhận nuôi (các bạn khác hiện "Sắp ra mắt"). Mặc định chỉ Abu (đã có đủ hình); PETS_OPEN_KINDS=all mở tất cả, hoặc liệt kê mã cách nhau bằng dấu phẩy
 const isOpenKind = (id) => { const v = (process.env.PETS_OPEN_KINDS ?? 'abu').trim(); return v === 'all' || v.split(',').map((x) => x.trim()).includes(id); };
-// Loài hiện trong game (cửa hàng, nhận nuôi): loài có bạn đang mở, cộng loài người này đã nuôi. Loài chưa mở (hiện: chó, rùa) ẩn hẳn, không hiện "Sắp ra mắt".
+// Loài hiện trong cửa hàng: loài có bạn đang mở, cộng loài người này đã nuôi. Loài chưa mở (hiện: chó, rùa) không có trong cửa hàng; danh sách nhận nuôi vẫn hiện "Sắp ra mắt".
 const shownSp = (petKinds) => new Set(KINDS.filter((k) => isOpenKind(k.id) || petKinds.includes(k.id)).map((k) => k.sp));
 const spriteUrl = (kind, stage) => (ART[kind] ? `/pets/${kind}/stage_${stage}.webp` : null);
 // Hoạt hình đã có (theo bạn và giai đoạn): idle, walk, happy. Giai đoạn nào chưa có thì hiển thị hình tĩnh.
@@ -464,8 +464,8 @@ export function mountPets(api, wrap, adminOnly, checkUploadUrl) {
       socialEveryMin: SOCIAL_EVERY / 60_000, social: socialL(L),
       closet: Object.entries(owned(uid)).filter(([k, q]) => q > 0 && /^(outfit|collar):/.test(k) && ITEM[k]).map(([k]) => ({ slot: ITEM[k].cat, id: ITEM[k].id, sp: ITEM[k].sp, name: ptr(L, k, ITEM[k].name), emoji: ITEM[k].emoji })),
       inv: owned(uid), habitat: Object.fromEntries(Object.entries(habTiers(uid)).map(([t, n]) => { const it = SHOP[t].find((x) => x.tier === n); return [t, { tier: n, emoji: it?.emoji || null, name: it ? itemName(L, t, it) : null, slow: Math.round((1 - HAB_MULT[n]) * 100) }]; })), shopFoods: SHOP.food.map((f) => ({ id: f.id, sp: f.sp, name: itemName(L, 'food', f), emoji: f.emoji, food: f.food, fun: f.fun || 0, health: f.health || 0, int: f.int })), shopToys: SHOP.toy.map((x) => ({ id: x.id, sp: x.sp, name: itemName(L, 'toy', x), emoji: x.emoji, fun: x.fun, health: x.health || 0, int: x.int })),
-      kinds: KINDS.filter((k) => isOpenKind(k.id) || mine.has(k.id)).map((k) => ({ id: k.id, name: k.name, ...kindL(L, k), sp: k.sp, emoji: k.emoji, initials: k.initials, color: k.color, fav: k.fav, imageUrl: kinds[k.id] || null, sprite: spriteUrl(k.id, 0), adopted: mine.has(k.id), soon: !isOpenKind(k.id) })),
-      levels: levelsL(L), foodsBySp: freeFoodsL(L), species: Object.keys(SPECIES).filter((id) => shownSp([...mine]).has(id)).map((id) => ({ id, name: spName(L, id) })), stages: stagesL(L), dailyCap: DAILY_GAIN_CAP, beta: petsMode() === 'admin',
+      kinds: KINDS.map((k) => ({ id: k.id, name: k.name, ...kindL(L, k), sp: k.sp, emoji: k.emoji, initials: k.initials, color: k.color, fav: k.fav, imageUrl: kinds[k.id] || null, sprite: spriteUrl(k.id, 0), adopted: mine.has(k.id), soon: !isOpenKind(k.id) })),
+      levels: levelsL(L), foodsBySp: freeFoodsL(L), species: Object.keys(SPECIES).map((id) => ({ id, name: spName(L, id) })), stages: stagesL(L), dailyCap: DAILY_GAIN_CAP, beta: petsMode() === 'admin',
     };
   };
   api.get('/pets', wrap((req, res) => res.json(state(me(req), langOf(req)))));

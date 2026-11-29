@@ -1963,15 +1963,16 @@ test('Nuôi thú: chỉ Admin thử khi chưa mở; chăm sóc, thân thiết, k
   assert.equal((await call('GET', '/pets', null, u.token)).status, 403);
 });
 
-test('Nuôi thú: hiện chỉ nhận nuôi được Abu; chó và rùa ẩn hẳn (không hiện trong nhận nuôi, cửa hàng)', async () => {
+test('Nuôi thú: hiện chỉ nhận nuôi được Abu; các bạn khác "Sắp ra mắt"; cửa hàng chỉ có loài đã mở', async () => {
   const adm = (await call('POST', '/auth/login', { email: 'admin@jkr.local', password: 'admin12345' })).data;
   const u = await signup('petSoon', 1);
   await call('PUT', '/admin/pets/settings', { mode: 'all' }, adm.token);
   const prev = process.env.PETS_OPEN_KINDS; delete process.env.PETS_OPEN_KINDS; // mặc định: chỉ Abu
   try {
     const s = (await call('GET', '/pets', null, u.token)).data;
-    assert.deepEqual(s.kinds.map((k) => k.id), ['abu']);
-    assert.deepEqual(s.species.map((x) => x.id), ['parrot']);
+    assert.deepEqual(s.kinds.filter((k) => !k.soon).map((k) => k.id), ['abu']);
+    assert.equal(s.kinds.filter((k) => k.soon).length, 5);
+    assert.deepEqual(s.kinds.map((k) => k.name), ['Abu', 'Charsiu', 'Juad', 'Tofu', 'Udon', 'Uni']); // theo thứ tự chữ cái
     const shop = (await call('GET', '/pets/shop', null, u.token)).data;
     assert.deepEqual(shop.species.map((x) => x.id), ['parrot']);
     assert.equal((await call('POST', '/pets/shop/buy', { item: 'toy:dog_bong' }, u.token)).status, 400);
@@ -2541,7 +2542,7 @@ test('Nuôi thú theo ngôn ngữ: tên đồ, loài, giai đoạn, tâm trạng
   const get = async (url, lang, method = 'GET', body) => (await fetch(BASE + url, { method, headers: { 'content-type': 'application/json', authorization: `Bearer ${u.token}`, 'x-lang': lang }, body: body ? JSON.stringify(body) : undefined })).json();
   try {
     const bad = await get('/pets/adopt', 'en', 'POST', { kind: 'abu', name: 'Abu' });
-    assert.equal(bad.error, 'You can\'t use a pet\'s default name');
+    assert.equal(bad.error, 'You can\'t use a default name (Abu, Charsiu, Juad, Tofu, Udon, Uni)');
     assert.equal((await call('POST', '/pets/adopt', { kind: 'abu', name: 'Lá Chuối' }, u.token)).status, 201);
     const en = await get('/pets', 'en'), vi = await get('/pets', 'vi'), th = await get('/pets', 'th');
     assert.equal(en.pets[0].species, 'Parrot'); assert.equal(vi.pets[0].species, 'Vẹt'); assert.equal(th.pets[0].species, 'นกแก้ว');

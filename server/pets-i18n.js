@@ -269,6 +269,6 @@ const D = {
   // tên thú
   'err.nameLen': ['Pet names must be 2 to 20 characters', 'ชื่อสัตว์เลี้ยงต้องยาว 2 ถึง 20 ตัวอักษร', '宠物名字需为 2 到 20 个字符', 'El nombre debe tener de 2 a 20 caracteres', 'O nome deve ter de 2 a 20 caracteres'],
   'err.nameChars': ['Names may only contain letters, numbers, spaces and - _ . \'', 'ชื่อใช้ได้เฉพาะตัวอักษร ตัวเลข ช่องว่าง และ - _ . \'', '名字只能包含字母、数字、空格和 - _ . \'', 'El nombre solo puede tener letras, números, espacios y - _ . \'', 'O nome só pode ter letras, números, espaços e - _ . \''],
-  'err.nameDefault': ['You can\'t use a pet\'s default name', 'ห้ามใช้ชื่อเริ่มต้นของสัตว์เลี้ยง', '不能使用宠物的默认名字', 'No puedes usar el nombre predeterminado de una mascota', 'Não dá para usar o nome padrão de um bichinho'],
+  'err.nameDefault': ['You can\'t use a default name (Abu, Charsiu, Juad, Tofu, Udon, Uni)', 'ห้ามใช้ชื่อเริ่มต้น (Abu, Charsiu, Juad, Tofu, Udon, Uni)', '不能使用默认名字（Abu、Charsiu、Juad、Tofu、Udon、Uni）', 'No puedes usar un nombre predeterminado (Abu, Charsiu, Juad, Tofu, Udon, Uni)', 'Não dá para usar um nome padrão (Abu, Charsiu, Juad, Tofu, Udon, Uni)'],
   'err.nameTaken': ['Another pet already has this name; please choose another', 'มีสัตว์เลี้ยงตัวอื่นใช้ชื่อนี้แล้ว โปรดเลือกชื่ออื่น', '这个名字已被其他宠物使用，请换一个', 'Otra mascota ya tiene este nombre; elige otro', 'Outro pet já tem esse nome; escolha outro'],
 };
