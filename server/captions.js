@@ -40,8 +40,9 @@ async function globalTopic() {
 }
 
 // ---- chủ đề theo hashtag (Đẩy trend có từ 2 hashtag: mỗi hashtag là một chat con) ----------------------------------------
-// Admin chọn chủ đề cho từng hashtag; chưa chọn thì tự khớp: chủ đề có đúng hashtag đó trong phần tag/keyword
-// (ưu tiên chủ đề đang bật, rồi chủ đề ít hashtag nhất, tức riêng nhất). Không khớp thì dùng chủ đề chung.
+// Admin chọn chủ đề cho từng hashtag; chưa chọn thì tự khớp: chủ đề ĐANG BẬT có đúng hashtag đó trong phần tag/keyword
+// (nhiều chủ đề khớp thì lấy chủ đề ít hashtag nhất, tức riêng nhất). Chủ đề đã tắt không bao giờ được dùng cho hashtag.
+// Không khớp thì dùng chủ đề chung.
 const kvGet = (k) => db.prepare('SELECT value FROM app_kv WHERE key = ?').get(k)?.value;
 const trendTags = () => { try { const a = JSON.parse(kvGet('trend_tags') || '[]'); return Array.isArray(a) ? a.map(String) : []; } catch { return []; } };
 export const tagTopicMap = () => { try { const o = JSON.parse(kvGet('trend_caption_topics') || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch { return {}; } };
@@ -49,14 +50,14 @@ export const setTagTopicMap = (o) => db.prepare("INSERT OR REPLACE INTO app_kv (
 const hashtagsOf = (t) => (t.tagsAndKeywords || '').split(/\s+/).filter((x) => /^[#＃]/.test(x)).map((x) => x.replace(/^[#＃]+/, '').toLowerCase());
 export function autoTopicFor(topics, tag) {
   const k = String(tag || '').toLowerCase();
-  const hits = topics.filter((t) => hashtagsOf(t).includes(k));
-  hits.sort((a, b) => (!!b.enabled - !!a.enabled) || hashtagsOf(a).length - hashtagsOf(b).length);
+  const hits = topics.filter((t) => t.enabled && hashtagsOf(t).includes(k));
+  hits.sort((a, b) => hashtagsOf(a).length - hashtagsOf(b).length);
   return hits[0] || null;
 }
 async function topicForTag(tag) {
   const topics = await captionTopics();
   const label = tagTopicMap()[tag];
-  return (label && topics.find((t) => t.label === label)) || autoTopicFor(topics, tag) || globalTopic();
+  return (label && topics.find((t) => t.label === label && t.enabled)) || autoTopicFor(topics, tag) || globalTopic(); // chủ đề đã chọn bị tắt bên Vbots: quay về tự khớp
 }
 // chủ đề cho một bài trong Đẩy trend: theo chat con của bài (tin chưa có hashtag hoặc hashtag đã gỡ thì thuộc chat đầu)
 async function activeTopic(messageId) {

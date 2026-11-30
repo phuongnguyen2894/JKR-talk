@@ -512,7 +512,7 @@ api.put('/admin/trend/caption-topic', adminOnly, wrap(async (req, res) => {
     const map = {};
     for (const [tag, l] of Object.entries(b)) {
       const k = String(tag).replace(/^[#＃]+/, ''), label = String(l || '');
-      if (!TAG_RE.test(k) || !has(label)) throw bad('Không có chủ đề caption này');
+      if (!TAG_RE.test(k) || !has(label) || (label && !topics.find((t) => t.label === label).enabled)) throw bad('Không có chủ đề caption này'); // chỉ chủ đề đang bật
       if (label) map[k] = label;
     }
     setTagTopicMap(map);

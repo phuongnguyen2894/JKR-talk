@@ -21,7 +21,8 @@ const capMock = http.createServer((req, res) => {
   res.setHeader('content-type', 'application/json');
   if (req.url === '/api/config') return res.end(JSON.stringify({ topics: [
     { label: 'T1', enabled: true, topic: 've phim', tagsAndKeywords: '#tag1 kw1', charLimit: 120, language: 'vi', allowEmojis: false },
-    { label: 'T2', enabled: false, topic: 've concert', tagsAndKeywords: '#tag2', charLimit: 120, language: 'vi' }] }));
+    { label: 'T2', enabled: false, topic: 've concert', tagsAndKeywords: '#tag2', charLimit: 120, language: 'vi' },
+    { label: 'T3', enabled: true, topic: 've tag2', tagsAndKeywords: '#tag2 #tag9 #tag8', charLimit: 120, language: 'vi' }] }));
   if (req.url === '/api/generate') { let b = ''; req.on('data', (c) => (b += c)); req.on('end', () => { const j = JSON.parse(b || '{}'); res.end(JSON.stringify({ caption: `Caption ${j.topicLabel} số ${++capN}` })); }); return; }
   res.statusCode = 404; res.end('{}');
 }).listen(3997);
@@ -1512,7 +1513,7 @@ test('Đẩy trend: tạo sẵn caption cho link X, mỗi người một caption
   // Admin chọn chủ đề caption
   assert.equal((await call('GET', '/admin/trend/caption-topic', null, users[0].token)).status, 403);
   const topics = (await call('GET', '/admin/trend/caption-topic', null, adm.token)).data;
-  assert.deepEqual(topics.topics.map((t) => t.label), ['T1', 'T2']);
+  assert.deepEqual(topics.topics.map((t) => t.label), ['T1', 'T2', 'T3']);
   assert.equal((await call('PUT', '/admin/trend/caption-topic', { label: 'khong-co' }, adm.token)).status, 400);
   assert.equal((await call('PUT', '/admin/trend/caption-topic', { label: 'T2' }, adm.token)).data.selected, 'T2');
   // đổi chủ đề: link cũ cũng chuyển sang caption của chủ đề mới (caption cũ bị bỏ)
@@ -2675,17 +2676,18 @@ test('caption theo hashtag: mỗi chat hashtag dùng chủ đề caption riêng 
   await call('PUT', '/admin/trend/caption-topic', { label: 'T1' }, adm.token);
   await call('PUT', '/admin/trend/tags', { tags: ['TAG1', 'tag2'] }, adm.token);
   const cfg = (await call('GET', '/admin/trend/caption-topic', null, adm.token)).data;
-  assert.deepEqual(cfg.auto, { TAG1: 'T1', tag2: 'T2' }, 'tự khớp không phân biệt hoa thường, kể cả chủ đề đang tắt');
+  assert.deepEqual(cfg.auto, { TAG1: 'T1', tag2: 'T3' }, 'tự khớp không phân biệt hoa thường; chỉ chủ đề đang bật (T2 riêng hơn nhưng đang tắt)');
   assert.deepEqual(cfg.byTag, { TAG1: '', tag2: '' });
   const p1 = (await call('POST', `/groups/${tg.id}/messages`, { body: 'https://x.com/ct/status/7001', tag: 'TAG1' }, adm.token)).data.message.id;
   const p2 = (await call('POST', `/groups/${tg.id}/messages`, { body: 'https://x.com/ct/status/7002', tag: 'tag2' }, adm.token)).data.message.id;
   assert.ok((await capsOf(p1)).every((t) => /^Caption T1 /.test(t)));
-  assert.ok((await capsOf(p2)).every((t) => /^Caption T2 /.test(t)), 'chat #tag2 dùng chủ đề T2');
-  // Admin chọn đè: #TAG1 dùng T2
+  assert.ok((await capsOf(p2)).every((t) => /^Caption T3 /.test(t)), 'chat #tag2 dùng chủ đề T3');
+  // Admin chọn đè: #TAG1 dùng T3; chủ đề không có hoặc đang tắt thì không chọn được
   assert.equal((await call('PUT', '/admin/trend/caption-topic', { byTag: { TAG1: 'khong-co' } }, adm.token)).status, 400);
-  assert.equal((await call('PUT', '/admin/trend/caption-topic', { byTag: { TAG1: 'T2' } }, adm.token)).status, 200);
-  assert.ok((await capsOf(p1)).every((t) => /^Caption T2 /.test(t)), 'đổi chủ đề thì caption của link cũ tạo lại');
-  assert.equal((await call('GET', '/admin/trend/caption-topic', null, adm.token)).data.byTag.TAG1, 'T2');
+  assert.equal((await call('PUT', '/admin/trend/caption-topic', { byTag: { TAG1: 'T2' } }, adm.token)).status, 400, 'chủ đề đang tắt');
+  assert.equal((await call('PUT', '/admin/trend/caption-topic', { byTag: { TAG1: 'T3' } }, adm.token)).status, 200);
+  assert.ok((await capsOf(p1)).every((t) => /^Caption T3 /.test(t)), 'đổi chủ đề thì caption của link cũ tạo lại');
+  assert.equal((await call('GET', '/admin/trend/caption-topic', null, adm.token)).data.byTag.TAG1, 'T3');
   // một hashtag: quay về chủ đề chung
   await call('PUT', '/admin/trend/tags', { tags: [] }, adm.token);
   await call('PUT', '/admin/trend/caption-topic', { byTag: {}, label: '' }, adm.token);

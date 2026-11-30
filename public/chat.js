@@ -153,15 +153,17 @@ actions['tags-edit'] = () => {
   const topicOpts = (sel) => topics.map((t) => `<option value="${esc(t.label)}" ${t.label === sel ? 'selected' : ''}>${esc(t.label)}${t.enabled ? ` (${tr('ch.enabled')})` : ''}</option>`).join('');
   // tự khớp như máy chủ: chủ đề có đúng hashtag đó, ưu tiên chủ đề đang bật rồi chủ đề ít hashtag nhất
   const hashOf = (t) => (t.tags || '').split(/\s+/).filter((x) => /^[#＃]/.test(x)).map((x) => x.replace(/^[#＃]+/, '').toLowerCase());
-  const autoOf = (tag) => topics.filter((t) => hashOf(t).includes(tag.toLowerCase())).sort((a, b) => (!!b.enabled - !!a.enabled) || hashOf(a).length - hashOf(b).length)[0]?.label || '';
+  const autoOf = (tag) => topics.filter((t) => t.enabled && hashOf(t).includes(tag.toLowerCase())).sort((a, b) => hashOf(a).length - hashOf(b).length)[0]?.label || '';
+  const activeOpts = (sel) => topics.filter((t) => t.enabled).map((t) => `<option value="${esc(t.label)}" ${t.label === sel ? 'selected' : ''}>${esc(t.label)}</option>`).join(''); // từng hashtag: chỉ chủ đề đang bật
   // từ 2 hashtag: mỗi hashtag (một chat) chọn một chủ đề caption; 0–1 hashtag: một chủ đề chung như trước
   const drawByTag = () => {
     if (!topics) return;
     for (const s of $$('#capbytag select', m)) byTag[s.dataset.tag] = s.value;
+    for (const k of Object.keys(byTag)) if (!topics.some((t) => t.enabled && t.label === byTag[k])) byTag[k] = ''; // chủ đề đã tắt: về Tự động
     const tags = readTagsIn(), many = tags.length > 1;
     $('#capone', m).hidden = many; $('#capmany', m).hidden = !many;
     if (!many) return;
-    $('#capbytag', m).innerHTML = tags.map((t, i) => { const a = autoOf(t); return `<label class="row" style="gap:8px;align-items:center"><span style="flex:0 0 40%;overflow-wrap:anywhere;font-weight:600">#${esc(t)}</span><select class="input" data-tag="${esc(t)}" id="capt${i}" style="flex:1;min-width:0"><option value="">${esc(a ? tr('ch.capAutoIs', { t: a }) : tr('ch.capAutoNone'))}</option>${topicOpts(byTag[t] || '')}</select></label>`; }).join('');
+    $('#capbytag', m).innerHTML = tags.map((t, i) => { const a = autoOf(t); return `<label class="row" style="gap:8px;align-items:center"><span style="flex:0 0 40%;overflow-wrap:anywhere;font-weight:600">#${esc(t)}</span><select class="input" data-tag="${esc(t)}" id="capt${i}" style="flex:1;min-width:0"><option value="">${esc(a ? tr('ch.capAutoIs', { t: a }) : tr('ch.capAutoNone'))}</option>${activeOpts(byTag[t] || '')}</select></label>`; }).join('');
   };
   api('GET', '/admin/trend/caption-topic').then((r) => {
     capSel = r.selected; topics = r.topics; byTag = { ...(r.byTag || {}) }; byTag0 = JSON.stringify(byTag);
