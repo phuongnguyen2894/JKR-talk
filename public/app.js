@@ -176,6 +176,7 @@ function connectWs() {
     } else if (ev.type === 'news') { S.unreadNews++; renderSide(); toast(`${t('a.newNews')}: ${ev.news.title}`, 7000); }
     else if (ev.type === 'trend_sub') window.dispatchEvent(new CustomEvent('trend-sub'));
     else if (ev.type === 'trend_caps') window.dispatchEvent(new CustomEvent('trend-caps'));
+    else if (ev.type === 'trend_tags') window.dispatchEvent(new CustomEvent('trend-tags', { detail: ev.tags }));
     else if (ev.type === 'mt_pvp') window.dispatchEvent(new CustomEvent('mt-pvp', { detail: ev }));
     else if (ev.type === 'news_silent') { S.unreadNews++; renderSide(); }
     else if (ev.type === 'hot_new') { if (parseHash().name === 'hot') api('POST', '/hot/seen').catch(() => {}); else { S.unreadHot++; renderSide(); } }
@@ -225,7 +226,7 @@ async function boot() {
       try { next = sessionStorage.getItem('jkr_next'); sessionStorage.removeItem('jkr_next'); } catch { /* bỏ qua */ }
       history.replaceState(null, '', next && /^#\/chat\/\d+$/.test(next) ? next : '#/chat');
     }
-    if (shared) await sendShared(shared);
+    if (shared && S.me?.role === 'admin') await sendShared(shared); // chia sẻ một chạm: tạm chỉ Admin
     root.innerHTML = '';
     route();
     showLevelUp(meRes.levelUp);

@@ -122,6 +122,13 @@ async function xPreview(u) {
   } catch { return null; }
 }
 
+// Chữ của bài X (để chọn chat theo hashtag khi chia sẻ một chạm); hết 4 giây thì bỏ qua
+export async function xPostText(link) {
+  let u; try { u = new URL(link); } catch { return ''; }
+  const t = await Promise.race([xPreview(u), new Promise((r) => setTimeout(() => r(null), 4000))]);
+  return t?.description || '';
+}
+
 export async function buildPreview(url, uploadDir) {
   let u;
   try { u = new URL(url); } catch { return null; }

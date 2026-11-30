@@ -2343,17 +2343,16 @@ test('dịch bản tin: nhận diện ngôn ngữ, dịch ra 3 ngôn ngữ còn 
   assert.equal(to.body, '');
 });
 
-test('đa quốc gia: tỉnh/thành từng nước, nhóm chỉ tạo khi có người chọn; ẩn với người thường tới khi admin mở', async () => {
+test('đa quốc gia: mở cho mọi người; tỉnh/thành từng nước, nhóm chỉ tạo khi có người chọn', async () => {
   const adm = (await call('POST', '/auth/login', { email: 'admin@jkr.local', password: 'admin12345' })).data;
   const u = await signup('nguoivn', 1);
   const geo = async () => (await (await fetch(BASE + '/geo')).json()).countries;
   const pubGroups = async (lang = 'vi') => (await (await fetch(`${BASE}/public/groups?lang=${lang}`)).json()).groups;
   const disc = async (tok, type) => (await call('GET', `/groups/discover?type=${type}`, null, tok)).data.groups;
   const reg = (email, name, country, subdivision) => call('POST', '/auth/register', { email, password: 'password1', acceptCommunity: true, displayName: name, country, subdivision, language: 'th' });
-  // đang đóng: người thường chỉ thấy Việt Nam; chưa có nhóm nào của nước khác (tạo theo yêu cầu)
-  assert.deepEqual((await geo()).map((c) => c.code), ['VN']);
-  assert.deepEqual((await call('GET', '/me/countries', null, u.token)).data.countries.map((c) => c.code), ['VN']);
-  assert.equal((await reg('th1@test.com', 'Thai Một', 'TH', 'phuket')).status, 400, 'chưa mở thì chưa đăng ký được');
+  // mở sẵn cho mọi người: khách và người thường thấy mọi quốc gia; chưa có nhóm nào của nước khác (tạo theo yêu cầu)
+  assert.ok((await geo()).length > 200);
+  assert.ok((await call('GET', '/me/countries', null, u.token)).data.countries.length > 200, 'người thường chọn được mọi nước');
   assert.deepEqual((await disc(adm.token, 'country')).map((g) => g.name), ['Việt Nam'], 'chưa ai chọn nước nào thì chưa có nhóm');
   const meC = (await call('GET', '/me/countries', null, adm.token)).data.countries;
   assert.ok(meC.length > 200, 'admin thấy mọi quốc gia trên thế giới');
@@ -2364,9 +2363,9 @@ test('đa quốc gia: tỉnh/thành từng nước, nhóm chỉ tạo khi có ng
   assert.equal(meC.find((c) => c.code === 'TH').subdivisions.length, 77);
   assert.equal(meC.find((c) => c.code === 'SG').subdivisions.length, 0);
   assert.equal(meC.find((c) => c.code === 'TH').subdivisions.find((s) => s.code === 'phuket').th, 'ภูเก็ต');
-  // chỉ Admin hệ thống bật được
-  assert.equal((await call('PATCH', '/admin/intl', { public: true }, u.token)).status, 403);
-  assert.equal((await call('PATCH', '/admin/intl', { public: 'yes' }, adm.token)).status, 400);
+  // không còn công tắc đóng/mở; thống kê chỉ Admin hệ thống xem
+  assert.equal((await call('PATCH', '/admin/intl', { public: false }, adm.token)).status, 404);
+  assert.equal((await call('GET', '/admin/intl', null, u.token)).status, 403);
   // admin chọn nhà: nước có tỉnh phải chọn tỉnh hợp lệ
   assert.equal((await call('POST', '/me/home', { country: 'TH', leaveOld: true }, adm.token)).status, 400, 'thiếu tỉnh');
   assert.equal((await call('POST', '/me/home', { country: 'TH', subdivision: 'khong-co', leaveOld: true }, adm.token)).status, 400, 'tỉnh không có');
@@ -2384,22 +2383,24 @@ test('đa quốc gia: tỉnh/thành từng nước, nhóm chỉ tạo khi có ng
   assert.ok(!(await disc(adm.token, 'province')).some((g) => g.name === 'Phuket'));
   const th = (await disc(adm.token, 'country')).find((g) => g.name === 'Thái Lan');
   const cm = (await disc(adm.token, 'province')).find((g) => g.name === 'Chiang Mai');
-  // người thường không thấy, không vào được
-  assert.deepEqual((await disc(u.token, 'country')).map((g) => g.name), ['Việt Nam']);
-  assert.ok(!(await disc(u.token, 'province')).some((g) => g.name === 'Chiang Mai'));
+  // người thường và khách thấy, vào được
+  assert.deepEqual((await disc(u.token, 'country')).map((g) => g.name).sort(), ['Thái Lan', 'Việt Nam']);
+  assert.ok((await disc(u.token, 'province')).some((g) => g.name === 'Chiang Mai'));
   for (const id of [th.id, cm.id]) {
-    assert.equal((await call('GET', `/groups/${id}`, null, u.token)).status, 404);
-    assert.equal((await call('GET', `/groups/${id}/messages`, null, u.token)).status, 404);
-    assert.equal((await call('POST', `/groups/${id}/join`, {}, u.token)).status, 404);
-    assert.equal((await fetch(`${BASE}/public/groups/${id}`)).status, 404);
+    assert.equal((await call('GET', `/groups/${id}`, null, u.token)).status, 200);
+    assert.equal((await call('GET', `/groups/${id}/messages`, null, u.token)).status, 200);
+    assert.equal((await fetch(`${BASE}/public/groups/${id}`)).status, 200);
   }
-  assert.ok(!(await pubGroups()).some((g) => ['Thái Lan', 'Chiang Mai'].includes(g.name)), 'khách không thấy');
+  assert.equal((await call('POST', `/groups/${cm.id}/join`, {}, u.token)).status, 200, 'người thường vào nhóm tỉnh nước khác');
+  assert.ok((await pubGroups()).some((g) => g.name === 'Thái Lan'), 'khách thấy');
   // thành quốc Singapore: không có tỉnh, chọn quốc gia là đủ
   assert.equal((await call('POST', '/me/home', { country: 'SG', leaveOld: true }, adm.token)).status, 200);
   assert.equal((await call('POST', '/me/home', { country: 'VN', provinceId: 1, leaveOld: true }, adm.token)).status, 200, 'admin quay lại Việt Nam, không bị giới hạn 30 ngày');
-  // mở cho mọi người
-  assert.equal((await call('PATCH', '/admin/intl', { public: true }, adm.token)).data.public, true);
-  assert.ok((await geo()).length > 200);
+  // người thường tự chuyển nhà sang Thái Lan
+  const u2 = await signup('nguoivn2', 1);
+  const h2 = await call('POST', '/me/home', { country: 'TH', subdivision: 'chiang-mai', leaveOld: true }, u2.token);
+  assert.equal(h2.status, 200, JSON.stringify(h2.data));
+  assert.equal(h2.data.user.country, 'TH');
   assert.equal((await geo()).find((c) => c.code === 'ID').subdivisions.length, 38);
   assert.equal((await call('GET', `/groups/${th.id}`, null, u.token)).status, 200);
   assert.ok((await pubGroups('zh')).some((g) => g.name === '泰国'), 'tên theo ngôn ngữ khách');
@@ -2444,11 +2445,7 @@ test('đa quốc gia: tỉnh/thành từng nước, nhóm chỉ tạo khi có ng
   assert.equal(st.countries.find((c) => c.code === 'TH').provinces, 77);
   assert.equal(st.countries.find((c) => c.code === 'TH').provinceGroups, 2);
   assert.equal(st.countries.find((c) => c.code === 'ID').provinceGroups, 0, 'Indonesia chưa ai chọn nên chưa có nhóm tỉnh');
-  // đóng lại: ẩn trở lại, cả nhóm tỉnh
-  await call('PATCH', '/admin/intl', { public: false }, adm.token);
-  assert.deepEqual((await geo()).map((c) => c.code), ['VN']);
-  assert.equal((await call('GET', `/groups/${cm.id}`, null, u.token)).status, 404);
-  assert.ok(!(await disc(u.token, 'province')).some((g) => g.name === 'Phuket'));
+  assert.equal(st.public, true);
 });
 
 test('khoá Gemini: chỉ Admin hệ thống; lưu mã hoá, không bao giờ trả lại khoá; ưu tiên khoá nhập trong giao diện; kiểm tra và xoá', async () => {
@@ -2588,7 +2585,7 @@ test('Tỉnh/thành Việt Nam theo ngôn ngữ người xem', async () => {
   assert.equal(groupNameFor(g, 'vi'), 'Hà Nội');
 });
 
-test('Chia sẻ một chạm từ X: khoá chia sẻ gửi link vào Đẩy trend (Phím tắt iPhone) và route cho app (Android)', async () => {
+test('Chia sẻ một chạm từ X (tạm chỉ Admin): khoá chia sẻ gửi link vào Đẩy trend (Phím tắt iPhone) và route cho app (Android)', async () => {
   const adm = (await call('POST', '/auth/login', { email: 'admin@jkr.local', password: 'admin12345' })).data;
   const share = (key, body, lang) => fetch(BASE + '/share/trend', { method: 'POST', headers: { 'content-type': 'application/json', ...(key ? { 'x-share-key': key } : {}), ...(lang ? { 'x-lang': lang } : {}) }, body: JSON.stringify(body) }).then(async (r) => ({ status: r.status, data: await r.json() }));
   assert.equal((await call('GET', '/me/share-key', null, adm.token)).data.on, false);
@@ -2602,21 +2599,70 @@ test('Chia sẻ một chạm từ X: khoá chia sẻ gửi link vào Đẩy tren
   assert.equal(r.data.text, 'Posted to Boost trend');
   assert.equal(r.data.link, 'https://x.com/LingOrm_BH/status/2126638000000000001');
   // link trùng: lỗi theo ngôn ngữ
-  assert.equal((await share(key, { url: 'https://x.com/LingOrm_BH/status/2126638000000000001' })).status, 409);
+  const dup = await share(key, { url: 'https://x.com/LingOrm_BH/status/2126638000000000001' }, 'en');
+  assert.equal(dup.status, 409); assert.match(dup.data.text, /already in Boost trend/); // lỗi cũng có trường text cho thông báo của Phím tắt
+  assert.equal((await share('jks_' + '1'.repeat(40), { text: 'x' }, 'en')).data.text, 'The share key is wrong or turned off. Create a new key in Settings');
   assert.equal((await share(key, { text: 'no link here' }, 'en')).data.error, 'No X post link found. Share from a post on X');
   // khoá không dùng được cho route khác
   assert.equal((await fetch(BASE + '/me', { headers: { 'x-share-key': key } })).status, 401);
   // Android: gửi bằng phiên đăng nhập
   const a = await call('POST', '/share/trend-app', { text: 'https://x.com/MagnoliaVer3/status/2126638000000000002' }, adm.token);
   assert.equal(a.status, 200); assert.equal(a.data.ok, true);
-  // người dưới cấp đăng thẳng: bài chờ duyệt
+  // người thường: chưa được dùng (không tạo khoá, không gửi qua app)
   const u = await signup('sharer', 1);
-  const k2 = (await call('POST', '/me/share-key', null, u.token)).data.key;
-  const p = await share(k2, { text: 'https://x.com/someone/status/2126638000000000003' });
-  assert.equal(p.status, 200); assert.equal(p.data.pending, true);
+  for (const m of ['GET', 'POST', 'DELETE']) assert.equal((await call(m, '/me/share-key', null, u.token)).status, 403, `${m} share-key người thường`);
+  assert.equal((await call('POST', '/share/trend-app', { text: 'https://x.com/someone/status/2126638000000000003' }, u.token)).status, 403);
   // tạo khoá mới: khoá cũ hết hiệu lực; tắt khoá
-  const k3 = (await call('POST', '/me/share-key', null, u.token)).data.key;
-  assert.equal((await share(k2, { text: 'https://x.com/someone/status/2126638000000000004' })).status, 401);
-  await call('DELETE', '/me/share-key', null, u.token);
+  const k3 = (await call('POST', '/me/share-key', null, adm.token)).data.key;
+  assert.equal((await share(key, { text: 'https://x.com/someone/status/2126638000000000004' })).status, 401);
+  await call('DELETE', '/me/share-key', null, adm.token);
   assert.equal((await share(k3, { text: 'https://x.com/someone/status/2126638000000000004' })).status, 401);
+});
+
+test('Đẩy trend nhiều hashtag: mỗi hashtag một chat con; link chỉ đăng một lần trong cả Đẩy trend; tin cũ vào chat đầu', async () => {
+  const { db } = await import('../server/db.js');
+  const adm = (await call('POST', '/auth/login', { email: 'admin@jkr.local', password: 'admin12345' })).data;
+  const u = await signup('tagchat', 1);
+  db.prepare('UPDATE users SET start_done = 1, lvl = 3, lvl_seen = 3 WHERE id = ?').run(u.id);
+  const low = await signup('tagchatlow', 1);
+  const trend = (await call('GET', '/groups/mine', null, u.token)).data.groups.find((g) => g.type === 'trend');
+  const post = (t, body, tag) => call('POST', `/groups/${trend.id}/messages`, { body, ...(tag !== undefined ? { tag } : {}) }, t);
+  const list = async (tag) => (await call('GET', `/groups/${trend.id}/messages?limit=100${tag ? `&tag=${encodeURIComponent(tag)}` : ''}`, null, u.token)).data.messages.map((m) => m.body);
+  await call('PUT', '/admin/trend/tags', { tags: ['OnlyOne'] }, adm.token);
+  // một hashtag: vẫn một chat, không gắn tag
+  const one = await post(u.token, 'https://x.com/tc/status/900', 'OnlyOne');
+  assert.equal(one.status, 201); assert.equal(one.data.message.tag, undefined);
+  assert.ok((await list('OnlyOne')).includes('https://x.com/tc/status/900'), 'một hashtag thì không lọc');
+  // hai hashtag: hai chat
+  await call('PUT', '/admin/trend/tags', { tags: ['TagA', 'TagB'] }, adm.token);
+  const a = await post(u.token, 'https://x.com/tc/status/901', 'TagA');
+  const b = await post(u.token, 'https://x.com/tc/status/902', '#tagb');
+  assert.equal(a.data.message.tag, 'TagA'); assert.equal(b.data.message.tag, 'TagB', 'không phân biệt hoa thường, bỏ dấu #');
+  assert.equal((await post(u.token, 'https://x.com/tc/status/903 #TagB', 'Khong')).data.message.tag, 'TagB', 'hashtag lạ: theo hashtag trong chữ');
+  assert.equal((await post(u.token, 'https://x.com/tc/status/904')).data.message.tag, 'TagA', 'không chọn: chat đầu');
+  const la = await list('TagA'), lb = await list('TagB');
+  assert.ok(la.includes('https://x.com/tc/status/901') && la.includes('https://x.com/tc/status/904'));
+  assert.ok(la.includes('https://x.com/tc/status/900'), 'tin trước khi chia chat nằm ở chat đầu');
+  assert.ok(!la.includes('https://x.com/tc/status/902'));
+  assert.deepEqual(lb, ['https://x.com/tc/status/902', 'https://x.com/tc/status/903 #TagB']);
+  assert.ok((await list()).length >= 5, 'không có tag: thấy tất cả');
+  // link đã có ở chat này thì chat kia cũng không đăng được
+  assert.equal((await post(adm.token, 'https://x.com/tc/status/901', 'TagB')).status, 409);
+  // bài chờ duyệt giữ đúng chat
+  const p = await post(low.token, 'https://x.com/tc/status/905', 'TagB');
+  assert.equal(p.status, 202); assert.equal(p.data.submission.tag, 'TagB');
+  const ok = await call('POST', `/trend/submissions/${p.data.submission.id}/approve`, {}, adm.token);
+  assert.equal(ok.status, 200);
+  assert.ok((await list('TagB')).includes('https://x.com/tc/status/905'));
+  // chuyển tiếp: theo hashtag trong tin gốc
+  const vn = (await call('GET', '/groups/mine', null, u.token)).data.groups.find((g) => g.type === 'country');
+  await call('POST', `/groups/${vn.id}/rules-ack`, {}, u.token);
+  const src = await call('POST', `/groups/${vn.id}/messages`, { body: 'Xem nè https://x.com/tc/status/906 #TagB' }, u.token);
+  const fw = await call('POST', `/messages/${src.data.message.id}/forward`, { groupId: trend.id }, u.token);
+  assert.equal(fw.status, 201); assert.equal(fw.data.message.tag, 'TagB');
+  // gỡ TagB: tin của TagB về chat đầu, không mất
+  await call('PUT', '/admin/trend/tags', { tags: ['TagA', 'TagC'] }, adm.token);
+  assert.ok((await list('TagA')).includes('https://x.com/tc/status/902'));
+  assert.deepEqual(await list('TagC'), []);
+  await call('PUT', '/admin/trend/tags', { tags: [] }, adm.token);
 });

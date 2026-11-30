@@ -67,12 +67,9 @@ export function locationOf(u) {
   return { country: c.name, countryCode: c.code, countryNames: c.names, province: p?.name || null, ...(p ? { provinceNames: p.names } : {}), region: r?.name || null, regionCode: p?.region || null };
 }
 
-// Cờ mở các quốc gia ngoài Việt Nam cho mọi người (mặc định tắt: chỉ Admin thấy). Lưu trong app_settings.
-export const intlPublic = () => db.prepare("SELECT value FROM app_settings WHERE key = 'intl_public'").get()?.value === '1';
-export const setIntlPublic = (on) => db.prepare("INSERT INTO app_settings (key, value) VALUES ('intl_public', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(on ? '1' : '0');
-// Nhóm quốc gia ngoài Việt Nam bị ẩn với người thường khi chưa mở; Admin luôn thấy
-// (nhóm quốc gia và nhóm tỉnh/thành của nước đó; khoá dạng TH hoặc TH:p:chiang-mai)
-export const groupHidden = (g, user) => !!g && ['country', 'province', 'region'].includes(g.type) && isIntlCountry(String(g.key || '').split(':')[0]) && !intlPublic() && user?.role !== 'admin';
+// Đa quốc gia đã mở cho mọi người (từ 2026-11-30): không còn công tắc chỉ Admin thấy.
+// Giữ để các chỗ gọi cũ không phải sửa: không còn nhóm quốc gia nào bị ẩn
+export const groupHidden = () => false;
 // Tên nhóm quốc gia theo ngôn ngữ người xem
 export function groupNameFor(g, lang) {
   if (g.type === 'trend') return trendNameFor(lang);
@@ -86,8 +83,8 @@ export function groupNameFor(g, lang) {
   }
   return g.name;
 }
-// Danh sách quốc gia người này được chọn (Admin: tất cả; người thường: Việt Nam, và các nước khác khi đã mở)
-export const countriesFor = (user) => COUNTRIES.filter((c) => c.code === COUNTRY.code || intlPublic() || user?.role === 'admin');
+// Danh sách quốc gia ai cũng chọn được: mọi nước trên thế giới
+export const countriesFor = () => COUNTRIES;
 
 // Nơi ở (tỉnh/thành + quốc gia): chỉ bạn bè đã kết bạn, chưa chặn nhau, và người đó đang bật chia sẻ mới thấy.
 // Nước khác Việt Nam chưa có cấp tỉnh/thành nên chỉ trả quốc gia.
@@ -295,6 +292,7 @@ export function messageDto(m, viewerId) {
     reactions,
     id: m.id,
     groupId: m.group_id,
+    ...(m.tag ? { tag: m.tag } : {}),
     user: publicUser(author),
     modRole: member?.role === 'mod' ? 'mod' : member?.role === 'admin' ? 'admin' : null,
     body: m.deleted ? '' : m.body,

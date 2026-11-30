@@ -230,12 +230,12 @@ export const ES_PT = {
   "Província / Cidade"
  ],
  "auth.geoHint": [
-  "Por ahora la aplicación solo admite Vietnam. Te unirás automáticamente a 3 grupos: Vietnam, {r}, {c}. Más adelante podrás unirte a otros grupos de regiones o provincias.",
-  "Por enquanto o app só aceita o Vietnã. Você entrará automaticamente em 3 grupos: Vietnã, {r}, {c}. Depois poderá entrar em outros grupos de regiões ou províncias."
+  "Te unirás automáticamente a 3 grupos: Vietnam, {r}, {c}. Más adelante podrás unirte a otros grupos de regiones o provincias.",
+  "Você entrará automaticamente em 3 grupos: Vietnã, {r}, {c}. Depois poderá entrar em outros grupos de regiões ou províncias."
  ],
  "auth.accept": [
-  "JKR talks es solo para fans de <b>Only LingOrm</b>. No se aceptan multi-shippers, fans solo tóxicos ni antis, y los grupos públicos son solo para hablar de LingOrm",
-  "O JKR talks é só para fãs de <b>Only LingOrm</b>. Multi-shippers, fãs só tóxicos e antis não são bem-vindos, e os grupos públicos são apenas para falar de LingOrm"
+  "JKR talks es para fans de <b>Only LingOrm</b>, y los grupos públicos son solo para hablar de Only LingOrm",
+  "O JKR talks é para fãs de <b>Only LingOrm</b>, e os grupos públicos são só para falar de Only LingOrm"
  ],
  "auth.dnPh": [
   "El nombre que verán los demás",

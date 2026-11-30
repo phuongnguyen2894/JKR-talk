@@ -54,7 +54,7 @@ export async function renderRegister(root) {
       <div class="field" id="subfield" hidden><label for="subdiv">${t('auth.city')}</label><select class="input" id="subdiv"></select></div>
       <div class="geo-card" id="geocard">
         <div style="font-weight:700">${t('auth.where')}</div>
-        <div class="field"><label for="region">${t('auth.region')}</label><select class="input" id="region">${regions.map((r) => `<option value="${r.code}">${esc(r.name)}</option>`).join('')}</select></div>
+        <div class="field"><label for="region">${t('auth.region')}</label><select class="input" id="region">${regions.map((r) => `<option value="${r.code}">${esc(tr(`rg.${r.code}`))}</option>`).join('')}</select></div>
         <div class="field"><label for="city">${t('auth.city')}</label><select class="input" id="city"></select></div>
         <div class="small muted" id="geohint"></div>
       </div>
@@ -69,7 +69,7 @@ export async function renderRegister(root) {
   const hint = () => {
     const r = regions.find((x) => x.code === $('#region').value);
     const c = provinces.find((p) => p.id === Number($('#city').value));
-    $('#geohint').textContent = t('auth.geoHint', { r: r.name, c: c?.name });
+    $('#geohint').textContent = t('auth.geoHint', { r: tr(`rg.${r.code}`), c: c ? provinceName(c.id) : '' });
   };
   $('#accept').onchange = (e) => { $('#regbtn').disabled = !e.target.checked; };
   const pickCountry = (keepSub) => {
@@ -253,7 +253,7 @@ export async function renderSettings(view) {
         <button class="btn">${t('set.changePw')}</button></form></section>
     <section class="card col"><div class="h2" style="margin:0">${t('set.home')}</div>
       <p class="small muted">${t('set.homeNote')}${cooldown ? ` <b>${t('set.homeCooldown')}</b>` : ''}</p>
-      <form id="hf" class="col">${myCountries.length > 1 ? `<div class="field"><label for="hc">${t('set.country')}</label><select class="input" id="hc">${countryOptions(myCountries, u.country || 'VN')}</select></div>` : ''}<div class="field" id="hsfield" hidden><label for="hs2">${t('auth.city')}</label><select class="input" id="hs2"></select></div><div class="field" id="hpfield" ${(u.country || 'VN') !== 'VN' ? 'hidden' : ''}><label for="hp">${t('auth.city')}</label><select class="input" id="hp" ${cooldown ? 'disabled' : ''}>${regions.map((r) => `<optgroup label="${esc(r.name)}">${provinces.filter((p) => p.region === r.code).map((p) => `<option value="${p.id}" ${p.id === u.provinceId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</optgroup>`).join('')}</select></div>
+      <form id="hf" class="col">${myCountries.length > 1 ? `<div class="field"><label for="hc">${t('set.country')}</label><select class="input" id="hc">${countryOptions(myCountries, u.country || 'VN')}</select></div>` : ''}<div class="field" id="hsfield" hidden><label for="hs2">${t('auth.city')}</label><select class="input" id="hs2"></select></div><div class="field" id="hpfield" ${(u.country || 'VN') !== 'VN' ? 'hidden' : ''}><label for="hp">${t('auth.city')}</label><select class="input" id="hp" ${cooldown ? 'disabled' : ''}>${regions.map((r) => `<optgroup label="${esc(tr(`rg.${r.code}`))}">${provinces.filter((p) => p.region === r.code).map((p) => `<option value="${p.id}" ${p.id === u.provinceId ? 'selected' : ''}>${esc(provinceName(p.id))}</option>`).join('')}</optgroup>`).join('')}</select></div>
       <button class="btn" ${cooldown ? 'disabled' : ''}>${t('set.changeHome')}</button></form></section>
     <div id="pushslot"></div>
     <section class="card col"><div class="h2" style="margin:0">${t('set.privacy')}</div>
@@ -263,7 +263,7 @@ export async function renderSettings(view) {
       <label class="check"><input type="checkbox" id="np" ${u.newsPush ? 'checked' : ''}> ${t('set.newsPush')}</label>
       <label class="check"><input type="checkbox" id="hs" ${u.hideSuggestions ? 'checked' : ''}> ${t('set.hideSug')}</label>
       <button class="btn" id="savepriv">${t('set.savePriv')}</button></section>
-    <section class="card col" id="sharesec"><div class="h2" style="margin:0">${t('sh.title')}</div><p class="small muted" style="margin:0">${t('sh.intro')}</p><div id="shareslot"></div></section>
+    ${S.me.role === 'admin' ? `<section class="card col" id="sharesec"><div class="h2" style="margin:0">${t('sh.title')}</div><p class="small muted" style="margin:0">${t('sh.intro')}</p><div id="shareslot"></div></section>` : ''}
     <section class="card col"><div class="h2" style="margin:0">${t('set.account')}</div>
       <div class="row wrap">${S.me.role === 'admin' ? '' : `<button class="btn" data-act="report-bug">${t('nav.reportBug')}</button>`}<button class="btn" data-act="logout">${t('set.logout')}</button><button class="btn danger" data-act="delete-account">${t('set.deleteAccount')}</button></div></section>
   </div></div>`;
@@ -494,16 +494,9 @@ async function adminGemini(body) {
 async function adminIntl(body) {
   const r = await api('GET', '/admin/intl');
   body.innerHTML = `<section class="card col"><div class="h2" style="margin:0">Quốc gia trên thế giới</div>
-    <p class="small muted">Việt Nam luôn mở. Các nước khác ${r.public ? '<b>đang mở cho mọi người</b>: ai cũng chọn được khi đăng ký và thấy nhóm quốc gia.' : '<b>đang chỉ Admin thấy</b>: người dùng thường và khách không thấy nhóm và không chọn được khi đăng ký.'}</p>
-    <label class="check"><input type="checkbox" id="ipub" ${r.public ? 'checked' : ''}> Mở các quốc gia ngoài Việt Nam cho mọi người</label>
-    <p class="tiny muted">Để thử trước: vào Cài đặt, mục "Vị trí home", chọn quốc gia (Admin không bị giới hạn 30 ngày), rồi quay lại Việt Nam khi xong. Mỗi nước có nhóm chat cấp quốc gia và nhóm theo tỉnh/thành; nhóm chỉ được tạo khi có người chọn nơi đó.</p>
+    <p class="small muted">Mọi quốc gia đều mở cho mọi người: ai cũng chọn được khi đăng ký và trong Cài đặt. Mỗi nước có nhóm chat cấp quốc gia và nhóm theo tỉnh/thành; nhóm chỉ được tạo khi có người chọn nơi đó.</p>
     <div class="stat-table" role="table" aria-label="Quốc gia">${r.countries.map((c) => `<div class="stat-row" role="row"><span role="cell"><b>${esc(c.names.vi)}</b> <span class="tiny muted" style="display:block">${esc(c.names.en)} · ${esc(c.names.th)} · ${esc(c.names.zh)}</span><span class="tiny muted" style="display:block">${c.provinces ? `${c.provinceGroups}/${c.provinces} nhóm tỉnh/thành đã tạo` : 'Thành quốc: chỉ cấp quốc gia'}</span></span><b role="cell">${c.members.toLocaleString('vi-VN')}</b></div>`).join('')}</div>
     <p class="tiny muted">Danh sách rút gọn: Việt Nam, Đông Nam Á (có cả tỉnh/thành) và các nước đã có thành viên (chỉ cấp quốc gia). Tổng cộng ${r.total} quốc gia có thể chọn. Số bên phải là số thành viên của nhóm quốc gia. Nhóm quốc gia và nhóm tỉnh/thành của các nước ngoài Việt Nam chỉ được tạo khi có người đầu tiên chọn nơi đó.</p></section>`;
-  $('#ipub').onchange = async (e) => {
-    const on = e.target.checked;
-    if (on && !(await confirmBox('Mở các quốc gia cho mọi người?', 'Người dùng mới sẽ chọn được Thái Lan, Indonesia, Malaysia... khi đăng ký, và mọi người thấy các nhóm quốc gia. Bạn có thể đóng lại, nhưng nhóm đã có thành viên sẽ bị ẩn với họ khi đóng.', 'Mở'))) { e.target.checked = false; return; }
-    try { await api('PATCH', '/admin/intl', { public: on }); toast(on ? 'Đã mở cho mọi người' : 'Đã đóng, chỉ Admin thấy'); await adminIntl(body); } catch (er) { e.target.checked = !on; fail(er); }
-  };
 }
 async function adminMods(body) {
   const { mods } = await api('GET', '/admin/mods');

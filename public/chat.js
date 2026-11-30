@@ -30,11 +30,12 @@ export async function renderChat(view, gid) {
   const joined = group.role !== undefined;
   // Chủ đề thảo luận: chat / thả tim ngay, không cần bấm Tham gia (máy chủ tự thêm khi tương tác lần đầu)
   C = { gid: group.id, group, joined, open: group.type === 'topic', seen: new Set(), first: null, last: null, hasMore: false, replyTo: null, images: [], emoji: false };
-  let first;
-  try { first = await api('GET', `/groups/${gid}/messages?limit=40`); } catch (e) { C = null; view.innerHTML = `<div class="gate"><p>${esc(e.message)}</p><a class="btn" href="#/chat">${tr('ch.back')}</a></div>`; return; }
-  C.hasMore = first.hasMore;
   C.tags = [];
   if (group.type === 'trend') { try { C.tags = (await api('GET', '/trend/tags')).tags; } catch {} }
+  C.tag = pickTag(C.tags);
+  let first;
+  try { first = await api('GET', `/groups/${gid}/messages?limit=40${tagQ()}`); } catch (e) { C = null; view.innerHTML = `<div class="gate"><p>${esc(e.message)}</p><a class="btn" href="#/chat">${tr('ch.back')}</a></div>`; return; }
+  C.hasMore = first.hasMore;
   drawChat(view);
   wireSwipe();
   for (const m of first.messages) appendMsg(m, true);
@@ -49,7 +50,7 @@ export async function renderChat(view, gid) {
     if (group.type === 'topic') markRead(); // chủ đề chưa tham gia: ghi mốc đã xem để số tin mới về 0
     const t = setInterval(async () => {
       if (C !== mine || !$('#msgs')) return clearInterval(t);
-      try { for (const m of (await api('GET', `/groups/${mine.gid}/messages?limit=40`)).messages) appendMsg(m); if (mine.group.type === 'topic') markRead(); } catch {}
+      try { for (const m of (await api('GET', `/groups/${mine.gid}/messages?limit=40${tagQ()}`)).messages) appendMsg(m); if (mine.group.type === 'topic') markRead(); } catch {}
     }, 8000);
   }
 }
@@ -108,10 +109,29 @@ function groupMsgs(box) {
 
 // Hashtag của ngày ở đầu Đẩy trend: bấm mở tab "Top" trên X (app X nếu đã cài)
 const xTagUrl = (t) => `https://x.com/search?q=${encodeURIComponent('#' + t)}`;
+// Từ 2 hashtag: mỗi hashtag là một chat riêng trong Đẩy trend; nhớ chat đang chọn trong phiên
+const TAG_KEY = 'jkr_trend_tag';
+function pickTag(tags) {
+  if (!tags || tags.length < 2) return null;
+  let saved = ''; try { saved = sessionStorage.getItem(TAG_KEY) || ''; } catch { /* bỏ qua */ }
+  return tags.includes(saved) ? saved : tags[0];
+}
+const tagQ = () => (C?.tag ? `&tag=${encodeURIComponent(C.tag)}` : '');
+// tin chưa có hashtag hoặc hashtag đã gỡ thì thuộc chat đầu tiên
+const tagOfMsg = (m) => (C.tags.includes(m.tag) ? m.tag : C.tags[0]);
+function switchTag(t) {
+  try { sessionStorage.setItem(TAG_KEY, t); } catch { /* bỏ qua */ }
+  const view = $('#view'); if (view && C) renderChat(view, C.gid);
+}
+actions['trend-tab'] = (el) => { if (C && el.dataset.tag !== C.tag) switchTag(el.dataset.tag); };
 function tagBarHtml() {
   if (C?.group?.type !== 'trend') return '';
   const admin = S.me?.role === 'admin';
   const hasTags = !!C.tags?.length;
+  if (C.tag) return `<div class="tagbar"><span class="tiny muted grow">${tr('ch.tagChats')}</span>
+    <button class="btn sm" data-act="cap-toggle" aria-pressed="${capOn()}" title="${tr('ch.capTitle')}">${tr('ch.autoCap')}: ${capOn() ? tr('ch.on') : tr('ch.off')}</button>
+    ${admin ? `<button class="btn sm" data-act="tags-edit">${tr('ch.edit')}</button>` : ''}
+    <div class="tag-row" role="tablist" aria-label="${tr('ch.tagChatsLabel')}">${C.tags.map((t) => `<span class="tag-chip tag-tab${t === C.tag ? ' on' : ''}"><button type="button" role="tab" aria-selected="${t === C.tag}" data-act="trend-tab" data-tag="${esc(t)}">#${esc(t)}</button><a href="${xTagUrl(t)}" target="_blank" rel="noopener noreferrer" aria-label="${tr('ch.openTag', { t: esc(t) })}">${icon('share', 13)}</a></span>`).join('')}</div></div>`;
   return `<div class="tagbar"><span class="tiny muted grow">${hasTags || admin ? tr('ch.tagsHint') : tr('ch.capHint')}</span>
     <button class="btn sm" data-act="cap-toggle" aria-pressed="${capOn()}" title="${tr('ch.capTitle')}">${tr('ch.autoCap')}: ${capOn() ? tr('ch.on') : tr('ch.off')}</button>
     ${admin ? `<button class="btn sm" data-act="tags-edit">${tr('ch.edit')}</button>` : ''}
@@ -138,7 +158,7 @@ actions['tags-edit'] = () => {
     const tags = $('#tagin', m).value.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
     try {
       const sel = $('#capsel', m); if (sel && !sel.disabled && sel.value !== capSel) await api('PUT', '/admin/trend/caption-topic', { label: sel.value });
-      C.tags = (await api('PUT', '/admin/trend/tags', { tags })).tags; closeModal(); const el = $('#tagbar'); if (el) el.innerHTML = tagBarHtml(); toast(tr('ch.tagsSaved')); } catch (er) { fail(er); }
+      const old = C.tags.join('\n'); C.tags = (await api('PUT', '/admin/trend/tags', { tags })).tags; closeModal(); toast(tr('ch.tagsSaved')); if (C.tags.join('\n') !== old && (C.tags.length > 1 || C.tag)) switchTag(pickTag(C.tags) || ''); else { const el = $('#tagbar'); if (el) el.innerHTML = tagBarHtml(); } } catch (er) { fail(er); }
   };
 };
 
@@ -195,7 +215,7 @@ function composerHtml() {
       <button type="button" class="icon-btn" data-act="pick-image" aria-label="${tr('ch.sendImg')}">${icon('image', 22)}</button>
       <button type="button" class="icon-btn" data-act="emoji-toggle" aria-label="${tr('ch.pickEmoji')}" aria-expanded="${C.emoji}">${icon('smile', 22)}</button>
       <label for="msg" class="sr-only">${tr('ch.message')}</label>
-      <input class="input" id="msg" type="text" maxlength="2000" placeholder="${tr('ch.msgTo', { g: esc(g.name) })}">
+      <input class="input" id="msg" type="text" maxlength="2000" placeholder="${tr('ch.msgTo', { g: esc(C.tag ? '#' + C.tag : g.name) })}">
       <button class="btn primary" style="width:48px;padding:0" aria-label="${tr('cmt.send')}">${icon('send', 20)}</button>
     </form>`;
 }
@@ -220,7 +240,7 @@ function wireComposer() {
     try {
       const low = body.toLowerCase();
       const mentions = Object.entries(C.mentionMap || {}).filter(([n]) => low.includes('@' + n)).map(([, id]) => id);
-      const sent = await api('POST', `/groups/${C.gid}/messages`, { body, imageUrls: C.images, replyTo: C.replyTo?.id, mentions });
+      const sent = await api('POST', `/groups/${C.gid}/messages`, { body, imageUrls: C.images, replyTo: C.replyTo?.id, mentions, ...(C.tag ? { tag: C.tag } : {}) });
       const message = sent.message;
       C.mentionMap = {};
       C.replyTo = null; C.images = []; C.emoji = false;
@@ -393,6 +413,7 @@ export function onSocket(ev) {
   if (ev.type === 'message') {
     const m = ev.message;
     if (C && C.gid === m.groupId && $('#msgs')) {
+      if (C.tag && tagOfMsg(m) !== C.tag) return; // tin của hashtag khác (chat con khác)
       appendMsg(m);
       if (!mine(m)) markRead();
       return;
@@ -575,6 +596,12 @@ actions['goto-msg'] = async (el) => {
     if ($('#more').hidden) break;
     await actions['load-more']();
   }
+  if (!find() && C.tag && !el.dataset.noTab) {
+    for (const t of C.tags.filter((x) => x !== C.tag)) {
+      const r = await api('GET', `/groups/${C.gid}/messages?limit=100&tag=${encodeURIComponent(t)}`).catch(() => null);
+      if (r?.messages.some((m) => String(m.id) === String(el.dataset.id))) { S.jumpMsg = el.dataset.id; return switchTag(t); }
+    }
+  }
   const t = find();
   if (!t) return toast(tr('ch.origMissing'));
   t.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -582,7 +609,7 @@ actions['goto-msg'] = async (el) => {
 };
 actions['load-more'] = async () => {
   const box = $('#msgs');
-  const { messages, hasMore } = await api('GET', `/groups/${C.gid}/messages?limit=40&before=${C.first}`).catch((e) => (fail(e), { messages: [], hasMore: true }));
+  const { messages, hasMore } = await api('GET', `/groups/${C.gid}/messages?limit=40&before=${C.first}${tagQ()}`).catch((e) => (fail(e), { messages: [], hasMore: true }));
   if (!messages.length) return;
   const prevH = box.scrollHeight;
   const html = messages.map((m) => { C.seen.add(m.id); return msgHtml(m); }).join('');
@@ -867,6 +894,12 @@ actions['sub-reject'] = async (el) => {
 actions['sub-cancel'] = async (el) => { try { await api('DELETE', `/trend/submissions/${el.dataset.id}`); toast(tr('ch.withdrawn')); } catch (e) { fail(e); } loadSubs(); };
 
 // Admin đổi chủ đề caption (hoặc công cụ caption đổi hashtag): bỏ caption đã tải, tải lại theo chủ đề mới
+window.addEventListener('trend-tags', (e) => {
+  if (C?.group?.type !== 'trend' || !$('#msgs')) return;
+  const tags = e.detail || [];
+  if (tags.join('\n') === C.tags.join('\n')) return;
+  if (tags.length > 1 || C.tag) { C.tags = tags; switchTag(pickTag(tags) || ''); } else { C.tags = tags; const el = $('#tagbar'); if (el) el.innerHTML = tagBarHtml(); }
+});
 window.addEventListener('trend-caps', () => { if (C?.group?.type === 'trend') { C.caps = {}; loadCaps(); } });
 
 // Bấm vào link X trong Đẩy trend: server cộng 1 xu tím (mỗi link một lần), link vẫn mở bình thường

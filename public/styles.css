@@ -429,6 +429,11 @@ html.kb .tabs-bar, html.kb .app .tabs-bar { display: none !important; }
 .tagbar:empty { display: none; }
 .tag-row { display: flex; flex-wrap: wrap; gap: 6px; flex: 0 0 100%; min-width: 0; }
 .tagbar .btn.sm { min-height: 30px; padding-top: 0; padding-bottom: 0; }
+.tag-tab { padding: 0 4px 0 0; border: 1px solid transparent; }
+.tag-tab button { min-height: 30px; padding: 0 4px 0 12px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.tag-tab a { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; min-height: 30px; color: inherit; opacity: .7; }
+.tag-tab.on { background: var(--brand, #7c3aed); color: #fff; }
+
 .tag-chip { display: inline-flex; align-items: center; gap: 4px; min-height: 30px; padding: 0 12px; border-radius: 999px; background: var(--soft); color: var(--brand, #7c3aed); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
 .pinbar { display: flex; align-items: center; gap: 4px; padding: 4px 8px 4px 12px; background: var(--soft); border-bottom: 1px solid var(--line); }
 .pin-go { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 40px; background: none; border: 0; text-align: left; color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }

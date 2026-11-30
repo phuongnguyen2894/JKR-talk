@@ -225,6 +225,7 @@ try { db.exec('ALTER TABLE users ADD COLUMN name_key TEXT'); } catch { /* đã c
 try { db.exec('ALTER TABLE messages ADD COLUMN preview TEXT'); } catch { /* đã có cột */ }
 try { db.exec('ALTER TABLE messages ADD COLUMN images TEXT'); } catch { /* đã có cột */ } // JSON: tối đa 4 ảnh; image_url giữ ảnh đầu tiên
 try { db.exec('ALTER TABLE messages ADD COLUMN fwd TEXT'); } catch { /* đã có cột */ }
+try { db.exec('ALTER TABLE messages ADD COLUMN tag TEXT'); } catch { /* đã có cột */ } // Đẩy trend: hashtag của chat con (khi Admin đặt từ 2 hashtag)
 try { db.exec('ALTER TABLE messages ADD COLUMN fwd_id INTEGER'); } catch { /* đã có cột */ }
 try { db.exec('ALTER TABLE notifications ADD COLUMN url TEXT'); } catch { /* đã có cột */ }
 try { db.exec('ALTER TABLE notifications ADD COLUMN msg_id INTEGER'); } catch { /* đã có cột */ } // tin nhắn liên quan (react, trả lời, tag)

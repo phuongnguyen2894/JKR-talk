@@ -43,7 +43,7 @@ actions['report-bug'] = () => {
 let state = { status: 'new', webhook: false };
 
 export async function renderBugs(view, status = state.status) {
-  if (S.me.role !== 'admin') { view.innerHTML = '<div class="gate"><p>Bạn không có quyền xem trang này.</p></div>'; return; }
+  if (S.me.role !== 'admin') { view.innerHTML = `<div class="gate"><p>${esc(tr('gate.noAccess'))}</p></div>`; return; }
   state.status = status;
   const { bugs, counts, webhookConfigured } = await api('GET', `/admin/bugs${status === 'all' ? '' : `?status=${status}`}`);
   state.webhook = webhookConfigured;

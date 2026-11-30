@@ -9,11 +9,11 @@ import { subdivisionsOf, subdivisionOf } from './geo_sea.js';
 import {
   bad, forbidden, notFound, HttpError, hashPassword, checkPassword, randomToken, rateLimit,
   getUser, publicUser, selfUser, getGroup, getMember, memberIds, addMember, removeMember,
-  isSystemAdmin, isSuper, canPostTrend, locationOf, friendLocation, intlPublic, setIntlPublic, groupHidden, groupNameFor, countriesFor, log, hub, isOnline, onlineUserIds, notify, pushOnly, messageDto, areFriends, isBlockedEither, shareGroup, pair,
+  isSystemAdmin, isSuper, canPostTrend, locationOf, friendLocation, groupHidden, groupNameFor, countriesFor, log, hub, isOnline, onlineUserIds, notify, pushOnly, messageDto, areFriends, isBlockedEither, shareGroup, pair,
   AVATAR_COUNT, msgImages,
 } from './lib.js';
 
-import { firstUrl, buildPreview } from './preview.js';
+import { firstUrl, buildPreview, xPostText } from './preview.js';
 import { scheduleTranslate, newsTexts, isLang, pingGemini, sweepUntranslated } from './translate.js';
 import { geminiConfig, saveGemini, clearGeminiKey, maskKey, geminiUpdatedAt } from './secrets.js';
 import { track, statsReport, linkVisitor, VID_RE, liveSnapshot } from './stats.js';
@@ -82,7 +82,7 @@ const superOnly = (req, _res, next) => {
 // Công khai: địa lý, đăng ký, đăng nhập
 // ============================================================================
 const withSubs = (c) => (c.code === COUNTRY.code ? c : { ...c, subdivisions: subdivisionsOf(c.code) }); // nước khác kèm danh sách tỉnh/thành
-api.get('/geo', (_req, res) => res.json({ country: COUNTRY, regions: REGIONS, provinces: PROVINCES, countries: COUNTRIES.filter((c) => c.code === COUNTRY.code || intlPublic()).map(withSubs) }));
+api.get('/geo', (_req, res) => res.json({ country: COUNTRY, regions: REGIONS, provinces: PROVINCES, countries: COUNTRIES.map(withSubs) }));
 
 // ---- Chào mừng thành viên mới: giao diện riêng của từng nhóm, không đăng vào khung chat chung ----
 db.exec(`CREATE TABLE IF NOT EXISTS welcomes (
@@ -156,12 +156,12 @@ api.post(
     const province = provinceById(req.body.provinceId);
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw bad('Email không hợp lệ');
     if (password.length < 8) throw bad('Mật khẩu cần ít nhất 8 ký tự');
-    if (req.body.acceptCommunity !== true) throw bad('Bạn cần đồng ý: JKR talks chỉ dành cho fan Only LingOrm, không chào đón multi, only toxic, anti, chỉ bàn luận về LingOrm ở các nhóm công khai');
+    if (req.body.acceptCommunity !== true) throw bad('Bạn cần đồng ý: JKR talks dành cho fan Only LingOrm, các nhóm công khai chỉ bàn luận về Only LingOrm');
     if (req.body.passwordConfirm !== undefined && req.body.passwordConfirm !== password) throw bad('Mật khẩu xác nhận không khớp');
     if (displayName.length < 2) throw bad('Tên hiển thị cần ít nhất 2 ký tự');
     if (displayName.includes('@') || displayName.toLowerCase() === email) throw bad('Tên hiển thị không được trùng email');
     const intl = countryCode !== COUNTRY.code;
-    if (intl && (!isIntlCountry(countryCode) || !intlPublic())) throw bad('Hiện app mới hỗ trợ Việt Nam');
+    if (intl && !isIntlCountry(countryCode)) throw bad('Quốc gia không hợp lệ');
     const sd = intl ? subdivisionOf(countryCode, req.body.subdivision) : null;
     if (intl && subdivisionsOf(countryCode).length && !sd) throw bad('Vui lòng chọn tỉnh/thành');
     if (!intl && !province) throw bad('Vui lòng chọn tỉnh/thành');
@@ -275,45 +275,56 @@ const SHARE_MSG = {
   posted: ['Đã gửi vào Đẩy trend', 'Posted to Boost trend', 'ส่งเข้าดันเทรนด์แล้ว', '已发到推热门', 'Publicado en Impulsar tendencia', 'Publicado em Impulsionar trend'],
   pending: ['Đã gửi, bài đang chờ admin duyệt', 'Sent; your post is waiting for review', 'ส่งแล้ว โพสต์รออนุมัติ', '已发送，帖子正在等待审核', 'Enviado; tu publicación está en revisión', 'Enviado; sua publicação está em revisão'],
 };
+// lỗi của chia sẻ cũng có trường text (Phím tắt hiện thẳng trường này trong thông báo)
+const shareFail = (req, res) => (err) => {
+  const L = langOf(req), msg = trErr(err instanceof HttpError ? err.message : 'Lỗi máy chủ', L);
+  if (!(err instanceof HttpError)) console.error(err);
+  if (!res.headersSent) res.status(err instanceof HttpError ? err.status : 500).json({ ok: false, error: msg, text: msg });
+};
+const shareWrap = (fn) => (req, res) => { const fail = shareFail(req, res); try { const r = fn(req, res, fail); if (r?.catch) r.catch(fail); } catch (e) { fail(e); } };
 const shareText = (k, L) => SHARE_MSG[k][['vi', 'en', 'th', 'zh', 'es', 'pt'].indexOf(L)] || SHARE_MSG[k][1];
-api.post('/share/trend', wrap((req, res, next) => {
+api.post('/share/trend', shareWrap((req, res, next) => {
   const key = String(req.get('x-share-key') || '').trim();
   rateLimit(`share:${req.ip}`, 30, 60_000);
   const u = /^jks_[0-9a-f]{40}$/.test(key) && db.prepare('SELECT id FROM users WHERE share_key_hash = ?').get(shareHash(key));
   if (!u) throw new HttpError(401, 'Khoá chia sẻ không đúng hoặc đã bị tắt. Hãy tạo khoá mới trong Cài đặt');
   const user = getUser(u.id);
   if (!user || user.status !== 'active') throw new HttpError(403, 'Tài khoản đã bị khóa');
+  if (user.role !== 'admin') throw forbidden(); // tạm chỉ Admin dùng chia sẻ một chạm
   req.user = user;
   const link = xLinkOf(req.body?.text) || xLinkOf(req.body?.url);
   if (!link) throw bad('Không thấy link bài đăng X. Hãy chia sẻ từ một bài đăng trên X');
-  sendShared(req, res, next, link);
+  return sendShared(req, res, next, link);
 }));
 // gửi link vào Đẩy trend bằng đúng route gửi tin nhắn (cùng mọi luật); trả lời ngắn gọn cho Phím tắt
-function sendShared(req, res, next, link) {
+// Nhiều hashtag: vào chat của hashtag mà bài X dùng (đọc chữ bài qua dịch vụ xem trước), không khớp thì chat đầu tiên
+async function sendShared(req, res, next, link) {
   const L = langOf(req);
+  const tag = readTags().length > 1 ? trendTagOf(null, await xPostText(link).catch(() => '')) : null;
   req.params = { id: String(trendGroupId()) };
-  req.body = { body: link };
+  req.body = { body: link, tag };
   const out = { status(c) { this.code = c; return this; }, json(d) { res.status(200).json({ ok: true, pending: !!d.pending, text: shareText(d.pending ? 'pending' : 'posted', L), link }); } };
   postMessage(req, out, next);
 }
 
 // Mọi route bên dưới cần đăng nhập
 api.use(auth);
-// khoá chia sẻ một chạm: xem có khoá chưa, tạo khoá mới (khoá cũ hết hiệu lực), tắt
-api.get('/me/share-key', wrap((req, res) => res.json({ on: !!db.prepare('SELECT share_key_hash h FROM users WHERE id = ?').get(req.user.id).h })));
-api.post('/me/share-key', wrap((req, res) => {
+// khoá chia sẻ một chạm (tạm chỉ Admin): xem có khoá chưa, tạo khoá mới (khoá cũ hết hiệu lực), tắt
+api.get('/me/share-key', adminOnly, wrap((req, res) => res.json({ on: !!db.prepare('SELECT share_key_hash h FROM users WHERE id = ?').get(req.user.id).h })));
+api.post('/me/share-key', adminOnly, wrap((req, res) => {
   rateLimit(`skey:${req.user.id}`, 10, 3600_000);
   const key = `jks_${crypto.randomBytes(20).toString('hex')}`;
   db.prepare('UPDATE users SET share_key_hash = ? WHERE id = ?').run(shareHash(key), req.user.id);
   log(req.user.id, 'share_key', { reason: 'tạo khoá chia sẻ' });
   res.json({ on: true, key });
 }));
-api.delete('/me/share-key', wrap((req, res) => { db.prepare('UPDATE users SET share_key_hash = NULL WHERE id = ?').run(req.user.id); res.json({ on: false }); }));
+api.delete('/me/share-key', adminOnly, wrap((req, res) => { db.prepare('UPDATE users SET share_key_hash = NULL WHERE id = ?').run(req.user.id); res.json({ on: false }); }));
 // Android (share_target) và trang chia sẻ: gửi bằng phiên đăng nhập
-api.post('/share/trend-app', wrap((req, res, next) => {
+api.post('/share/trend-app', shareWrap((req, res, next) => {
+  if (req.user.role !== 'admin') throw forbidden();
   const link = xLinkOf(req.body?.text) || xLinkOf(req.body?.url);
   if (!link) throw bad('Không thấy link bài đăng X. Hãy chia sẻ từ một bài đăng trên X');
-  sendShared(req, res, next, link);
+  return sendShared(req, res, next, link);
 }));
 
 api.post('/auth/logout', wrap((req, res) => {
@@ -373,19 +384,20 @@ db.exec(`CREATE TABLE IF NOT EXISTS trend_submissions (
   id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL, body TEXT NOT NULL, images TEXT, created_at INTEGER NOT NULL,
   status TEXT NOT NULL DEFAULT 'pending', note TEXT, decided_by INTEGER, decided_at INTEGER, message_id INTEGER
 ); CREATE INDEX IF NOT EXISTS idx_trend_sub_status ON trend_submissions(status, id);`);
+try { db.exec('ALTER TABLE trend_submissions ADD COLUMN tag TEXT'); } catch { /* đã có cột */ }
 const TREND_PENDING_MAX = 5;
 const adminIds = () => db.prepare("SELECT id FROM users WHERE role = 'admin' AND status = 'active'").all().map((r) => r.id);
 const subDto = (s) => {
   const u = publicUser(getUser(s.user_id));
   let imageUrls = []; try { imageUrls = s.images ? JSON.parse(s.images) : []; } catch { /* bỏ qua */ }
-  return { id: s.id, body: s.body, imageUrls, status: s.status, note: s.note || '', createdAt: s.created_at, author: { id: u.id, displayName: u.displayName } };
+  return { id: s.id, body: s.body, imageUrls, ...(s.tag ? { tag: s.tag } : {}), status: s.status, note: s.note || '', createdAt: s.created_at, author: { id: u.id, displayName: u.displayName } };
 };
-function submitTrend(req, res, g, body, imageUrls) {
+function submitTrend(req, res, g, body, imageUrls, tag = null) {
   const uid = req.user.id;
   rateLimit(`tsub:${uid}`, 10, 3600_000);
   if (db.prepare("SELECT COUNT(*) c FROM trend_submissions WHERE user_id = ? AND status = 'pending'").get(uid).c >= TREND_PENDING_MAX) throw bad(`Bạn đang có ${TREND_PENDING_MAX} bài chờ duyệt, hãy đợi admin duyệt rồi gửi tiếp`);
   if (db.prepare("SELECT 1 FROM trend_submissions WHERE status = 'pending' AND body = ?").get(body)) throw new HttpError(409, 'Bài này đã được gửi và đang chờ duyệt');
-  const r = db.prepare('INSERT INTO trend_submissions (user_id, body, images, created_at) VALUES (?,?,?,?)').run(uid, body, imageUrls.length ? JSON.stringify(imageUrls) : null, now());
+  const r = db.prepare('INSERT INTO trend_submissions (user_id, body, images, tag, created_at) VALUES (?,?,?,?,?)').run(uid, body, imageUrls.length ? JSON.stringify(imageUrls) : null, tag, now());
   const row = db.prepare('SELECT * FROM trend_submissions WHERE id = ?').get(r.lastInsertRowid);
   for (const a of adminIds()) {
     if (a === uid) continue;
@@ -395,9 +407,9 @@ function submitTrend(req, res, g, body, imageUrls) {
   res.status(202).json({ pending: true, submission: subDto(row) });
 }
 // đăng bài đã duyệt vào Đẩy trend, như người gửi tự đăng
-function publishTrend(author, g, body, imageUrls) {
-  const r = db.prepare('INSERT INTO messages (group_id, user_id, body, image_url, images, created_at) VALUES (?,?,?,?,?,?)')
-    .run(g.id, author.id, body, imageUrls[0] || null, imageUrls.length ? JSON.stringify(imageUrls) : null, now());
+function publishTrend(author, g, body, imageUrls, tag = null) {
+  const r = db.prepare('INSERT INTO messages (group_id, user_id, body, image_url, images, tag, created_at) VALUES (?,?,?,?,?,?,?)')
+    .run(g.id, author.id, body, imageUrls[0] || null, imageUrls.length ? JSON.stringify(imageUrls) : null, trendTagOf(tag, body), now());
   const dto = messageDto(db.prepare('SELECT * FROM messages WHERE id = ?').get(r.lastInsertRowid), author.id);
   db.prepare('UPDATE members SET last_read_id = ? WHERE group_id = ? AND user_id = ?').run(dto.id, g.id, author.id);
   hub.sendMany(memberIds(g.id), { type: 'message', message: dto });
@@ -435,7 +447,7 @@ function decideSub(req, res, approve) {
       notify(s.user_id, 'moderation', ['trendDup'], { url: `/#/chat/${g.id}` });
       return res.status(409).json({ error: trErr('Link này đã có trong Đẩy trend nên bài bị từ chối', langOf(req)), code: 'DUPLICATE' });
     }
-    const dto = publishTrend(author, g, s.body, imageUrls);
+    const dto = publishTrend(author, g, s.body, imageUrls, s.tag);
     finish('approved', null, dto.id);
     log(req.user.id, 'trend_approve', { target: s.user_id, message: dto.id });
     notify(s.user_id, 'moderation', ['trendOk'], { url: `/#/chat/${g.id}`, msgId: dto.id });
@@ -605,17 +617,11 @@ api.post('/admin/gemini/sweep', superOnly, wrap((req, res) => {
   rateLimit(`geminisweep:${req.user.id}`, 6, 600_000);
   res.json({ queued: sweepUntranslated() });
 }));
-// Admin hệ thống: xem các quốc gia, số thành viên, và bật/tắt "mở cho mọi người"
+// Admin hệ thống: xem các quốc gia và số thành viên (đa quốc gia luôn mở cho mọi người)
 api.get('/admin/intl', superOnly, wrap((_req, res) => {
   const counts = Object.fromEntries(db.prepare("SELECT g.key AS k, COUNT(m.user_id) c FROM groups g LEFT JOIN members m ON m.group_id = g.id WHERE g.type = 'country' GROUP BY g.key").all().map((r) => [r.k, r.c]));
   const made = Object.fromEntries(db.prepare("SELECT substr(key, 1, instr(key, ':') - 1) AS k, COUNT(*) c FROM groups WHERE type = 'province' AND instr(key, ':') > 0 GROUP BY k").all().map((r) => [r.k, r.c]));
-  res.json({ public: intlPublic(), total: COUNTRIES.length, countries: COUNTRIES.filter((c) => c.sea || counts[c.code] || made[c.code]).map((c) => ({ code: c.code, names: c.names, members: counts[c.code] || 0, home: c.code === COUNTRY.code, provinces: c.code === COUNTRY.code ? PROVINCES.length : subdivisionsOf(c.code).length, provinceGroups: made[c.code] || 0 })) });
-}));
-api.patch('/admin/intl', superOnly, wrap((req, res) => {
-  if (typeof req.body.public !== 'boolean') throw bad('Giá trị không hợp lệ');
-  setIntlPublic(req.body.public);
-  log(req.user.id, req.body.public ? 'intl_open' : 'intl_close', {});
-  res.json({ public: intlPublic() });
+  res.json({ public: true, total: COUNTRIES.length, countries: COUNTRIES.filter((c) => c.sea || counts[c.code] || made[c.code]).map((c) => ({ code: c.code, names: c.names, members: counts[c.code] || 0, home: c.code === COUNTRY.code, provinces: c.code === COUNTRY.code ? PROVINCES.length : subdivisionsOf(c.code).length, provinceGroups: made[c.code] || 0 })) });
 }));
 
 // Đổi vị trí home (giới hạn 1 lần / 30 ngày)
@@ -625,7 +631,7 @@ api.post(
     const u = req.user;
     const code = typeof req.body.country === 'string' && req.body.country ? req.body.country.toUpperCase() : COUNTRY.code;
     const toIntl = code !== COUNTRY.code;
-    if (toIntl && (!isIntlCountry(code) || !(intlPublic() || u.role === 'admin'))) throw bad('Quốc gia không hợp lệ');
+    if (toIntl && !isIntlCountry(code)) throw bad('Quốc gia không hợp lệ');
     const p = toIntl ? null : provinceById(req.body.provinceId);
     if (!toIntl && !p) throw bad('Tỉnh/thành không hợp lệ');
     const sd = toIntl ? subdivisionOf(code, req.body.subdivision) : null;
@@ -1219,9 +1225,10 @@ api.get(
     if (g.type === 'dm' && isBlockedEither(req.user.id, memberIds(gid).find((x) => x !== req.user.id))) throw forbidden();
     const limit = Math.min(Math.max(int(req.query.limit) || 40, 1), 100);
     const before = int(req.query.before);
+    const tf = g.type === 'trend' ? tagFilter(req.query.tag) : { sql: '', args: [] };
     const rows = db
-      .prepare(`SELECT * FROM messages WHERE group_id = ? AND deleted = 0 ${before ? 'AND id < ?' : ''} ORDER BY id DESC LIMIT ?`)
-      .all(...(before ? [gid, before, limit] : [gid, limit]));
+      .prepare(`SELECT * FROM messages WHERE group_id = ? AND deleted = 0 ${tf.sql} ${before ? 'AND id < ?' : ''} ORDER BY id DESC LIMIT ?`)
+      .all(gid, ...tf.args, ...(before ? [before, limit] : [limit]));
     res.json({ messages: rows.reverse().map((m) => messageDto(m, req.user.id)), hasMore: rows.length === limit });
   })
 );
@@ -1246,7 +1253,8 @@ const postMessage = wrap((req, res) => {
       const peer = memberIds(gid).find((x) => x !== req.user.id);
       if (!peer || !areFriends(req.user.id, peer) || isBlockedEither(req.user.id, peer)) throw forbidden('Không thể nhắn tin cho người này');
     }
-    if (needsApproval) return submitTrend(req, res, g, body, imageUrls);
+    const tag = g.type === 'trend' ? trendTagOf(req.body.tag, body) : null;
+    if (needsApproval) return submitTrend(req, res, g, body, imageUrls, tag);
     let replyTo = null;
     if (req.body.replyTo) {
       const r = db.prepare('SELECT id FROM messages WHERE id = ? AND group_id = ?').get(int(req.body.replyTo), gid);
@@ -1257,8 +1265,8 @@ const postMessage = wrap((req, res) => {
     // @everyone: chỉ Admin (toàn hệ thống), không dùng trong tin nhắn riêng
     const mentionAll = /(^|\s)@everyone(?![\p{L}\p{N}_])/iu.test(body) && isSystemAdmin(req.user.id) && g.type !== 'dm';
     const r = db
-      .prepare('INSERT INTO messages (group_id, user_id, body, image_url, images, reply_to, mentions, mention_all, created_at) VALUES (?,?,?,?,?,?,?,?,?)')
-      .run(gid, req.user.id, body, imageUrl, imageUrls.length ? JSON.stringify(imageUrls) : null, replyTo, mentionIds.length ? JSON.stringify(mentionIds) : null, mentionAll ? 1 : 0, now());
+      .prepare('INSERT INTO messages (group_id, user_id, body, image_url, images, reply_to, mentions, mention_all, tag, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
+      .run(gid, req.user.id, body, imageUrl, imageUrls.length ? JSON.stringify(imageUrls) : null, replyTo, mentionIds.length ? JSON.stringify(mentionIds) : null, mentionAll ? 1 : 0, tag, now());
     const dto = messageDto(db.prepare('SELECT * FROM messages WHERE id = ?').get(r.lastInsertRowid), req.user.id);
     db.prepare('UPDATE members SET last_read_id = ? WHERE group_id = ? AND user_id = ?').run(dto.id, gid, req.user.id);
     hub.sendMany(memberIds(gid), { type: 'message', message: dto });
@@ -1330,8 +1338,8 @@ api.post(
     // tin gốc đã là tin chuyển tiếp thì giữ nguồn gốc ban đầu
     const fwd = src.fwd || JSON.stringify({ name: publicUser(getUser(src.user_id)).displayName, group: sg.type === 'dm' || sg.type === 'private' ? null : sg.name });
     const r = db
-      .prepare('INSERT INTO messages (group_id, user_id, body, image_url, images, preview, fwd, fwd_id, created_at) VALUES (?,?,?,?,?,?,?,?,?)')
-      .run(gid, req.user.id, src.body, src.image_url, src.images, src.preview, fwd, src.fwd_id || src.id, now());
+      .prepare('INSERT INTO messages (group_id, user_id, body, image_url, images, preview, fwd, fwd_id, tag, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
+      .run(gid, req.user.id, src.body, src.image_url, src.images, src.preview, fwd, src.fwd_id || src.id, g.type === 'trend' ? trendTagOf(req.body.tag, `${src.body} ${src.preview || ''}`) : null, now());
     const dto = messageDto(db.prepare('SELECT * FROM messages WHERE id = ?').get(r.lastInsertRowid), req.user.id);
     db.prepare('UPDATE members SET last_read_id = ? WHERE group_id = ? AND user_id = ?').run(dto.id, gid, req.user.id);
     hub.sendMany(memberIds(gid), { type: 'message', message: dto });
@@ -1397,6 +1405,25 @@ api.get('/messages/:id/reactions', wrap((req, res) => {
 const TAG_MAX = 5;
 const TAG_RE = /^[\p{L}\p{N}_]{1,60}$/u;
 const readTags = () => { try { const a = JSON.parse(db.prepare("SELECT value FROM app_kv WHERE key = 'trend_tags'").get()?.value || '[]'); return Array.isArray(a) ? a.filter((t) => TAG_RE.test(t)).slice(0, TAG_MAX) : []; } catch { return []; } };
+// Từ 2 hashtag trở lên: mỗi hashtag là một chat con của Đẩy trend (cột messages.tag). Link vẫn chỉ được đăng một lần trong cả Đẩy trend.
+// Chọn chat: hashtag được yêu cầu (nếu còn trong danh sách), không thì hashtag xuất hiện trong chữ, không nữa thì hashtag đầu tiên.
+function trendTagOf(requested, text = '') {
+  const tags = readTags();
+  if (tags.length < 2) return null;
+  const want = String(requested || '').replace(/^[#＃]+/, '').toLowerCase();
+  const hit = want && tags.find((t) => t.toLowerCase() === want);
+  if (hit) return hit;
+  const words = new Set([...String(text || '').matchAll(/[#＃]([\p{L}\p{N}_]+)/gu)].map((m) => m[1].toLowerCase()));
+  return tags.find((t) => words.has(t.toLowerCase())) || tags[0];
+}
+// Lọc tin của một chat con. Chat đầu tiên nhận cả tin cũ chưa có hashtag và tin của hashtag đã bị gỡ, để không tin nào bị mất
+function tagFilter(requested) {
+  const tags = readTags();
+  if (tags.length < 2 || !requested) return { sql: '', args: [] };
+  const tag = tags.find((t) => t.toLowerCase() === String(requested).replace(/^[#＃]+/, '').toLowerCase()) || tags[0];
+  if (tag !== tags[0]) return { sql: 'AND tag = ?', args: [tag] };
+  return { sql: `AND (tag IS NULL OR tag NOT IN (${tags.slice(1).map(() => '?').join(',')}))`, args: tags.slice(1) };
+}
 api.get('/trend/tags', wrap((_req, res) => res.json({ tags: readTags(), max: TAG_MAX })));
 api.put('/admin/trend/tags', adminOnly, wrap((req, res) => {
   rateLimit(`ttags:${req.user.id}`, 30, 60_000);
@@ -1407,6 +1434,7 @@ api.put('/admin/trend/tags', adminOnly, wrap((req, res) => {
   if (badTag) throw bad(`Hashtag "${badTag}" không hợp lệ: chỉ gồm chữ, số, gạch dưới, không có dấu cách`);
   db.prepare("INSERT OR REPLACE INTO app_kv (key, value) VALUES ('trend_tags', ?)").run(JSON.stringify(tags));
   log(req.user.id, 'set_trend_tags', { reason: tags.join(' ') });
+  hub.sendMany(memberIds(trendGroupId()), { type: 'trend_tags', tags });
   res.json({ tags });
 }));
 const emojiDto = (e) => ({ id: e.id, name: e.name, url: e.url, hidden: !!e.hidden });

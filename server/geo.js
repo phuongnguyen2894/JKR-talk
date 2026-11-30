@@ -96,7 +96,7 @@ export const regionByCode = (code) => REGIONS.find((r) => r.code === code);
 
 // ---- Quốc gia trên thế giới (mở rộng đa quốc gia) -------------------------------
 // Mọi nước đều ở mức quốc gia; tỉnh/thành chỉ có cho các nước Đông Nam Á (xem geo_sea.js), Việt Nam giữ 3 miền + 63 tỉnh/thành.
-// Các nước ngoài Việt Nam chỉ hiện cho Admin cho tới khi Admin bật "mở cho mọi người" (bảng app_settings, khoá intl_public).
+// Mọi nước đều mở cho mọi người chọn khi đăng ký và trong Cài đặt.
 // Nhóm chat của từng nước CHỈ được tạo khi có người đầu tiên chọn nước đó. Tên nước 6 thứ tiếng lấy từ dữ liệu ICU của Node (Intl.DisplayNames).
 const CODES = ('AD AE AF AG AI AL AM AO AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ '
   + 'DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GT GU GW GY HK HN HR HT HU ID IE IL IM IN IQ IR IS IT JE JM JO JP '
