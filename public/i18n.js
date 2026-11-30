@@ -76,7 +76,7 @@ const D = {
   'auth.region': ['Vùng', 'Region', 'ภูมิภาค', '地区'],
   'auth.city': ['Tỉnh / Thành phố', 'Province / City', 'จังหวัด / เมือง', '省 / 城市'],
   'auth.geoHint': ['Bạn sẽ tự vào 3 nhóm: Việt Nam, {r}, {c}. Có thể vào thêm nhóm vùng, tỉnh/thành khác sau.', 'You will automatically join 3 groups: Vietnam, {r}, {c}. You can join other regional or provincial groups later.', 'คุณจะเข้า 3 กลุ่มโดยอัตโนมัติ: เวียดนาม, {r}, {c} และเข้ากลุ่มภูมิภาคหรือจังหวัดอื่นเพิ่มได้ภายหลัง', '你将自动加入 3 个群组：越南、{r}、{c}。之后可以加入其他地区或省市群组。'],
-  'auth.accept': ['JKR talks dành cho fan <b>Only LingOrm</b>, các nhóm công khai chỉ bàn luận về Only LingOrm', 'JKR talks is for <b>Only LingOrm</b> fans, and public groups are for talking about Only LingOrm', 'JKR talks สำหรับแฟน <b>Only LingOrm</b> และกลุ่มสาธารณะใช้พูดคุยเรื่อง Only LingOrm เท่านั้น', 'JKR talks 专为 <b>Only LingOrm</b> 粉丝打造，公开群组仅讨论 Only LingOrm'],
+  'auth.accept': ['JKR talks dành cho fan <b>Only LingOrm</b>.', 'JKR talks is for <b>Only LingOrm</b> fans.', 'JKR talks สำหรับแฟน <b>Only LingOrm</b>', 'JKR talks 专为 <b>Only LingOrm</b> 粉丝打造。'],
   'auth.dnPh': ['Tên mọi người sẽ thấy', 'The name others will see', 'ชื่อที่คนอื่นจะเห็น', '其他人看到的名字'],
   'auth.pw2Ph': ['Nhập lại mật khẩu', 'Re-enter your password', 'กรอกรหัสผ่านอีกครั้ง', '再次输入密码'],
   'auth.pwMismatch': ['Mật khẩu xác nhận không khớp', 'Passwords do not match', 'รหัสผ่านไม่ตรงกัน', '两次输入的密码不一致'],

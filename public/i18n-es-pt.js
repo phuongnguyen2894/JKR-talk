@@ -234,8 +234,8 @@ export const ES_PT = {
   "Você entrará automaticamente em 3 grupos: Vietnã, {r}, {c}. Depois poderá entrar em outros grupos de regiões ou províncias."
  ],
  "auth.accept": [
-  "JKR talks es para fans de <b>Only LingOrm</b>, y los grupos públicos son solo para hablar de Only LingOrm",
-  "O JKR talks é para fãs de <b>Only LingOrm</b>, e os grupos públicos são só para falar de Only LingOrm"
+  "JKR talks es para fans de <b>Only LingOrm</b>.",
+  "O JKR talks é para fãs de <b>Only LingOrm</b>."
  ],
  "auth.dnPh": [
   "El nombre que verán los demás",

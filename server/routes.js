@@ -156,7 +156,7 @@ api.post(
     const province = provinceById(req.body.provinceId);
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw bad('Email không hợp lệ');
     if (password.length < 8) throw bad('Mật khẩu cần ít nhất 8 ký tự');
-    if (req.body.acceptCommunity !== true) throw bad('Bạn cần đồng ý: JKR talks dành cho fan Only LingOrm, các nhóm công khai chỉ bàn luận về Only LingOrm');
+    if (req.body.acceptCommunity !== true) throw bad('Bạn cần đồng ý: JKR talks dành cho fan Only LingOrm.');
     if (req.body.passwordConfirm !== undefined && req.body.passwordConfirm !== password) throw bad('Mật khẩu xác nhận không khớp');
     if (displayName.length < 2) throw bad('Tên hiển thị cần ít nhất 2 ký tự');
     if (displayName.includes('@') || displayName.toLowerCase() === email) throw bad('Tên hiển thị không được trùng email');
