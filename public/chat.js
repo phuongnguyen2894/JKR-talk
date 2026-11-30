@@ -142,22 +142,45 @@ actions['tags-edit'] = () => {
     <div class="field"><label for="tagin">${tr('ch.tagsPerLine')}</label>
     <textarea class="input" id="tagin" rows="5" placeholder="#usmilePajamaPartyWithOrm">${esc((C.tags || []).map((t) => '#' + t).join('\n'))}</textarea></div>
     <p class="tiny muted">${tr('ch.tagsNote')}</p>
-    <div class="field"><label for="capsel">${tr('ch.capTopic')}</label><select class="input" id="capsel" disabled><option>${tr('cmt.loading')}</option></select>
+    <div class="field" id="capone"><label for="capsel">${tr('ch.capTopic')}</label><select class="input" id="capsel" disabled><option>${tr('cmt.loading')}</option></select>
     <p class="tiny muted">${tr('ch.capNote')}</p></div>
+    <div class="field" id="capmany" hidden><div style="font-weight:600">${tr('ch.capByTag')}</div><div id="capbytag" class="col" style="gap:8px"></div>
+    <p class="tiny muted">${tr('ch.capByTagNote')}</p></div>
     <div class="btns"><button type="button" class="btn" data-close>${tr('c.cancel')}</button><button class="btn primary">${tr('ch.save')}</button></div></form>`);
   $('[data-close]', m).onclick = closeModal;
-  let capSel = '';
+  let capSel = '', topics = null, byTag = {}, byTag0 = '{}';
+  const readTagsIn = () => [...new Set($('#tagin', m).value.split(/[\s,]+/).map((s) => s.trim().replace(/^[#＃]+/, '')).filter(Boolean))];
+  const topicOpts = (sel) => topics.map((t) => `<option value="${esc(t.label)}" ${t.label === sel ? 'selected' : ''}>${esc(t.label)}${t.enabled ? ` (${tr('ch.enabled')})` : ''}</option>`).join('');
+  // tự khớp như máy chủ: chủ đề có đúng hashtag đó, ưu tiên chủ đề đang bật rồi chủ đề ít hashtag nhất
+  const hashOf = (t) => (t.tags || '').split(/\s+/).filter((x) => /^[#＃]/.test(x)).map((x) => x.replace(/^[#＃]+/, '').toLowerCase());
+  const autoOf = (tag) => topics.filter((t) => hashOf(t).includes(tag.toLowerCase())).sort((a, b) => (!!b.enabled - !!a.enabled) || hashOf(a).length - hashOf(b).length)[0]?.label || '';
+  // từ 2 hashtag: mỗi hashtag (một chat) chọn một chủ đề caption; 0–1 hashtag: một chủ đề chung như trước
+  const drawByTag = () => {
+    if (!topics) return;
+    for (const s of $$('#capbytag select', m)) byTag[s.dataset.tag] = s.value;
+    const tags = readTagsIn(), many = tags.length > 1;
+    $('#capone', m).hidden = many; $('#capmany', m).hidden = !many;
+    if (!many) return;
+    $('#capbytag', m).innerHTML = tags.map((t, i) => { const a = autoOf(t); return `<label class="row" style="gap:8px;align-items:center"><span style="flex:0 0 40%;overflow-wrap:anywhere;font-weight:600">#${esc(t)}</span><select class="input" data-tag="${esc(t)}" id="capt${i}" style="flex:1;min-width:0"><option value="">${esc(a ? tr('ch.capAutoIs', { t: a }) : tr('ch.capAutoNone'))}</option>${topicOpts(byTag[t] || '')}</select></label>`; }).join('');
+  };
   api('GET', '/admin/trend/caption-topic').then((r) => {
-    capSel = r.selected;
+    capSel = r.selected; topics = r.topics; byTag = { ...(r.byTag || {}) }; byTag0 = JSON.stringify(byTag);
     const el = $('#capsel', m); if (!el) return;
-    el.innerHTML = `<option value="">${tr('ch.capAuto')}</option>${r.topics.map((t) => `<option value="${esc(t.label)}" ${t.label === r.selected ? 'selected' : ''}>${esc(t.label)}${t.enabled ? ` (${tr('ch.enabled')})` : ''}</option>`).join('')}`;
+    el.innerHTML = `<option value="">${tr('ch.capAuto')}</option>${topicOpts(r.selected)}`;
     el.disabled = false;
+    drawByTag();
   }).catch(() => { const el = $('#capsel', m); if (el) el.innerHTML = `<option>${tr('ch.capLoadFail')}</option>`; });
+  $('#tagin', m).addEventListener('input', drawByTag);
   $('#tagf', m).onsubmit = async (e) => {
     e.preventDefault();
     const tags = $('#tagin', m).value.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
     try {
       const sel = $('#capsel', m); if (sel && !sel.disabled && sel.value !== capSel) await api('PUT', '/admin/trend/caption-topic', { label: sel.value });
+      if (topics && tags.length > 1) {
+        for (const s of $$('#capbytag select', m)) byTag[s.dataset.tag] = s.value;
+        const keep = Object.fromEntries(readTagsIn().filter((t) => byTag[t]).map((t) => [t, byTag[t]]));
+        if (JSON.stringify(keep) !== byTag0) await api('PUT', '/admin/trend/caption-topic', { byTag: keep });
+      }
       const old = C.tags.join('\n'); C.tags = (await api('PUT', '/admin/trend/tags', { tags })).tags; closeModal(); toast(tr('ch.tagsSaved')); if (C.tags.join('\n') !== old && (C.tags.length > 1 || C.tag)) switchTag(pickTag(C.tags) || ''); else { const el = $('#tagbar'); if (el) el.innerHTML = tagBarHtml(); } } catch (er) { fail(er); }
   };
 };

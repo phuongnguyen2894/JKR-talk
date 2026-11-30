@@ -20,7 +20,7 @@ import { track, statsReport, linkVisitor, VID_RE, liveSnapshot } from './stats.j
 import { mountMuayThai } from './muaythai.js';
 import { mountPvp } from './pvp.js';
 import { mountPets } from './pets.js';
-import { ensureCaptions, moreCaptions, captionFor, recordUse, captionTopics, selectedTopicLabel, setSelectedTopicLabel, currentSig, refreshTopics } from './captions.js';
+import { ensureCaptions, moreCaptions, captionFor, recordUse, captionTopics, selectedTopicLabel, setSelectedTopicLabel, sigFor, refreshTopics, tagTopicMap, setTagTopicMap, autoTopicFor } from './captions.js';
 import { emojiMeta, EMOJI_LIMIT, EMOJI_MAX_PER_MESSAGE, REACTION_MAX_PER_USER, checkReactionKey, checkEmojiFile, checkEmojiName, addEmoji, countCustomTokens, visibleEmoji, activeEmoji, usageOf } from './emoji.js';
 import { statusOf, pendingLevelUp, recompute, touchDaily, onMessage, onHeart, onNewsPost, onTrendClick, award, duplicateTrendLink, TREND_LINK_HOURS, TITLES, normalizeXLink, userTitles, titlesStatus, shopStatus, buyItem, setAppearance, dropTitleRewards } from './levels.js';
 import { vapidPublicKey, getPrefs, setPrefs, hasSubscription, saveSubscription, removeSubscription } from './push.js';
@@ -472,13 +472,12 @@ const xStatusId = (body) => String(body || '').match(/https?:\/\/(?:www\.|mobile
 // Caption cho các bài X trong Đẩy trend: mỗi người một caption (tránh trùng nhau); bài chưa có thì tạo nền và báo "pending" để máy khách hỏi lại
 api.get('/trend/captions', wrap(async (req, res) => {
   rateLimit(`tcap:${req.user.id}`, 60, 60_000);
-  const sig = await currentSig();
   const ids = [...new Set(String(req.query.ids || '').split(',').map((x) => Number(x)).filter((x) => Number.isInteger(x) && x > 0))].slice(0, 40);
   const captions = {}, pending = [];
   for (const id of ids) {
     const m = db.prepare('SELECT id, body FROM messages WHERE id = ? AND deleted = 0 AND group_id = ?').get(id, trendGroupId());
     if (!m || !xStatusId(m.body)) continue;
-    const c = captionFor(req.user.id, id, sig);
+    const c = captionFor(req.user.id, id, await sigFor(id));
     if (c) captions[id] = c; else { pending.push(id); ensureCaptions(id); }
   }
   res.json({ captions, pending });
@@ -492,17 +491,36 @@ api.post('/trend/captions/more', wrap((req, res) => {
 }));
 // Admin chọn chủ đề caption (lấy từ công cụ caption) cho các link mới trong Đẩy trend
 api.get('/admin/trend/caption-topic', adminOnly, wrap(async (_req, res) => {
-  const topics = await captionTopics();
-  res.json({ topics: topics.map((t) => ({ label: t.label, enabled: !!t.enabled, tags: t.tagsAndKeywords || '' })), selected: selectedTopicLabel() });
+  const topics = await captionTopics(), map = tagTopicMap();
+  // byTag: chủ đề Admin chọn cho từng hashtag (rỗng = tự khớp); auto: chủ đề tự khớp được của hashtag đó
+  const byTag = Object.fromEntries(readTags().map((t) => [t, map[t] || '']));
+  const auto = Object.fromEntries(readTags().map((t) => [t, autoTopicFor(topics, t)?.label || '']));
+  res.json({ topics: topics.map((t) => ({ label: t.label, enabled: !!t.enabled, tags: t.tagsAndKeywords || '' })), selected: selectedTopicLabel(), byTag, auto });
 }));
 api.put('/admin/trend/caption-topic', adminOnly, wrap(async (req, res) => {
-  const label = String(req.body.label || '');
-  if (label && !(await captionTopics()).some((t) => t.label === label)) throw bad('Không có chủ đề caption này');
-  setSelectedTopicLabel(label);
+  const topics = await captionTopics();
+  const has = (l) => !l || topics.some((t) => t.label === l);
+  if (req.body.label !== undefined) {
+    const label = String(req.body.label || '');
+    if (!has(label)) throw bad('Không có chủ đề caption này');
+    setSelectedTopicLabel(label);
+    log(req.user.id, 'set_caption_topic', { reason: label || 'tự động' });
+  }
+  if (req.body.byTag !== undefined) {
+    const b = req.body.byTag;
+    if (!b || typeof b !== 'object' || Array.isArray(b) || Object.keys(b).length > 20) throw bad('Giá trị không hợp lệ');
+    const map = {};
+    for (const [tag, l] of Object.entries(b)) {
+      const k = String(tag).replace(/^[#＃]+/, ''), label = String(l || '');
+      if (!TAG_RE.test(k) || !has(label)) throw bad('Không có chủ đề caption này');
+      if (label) map[k] = label;
+    }
+    setTagTopicMap(map);
+    log(req.user.id, 'set_caption_topic', { reason: Object.entries(map).map(([t, l]) => `#${t}: ${l}`).join(', ') || 'tự động theo hashtag' });
+  }
   refreshTopics();
-  log(req.user.id, 'set_caption_topic', { reason: label || 'tự động' });
   hub.sendMany(memberIds(trendGroupId()), { type: 'trend_caps' }); // máy đang mở Đẩy trend tải lại caption theo chủ đề mới
-  res.json({ selected: label });
+  res.json({ selected: selectedTopicLabel(), byTag: tagTopicMap() });
 }));
 // Bấm vào link X được gửi trong Đẩy trend: +1 xu tím, mỗi link tính một lần
 api.post('/trend/click', wrap((req, res) => {

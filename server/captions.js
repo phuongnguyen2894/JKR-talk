@@ -33,12 +33,39 @@ export const selectedTopicLabel = () => db.prepare("SELECT value FROM app_kv WHE
 export const setSelectedTopicLabel = (label) => db.prepare("INSERT OR REPLACE INTO app_kv (key, value) VALUES ('trend_caption_topic', ?)").run(label || '');
 // chữ ký của chủ đề đang dùng: đổi chủ đề, đổi keyword/hashtag hay nội dung chủ đề đều làm caption cũ hết hiệu lực
 const sigOf = (t) => (t ? ['v2', t.label, t.topic, t.tagsAndKeywords, t.language, t.charLimit, !!t.allowEmojis, t.fullNames].join('|') : '');
-export async function currentSig() { return sigOf(await activeTopic()); }
-async function activeTopic() {
+async function globalTopic() {
   const topics = await captionTopics();
   const label = selectedTopicLabel();
   return topics.find((t) => t.label === label) || topics.find((t) => t.enabled) || null; // chưa chọn: chủ đề đang bật đầu tiên
 }
+
+// ---- chủ đề theo hashtag (Đẩy trend có từ 2 hashtag: mỗi hashtag là một chat con) ----------------------------------------
+// Admin chọn chủ đề cho từng hashtag; chưa chọn thì tự khớp: chủ đề có đúng hashtag đó trong phần tag/keyword
+// (ưu tiên chủ đề đang bật, rồi chủ đề ít hashtag nhất, tức riêng nhất). Không khớp thì dùng chủ đề chung.
+const kvGet = (k) => db.prepare('SELECT value FROM app_kv WHERE key = ?').get(k)?.value;
+const trendTags = () => { try { const a = JSON.parse(kvGet('trend_tags') || '[]'); return Array.isArray(a) ? a.map(String) : []; } catch { return []; } };
+export const tagTopicMap = () => { try { const o = JSON.parse(kvGet('trend_caption_topics') || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch { return {}; } };
+export const setTagTopicMap = (o) => db.prepare("INSERT OR REPLACE INTO app_kv (key, value) VALUES ('trend_caption_topics', ?)").run(JSON.stringify(o || {}));
+const hashtagsOf = (t) => (t.tagsAndKeywords || '').split(/\s+/).filter((x) => /^[#＃]/.test(x)).map((x) => x.replace(/^[#＃]+/, '').toLowerCase());
+export function autoTopicFor(topics, tag) {
+  const k = String(tag || '').toLowerCase();
+  const hits = topics.filter((t) => hashtagsOf(t).includes(k));
+  hits.sort((a, b) => (!!b.enabled - !!a.enabled) || hashtagsOf(a).length - hashtagsOf(b).length);
+  return hits[0] || null;
+}
+async function topicForTag(tag) {
+  const topics = await captionTopics();
+  const label = tagTopicMap()[tag];
+  return (label && topics.find((t) => t.label === label)) || autoTopicFor(topics, tag) || globalTopic();
+}
+// chủ đề cho một bài trong Đẩy trend: theo chat con của bài (tin chưa có hashtag hoặc hashtag đã gỡ thì thuộc chat đầu)
+async function activeTopic(messageId) {
+  const tags = trendTags();
+  if (tags.length < 2) return globalTopic();
+  const m = messageId ? db.prepare('SELECT tag FROM messages WHERE id = ?').get(messageId) : null;
+  return topicForTag(tags.includes(m?.tag) ? m.tag : tags[0]);
+}
+export async function sigFor(messageId) { return sigOf(await activeTopic(messageId)); }
 
 // ---- tạo caption ------------------------------------------------------------------------------------------------------------
 async function oneCaption(t) {
@@ -64,7 +91,7 @@ export function ensureCaptions(messageId) {
   if (running.has(messageId)) return;
   running.add(messageId);
   (async () => {
-    const t = await activeTopic();
+    const t = await activeTopic(messageId);
     if (!t) return;
     const sig = sigOf(t);
     if (db.prepare('SELECT 1 FROM trend_captions WHERE message_id = ? AND sig = ? LIMIT 1').get(messageId, sig)) return; // đã có caption của chủ đề hiện tại
@@ -93,7 +120,7 @@ export function moreCaptions(messageId) {
   if (running.has(messageId) || growing.has(messageId)) return;
   growing.add(messageId);
   (async () => {
-    const t = await activeTopic();
+    const t = await activeTopic(messageId);
     if (!t) return;
     const sig = sigOf(t);
     const have = db.prepare('SELECT text FROM trend_captions WHERE message_id = ? AND sig = ?').all(messageId, sig).map((r) => r.text);

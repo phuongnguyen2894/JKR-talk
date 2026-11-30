@@ -2666,3 +2666,28 @@ test('Đẩy trend nhiều hashtag: mỗi hashtag một chat con; link chỉ đ�
   assert.deepEqual(await list('TagC'), []);
   await call('PUT', '/admin/trend/tags', { tags: [] }, adm.token);
 });
+
+test('caption theo hashtag: mỗi chat hashtag dùng chủ đề caption riêng (tự khớp theo hashtag, Admin chọn đè được)', async () => {
+  const adm = (await call('POST', '/auth/login', { email: 'admin@jkr.local', password: 'admin12345' })).data;
+  const tg = (await call('GET', '/groups/mine', null, adm.token)).data.groups.find((g) => g.type === 'trend');
+  const ask = (ids) => call('GET', `/trend/captions?ids=${ids.join(',')}`, null, adm.token);
+  const capsOf = async (id) => { for (let i = 0; i < 60; i++) { const r = await ask([id]); if (r.data.captions[id]) return r.data.captions[id].texts; await new Promise((x) => setTimeout(x, 100)); } return null; };
+  await call('PUT', '/admin/trend/caption-topic', { label: 'T1' }, adm.token);
+  await call('PUT', '/admin/trend/tags', { tags: ['TAG1', 'tag2'] }, adm.token);
+  const cfg = (await call('GET', '/admin/trend/caption-topic', null, adm.token)).data;
+  assert.deepEqual(cfg.auto, { TAG1: 'T1', tag2: 'T2' }, 'tự khớp không phân biệt hoa thường, kể cả chủ đề đang tắt');
+  assert.deepEqual(cfg.byTag, { TAG1: '', tag2: '' });
+  const p1 = (await call('POST', `/groups/${tg.id}/messages`, { body: 'https://x.com/ct/status/7001', tag: 'TAG1' }, adm.token)).data.message.id;
+  const p2 = (await call('POST', `/groups/${tg.id}/messages`, { body: 'https://x.com/ct/status/7002', tag: 'tag2' }, adm.token)).data.message.id;
+  assert.ok((await capsOf(p1)).every((t) => /^Caption T1 /.test(t)));
+  assert.ok((await capsOf(p2)).every((t) => /^Caption T2 /.test(t)), 'chat #tag2 dùng chủ đề T2');
+  // Admin chọn đè: #TAG1 dùng T2
+  assert.equal((await call('PUT', '/admin/trend/caption-topic', { byTag: { TAG1: 'khong-co' } }, adm.token)).status, 400);
+  assert.equal((await call('PUT', '/admin/trend/caption-topic', { byTag: { TAG1: 'T2' } }, adm.token)).status, 200);
+  assert.ok((await capsOf(p1)).every((t) => /^Caption T2 /.test(t)), 'đổi chủ đề thì caption của link cũ tạo lại');
+  assert.equal((await call('GET', '/admin/trend/caption-topic', null, adm.token)).data.byTag.TAG1, 'T2');
+  // một hashtag: quay về chủ đề chung
+  await call('PUT', '/admin/trend/tags', { tags: [] }, adm.token);
+  await call('PUT', '/admin/trend/caption-topic', { byTag: {}, label: '' }, adm.token);
+  assert.ok((await capsOf(p2)).every((t) => /^Caption T1 /.test(t)));
+});
