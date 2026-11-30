@@ -2693,3 +2693,16 @@ test('caption theo hashtag: mỗi chat hashtag dùng chủ đề caption riêng 
   await call('PUT', '/admin/trend/caption-topic', { byTag: {}, label: '' }, adm.token);
   assert.ok((await capsOf(p2)).every((t) => /^Caption T1 /.test(t)));
 });
+
+test('Đẩy trend: bài X thiếu hashtag của chat thì tự xóa (quy tắc khớp)', async () => {
+  const { missingTrendTag } = await import('../server/levels.js');
+  assert.equal(missingTrendTag([], null, 'không có gì'), null, 'chưa đặt hashtag: không xóa');
+  assert.equal(missingTrendTag(['LingOrm'], null, 'yêu quá #lingorm'), null, 'không phân biệt hoa thường');
+  assert.equal(missingTrendTag(['LingOrm'], null, 'yêu quá ＃LingOrm'), null, 'dấu ＃ toàn khổ');
+  assert.equal(missingTrendTag(['LingOrm'], null, 'yêu quá #LingOrmFancon'), 'LingOrm', 'hashtag dài hơn không tính');
+  assert.equal(missingTrendTag(['LingOrm'], null, 'LingOrm không có dấu #'), 'LingOrm');
+  assert.equal(missingTrendTag(['A1', 'B2'], 'B2', '#A1 thôi'), 'B2', 'chat #B2 cần #B2');
+  assert.equal(missingTrendTag(['A1', 'B2'], 'B2', 'có #b2 nè'), null);
+  assert.equal(missingTrendTag(['A1', 'B2'], null, 'có #A1'), null, 'tin chưa có hashtag thuộc chat đầu');
+  assert.equal(missingTrendTag(['A1', 'B2'], 'gone', 'có #B2'), 'A1', 'hashtag đã gỡ: thuộc chat đầu');
+});

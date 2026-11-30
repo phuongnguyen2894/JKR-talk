@@ -22,7 +22,7 @@ import { mountPvp } from './pvp.js';
 import { mountPets } from './pets.js';
 import { ensureCaptions, moreCaptions, captionFor, recordUse, captionTopics, selectedTopicLabel, setSelectedTopicLabel, sigFor, refreshTopics, tagTopicMap, setTagTopicMap, autoTopicFor } from './captions.js';
 import { emojiMeta, EMOJI_LIMIT, EMOJI_MAX_PER_MESSAGE, REACTION_MAX_PER_USER, checkReactionKey, checkEmojiFile, checkEmojiName, addEmoji, countCustomTokens, visibleEmoji, activeEmoji, usageOf } from './emoji.js';
-import { statusOf, pendingLevelUp, recompute, touchDaily, onMessage, onHeart, onNewsPost, onTrendClick, award, duplicateTrendLink, TREND_LINK_HOURS, TITLES, normalizeXLink, userTitles, titlesStatus, shopStatus, buyItem, setAppearance, dropTitleRewards } from './levels.js';
+import { statusOf, pendingLevelUp, recompute, touchDaily, onMessage, onHeart, onNewsPost, onTrendClick, award, duplicateTrendLink, missingTrendTag, revokeTrendCoins, TREND_LINK_HOURS, TITLES, normalizeXLink, userTitles, titlesStatus, shopStatus, buyItem, setAppearance, dropTitleRewards } from './levels.js';
 import { vapidPublicKey, getPrefs, setPrefs, hasSubscription, saveSubscription, removeSubscription } from './push.js';
 
 export const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(process.cwd(), 'uploads');
@@ -399,12 +399,43 @@ function submitTrend(req, res, g, body, imageUrls, tag = null) {
   if (db.prepare("SELECT 1 FROM trend_submissions WHERE status = 'pending' AND body = ?").get(body)) throw new HttpError(409, 'Bài này đã được gửi và đang chờ duyệt');
   const r = db.prepare('INSERT INTO trend_submissions (user_id, body, images, tag, created_at) VALUES (?,?,?,?,?)').run(uid, body, imageUrls.length ? JSON.stringify(imageUrls) : null, tag, now());
   const row = db.prepare('SELECT * FROM trend_submissions WHERE id = ?').get(r.lastInsertRowid);
+  checkSubTag(row.id, body, tag);
   for (const a of adminIds()) {
     if (a === uid) continue;
     notify(a, 'mod', ['trendSub', { u: req.user.display_name }], { url: `/#/chat/${g.id}`, tag: 'trend-sub' });
     hub.send(a, { type: 'trend_sub' });
   }
   res.status(202).json({ pending: true, submission: subDto(row) });
+}
+// Đẩy trend: link bài X không có hashtag của chat thì tự xóa, thu lại xu và báo người gửi.
+// Chỉ xét khi đọc được chữ bài X (p.xText); không đọc được thì giữ nguyên.
+function dropIfNoTag(dto, g, p) {
+  if (typeof p.xText !== 'string' || !xStatusId(dto.body)) return false;
+  const need = missingTrendTag(readTags(), dto.tag, p.xText);
+  if (!need) return false;
+  const cur = db.prepare('SELECT user_id, body, deleted FROM messages WHERE id = ?').get(dto.id);
+  if (!cur || cur.deleted) return true;
+  db.prepare('UPDATE messages SET deleted = 1 WHERE id = ?').run(dto.id);
+  hub.sendMany(memberIds(g.id), { type: 'message_deleted', groupId: g.id, messageId: dto.id });
+  revokeTrendCoins(cur.user_id, dto.id, cur.body);
+  recompute(cur.user_id);
+  notify(cur.user_id, 'moderation', ['trendNoTag', { t: need }], { url: `/#/chat/${g.id}` });
+  return true;
+}
+// bài chờ duyệt: đọc chữ bài X ngay, thiếu hashtag thì tự từ chối để admin không phải xem
+function checkSubTag(subId, body, tag) {
+  if (!readTags().length || !xStatusId(body)) return;
+  buildPreview(firstUrl(body), UPLOAD_DIR).then((p) => {
+    if (typeof p?.xText !== 'string') return;
+    const need = missingTrendTag(readTags(), tag, p.xText);
+    if (!need) return;
+    const s = db.prepare("SELECT user_id FROM trend_submissions WHERE id = ? AND status = 'pending'").get(subId);
+    if (!s) return;
+    db.prepare("UPDATE trend_submissions SET status = 'rejected', note = ?, decided_at = ? WHERE id = ?").run(`Bài X không có #${need}`, now(), subId);
+    for (const a of adminIds()) hub.send(a, { type: 'trend_sub' });
+    hub.send(s.user_id, { type: 'trend_sub' });
+    notify(s.user_id, 'moderation', ['trendNoTag', { t: need }], { url: `/#/chat/${trendGroupId()}` });
+  }).catch(() => {});
 }
 // đăng bài đã duyệt vào Đẩy trend, như người gửi tự đăng
 function publishTrend(author, g, body, imageUrls, tag = null) {
@@ -417,7 +448,7 @@ function publishTrend(author, g, body, imageUrls, tag = null) {
   if (xStatusId(body)) ensureCaptions(dto.id);
   const link = firstUrl(body);
   if (link) buildPreview(link, UPLOAD_DIR).then((p) => {
-    if (!p) return;
+    if (!p || dropIfNoTag(dto, g, p)) return;
     db.prepare('UPDATE messages SET preview = ? WHERE id = ?').run(JSON.stringify(p), dto.id);
     hub.sendMany(memberIds(g.id), { type: 'message_preview', groupId: g.id, messageId: dto.id, preview: p });
   }).catch(() => {});
@@ -1322,7 +1353,7 @@ const postMessage = wrap((req, res) => {
     const link = firstUrl(body);
     if (link) {
       buildPreview(link, UPLOAD_DIR).then((p) => {
-        if (!p) return;
+        if (!p || (g.type === 'trend' && dropIfNoTag(dto, g, p))) return;
         db.prepare('UPDATE messages SET preview = ? WHERE id = ?').run(JSON.stringify(p), dto.id);
         hub.sendMany(memberIds(gid), { type: 'message_preview', groupId: gid, messageId: dto.id, preview: p });
       }).catch(() => {});

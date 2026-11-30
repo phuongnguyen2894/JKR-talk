@@ -325,6 +325,24 @@ export function pendingLevelUp(u) {
 // ---- Đẩy trend: link không được trùng và chỉ tồn tại 38 giờ ----------------------------
 export const TREND_LINK_HOURS = Number(process.env.TREND_LINK_HOURS || 38);
 export const linksIn = (text) => [...new Set((String(text || '').match(/https?:\/\/[^\s]+/gi) || []).map(normalizeLink).filter(Boolean))];
+// Đẩy trend có hashtag: bài X phải chứa hashtag của chat (1 hashtag: hashtag đó; từ 2: hashtag của chat con, tin chưa có thì chat đầu).
+// Trả về hashtag còn thiếu, hoặc null nếu bài hợp lệ / chưa đặt hashtag. Không phân biệt hoa thường, # hoặc ＃.
+export function missingTrendTag(tags, chatTag, text) {
+  if (!tags.length) return null;
+  const need = tags.find((t) => t.toLowerCase() === String(chatTag || '').toLowerCase()) || tags[0];
+  const words = new Set([...String(text || '').matchAll(/[#＃]([\p{L}\p{N}_]+)/gu)].map((m) => m[1].toLowerCase()));
+  return words.has(need.toLowerCase()) ? null : need;
+}
+// Thu lại xu của một tin Đẩy trend bị tự xóa (xu tin nhắn và xu gửi link)
+export function revokeTrendCoins(uid, msgId, body) {
+  const key = normalizeLink((String(body || '').match(/https?:\/\/[^\s]+/i) || [])[0]);
+  const rows = db.prepare("SELECT id, amount FROM coin_log WHERE user_id = ? AND ((kind = 'msg' AND ref = ?) OR (kind = 'tlink' AND ref = ?))").all(uid, String(msgId), key || '');
+  if (!rows.length) return 0;
+  const sum = rows.reduce((a, r) => a + r.amount, 0);
+  for (const r of rows) db.prepare('DELETE FROM coin_log WHERE id = ?').run(r.id);
+  db.prepare('UPDATE users SET coins = MAX(0, coins - ?) WHERE id = ?').run(sum, uid);
+  return sum;
+}
 // Trả về link đã có trong Đẩy trend (còn tồn tại) nếu tin mới chứa link trùng, ngược lại null
 export function duplicateTrendLink(text) {
   const mine = linksIn(text);

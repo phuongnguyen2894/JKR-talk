@@ -118,7 +118,7 @@ async function xPreview(u) {
     const t = JSON.parse(r.buf.toString('utf8')).tweet;
     if (!t) return null;
     const photo = t.media?.mosaic?.formats?.jpeg || t.media?.photos?.[0]?.url || t.media?.videos?.[0]?.thumbnail_url || t.media?.all?.[0]?.thumbnail_url || '';
-    return { title: `${t.author?.name || m[1]} (@${t.author?.screen_name || m[1]})`, description: t.text || '', image: photo, site: 'X', time: t.created_timestamp ? t.created_timestamp * 1000 : 0 };
+    return { title: `${t.author?.name || m[1]} (@${t.author?.screen_name || m[1]})`, description: t.text || '', image: photo, site: 'X', time: t.created_timestamp ? t.created_timestamp * 1000 : 0, xText: t.text || '' };
   } catch { return null; }
 }
 
@@ -147,7 +147,7 @@ export async function buildPreview(url, uploadDir) {
   if (meta.image) {
     try { image = await saveImage(new URL(meta.image, u).href, uploadDir); } catch { /* bỏ ảnh */ }
   }
-  return {
+  const out = {
     url,
     site: (meta.site || u.hostname.replace(/^www\./, '')).slice(0, 80),
     title: meta.title.slice(0, 160),
@@ -155,4 +155,7 @@ export async function buildPreview(url, uploadDir) {
     time: meta.time || 0,
     image,
   };
+  // toàn bộ chữ bài X (không cắt 500 ký tự) để kiểm tra hashtag; không đếm được nên không lưu vào preview
+  if (typeof meta.xText === 'string') Object.defineProperty(out, 'xText', { value: meta.xText });
+  return out;
 }
