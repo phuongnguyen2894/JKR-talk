@@ -15,7 +15,7 @@ import {
 
 import { firstUrl, buildPreview, xPostText } from './preview.js';
 import { scheduleTranslate, newsTexts, isLang, pingGemini, sweepUntranslated } from './translate.js';
-import { geminiConfig, saveGemini, clearGeminiKey, maskKey, geminiUpdatedAt } from './secrets.js';
+import { geminiConfig, saveGemini, clearGeminiKey, maskKey, geminiUpdatedAt, splitKeys } from './secrets.js';
 import { track, statsReport, linkVisitor, VID_RE, liveSnapshot } from './stats.js';
 import { mountMuayThai } from './muaythai.js';
 import { mountPvp } from './pvp.js';
@@ -632,16 +632,30 @@ api.get('/me/countries', wrap((req, res) => {
   res.json({ countries: countriesFor(req.user).map(withSubs), current: req.user.country || COUNTRY.code, subdivision: req.user.subdivision || null });
 }));
 // Khoá Gemini (dịch bản tin): chỉ Admin hệ thống; khoá được mã hoá khi lưu và KHÔNG bao giờ trả lại, chỉ trả 4 ký tự cuối
-const geminiStatus = () => { const c = geminiConfig(); return { configured: !!c.key, source: c.source, masked: maskKey(c.key), model: c.model, customModel: c.customModel, updatedAt: geminiUpdatedAt() }; };
+const geminiStatus = () => { const c = geminiConfig(); return { configured: !!c.key, source: c.source, masked: maskKey(c.key), maskedAll: c.keys.map(maskKey), count: c.keys.length, model: c.model, customModel: c.customModel, updatedAt: geminiUpdatedAt() }; };
+const GEMINI_KEYS_MAX = 20;
+// xóa một khoá trong danh sách (theo 4 ký tự cuối đang hiện)
+api.delete('/admin/gemini/key/:tail', superOnly, wrap((req, res) => {
+  const c = geminiConfig();
+  if (c.source !== 'admin') throw notFound('Không có khoá này');
+  const keep = c.keys.filter((k) => k.slice(-4) !== String(req.params.tail));
+  if (keep.length === c.keys.length) throw notFound('Không có khoá này');
+  if (keep.length) saveGemini({ apiKeys: keep }); else clearGeminiKey();
+  log(req.user.id, 'gemini_key_clear', { reason: `còn ${keep.length} khoá` });
+  res.json(geminiStatus());
+}));
 api.get('/admin/gemini', superOnly, wrap((_req, res) => res.json(geminiStatus())));
 api.put('/admin/gemini', superOnly, wrap((req, res) => {
   rateLimit(`gemini:${req.user.id}`, 20, 600_000);
   const b = req.body || {};
   const out = {};
+  // apiKey: một hoặc nhiều khoá (mỗi dòng một khoá, hoặc cách nhau bằng dấu cách/phẩy); add: thêm vào khoá đang có thay vì thay hết
   if (b.apiKey !== undefined) {
-    const k = typeof b.apiKey === 'string' ? b.apiKey.trim() : '';
-    if (!/^[A-Za-z0-9_-]{20,200}$/.test(k)) throw bad('Khoá API không hợp lệ (chỉ gồm chữ, số, dấu - và _, dài 20 ký tự trở lên)');
-    out.apiKey = k;
+    const ks = typeof b.apiKey === 'string' ? splitKeys(b.apiKey) : [];
+    if (!ks.length || ks.some((k) => !/^[A-Za-z0-9_-]{20,200}$/.test(k))) throw bad('Khoá API không hợp lệ (chỉ gồm chữ, số, dấu - và _, dài 20 ký tự trở lên; nhiều khoá thì mỗi dòng một khoá)');
+    const c = geminiConfig();
+    out.apiKeys = [...new Set([...(b.add && c.source === 'admin' ? c.keys : []), ...ks])];
+    if (out.apiKeys.length > GEMINI_KEYS_MAX) throw bad(`Tối đa ${GEMINI_KEYS_MAX} khoá`);
   }
   if (b.model !== undefined) {
     const m = typeof b.model === 'string' ? b.model.trim() : '';
@@ -650,7 +664,7 @@ api.put('/admin/gemini', superOnly, wrap((req, res) => {
   }
   if (!Object.keys(out).length) throw bad('Không có gì để lưu');
   saveGemini(out);
-  log(req.user.id, out.apiKey ? 'gemini_key_set' : 'gemini_model_set', {});
+  log(req.user.id, out.apiKeys ? 'gemini_key_set' : 'gemini_model_set', out.apiKeys ? { reason: `${out.apiKeys.length} khoá` } : {});
   res.json(geminiStatus());
 }));
 api.delete('/admin/gemini', superOnly, wrap((req, res) => {

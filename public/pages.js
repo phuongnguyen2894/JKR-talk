@@ -448,12 +448,14 @@ async function adminGemini(body) {
   const when = s.updatedAt ? new Date(s.updatedAt).toLocaleString('vi-VN') : '';
   body.innerHTML = `<section class="card col"><div class="h2" style="margin:0">Dịch bản tin tự động (Gemini)</div>
     <p class="small muted" id="gstat" role="status">${s.configured
-      ? `<b>Đã có khoá</b> <code>${esc(s.masked)}</code> · nguồn: ${s.source === 'admin' ? 'nhập trong trang này' : 'biến môi trường GEMINI_API_KEY trên máy chủ'} · model: <code>${esc(s.model)}</code>${when && s.source === 'admin' ? ` · cập nhật ${esc(when)}` : ''}`
+      ? `<b>Đã có ${s.count > 1 ? `${s.count} khoá` : 'khoá'}</b> ${s.count > 1 ? '' : `<code>${esc(s.masked)}</code> `}· nguồn: ${s.source === 'admin' ? 'nhập trong trang này' : 'biến môi trường GEMINI_API_KEY trên máy chủ'} · model: <code>${esc(s.model)}</code>${when && s.source === 'admin' ? ` · cập nhật ${esc(when)}` : ''}`
       : '<b>Chưa có khoá.</b> Bản tin chỉ hiện bản gốc, chưa dịch sang ngôn ngữ khác.'}</p>
     <form id="gf" class="col" autocomplete="off">
-      <div class="field"><label for="gk">Khoá API Gemini</label>
-        <input class="input" id="gk" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${s.configured ? 'Để trống nếu không đổi khoá' : 'Dán khoá API vào đây'}" ${s.configured ? '' : 'required'}>
-        <span class="tiny muted">Tạo khoá tại Google AI Studio (aistudio.google.com/apikey). Khoá được mã hoá khi lưu và không bao giờ hiện lại trên trang này.</span></div>
+      ${s.count > 1 || (s.count && s.source === 'admin') ? `<ul class="col" style="list-style:none;margin:0;padding:0;gap:4px">${s.maskedAll.map((m) => `<li class="row between" style="align-items:center"><code>${esc(m)}</code>${s.source === 'admin' ? `<button type="button" class="btn sm" data-gdel1="${esc(m.slice(-4))}">Xóa</button>` : ''}</li>`).join('')}</ul>` : ''}
+      <div class="field"><label for="gk">Khoá API Gemini (một hoặc nhiều khoá, mỗi dòng một khoá)</label>
+        <textarea class="input" id="gk" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false" style="-webkit-text-security:disc;font-family:monospace" placeholder="${s.configured ? 'Để trống nếu không đổi khoá' : 'Dán khoá API vào đây, nhiều khoá thì mỗi dòng một khoá'}" ${s.configured ? '' : 'required'}></textarea>
+        ${s.source === 'admin' ? '<label class="row" style="gap:8px;align-items:center"><input type="checkbox" id="gadd" checked> Thêm vào các khoá đang có (bỏ chọn để thay toàn bộ)</label>' : ''}
+        <span class="tiny muted">Tạo khoá tại Google AI Studio (aistudio.google.com/apikey). Nhiều khoá thì máy chủ dùng xoay vòng, khoá hết hạn mức sẽ tự chuyển sang khoá khác. Khoá được mã hoá khi lưu và không bao giờ hiện lại trên trang này (chỉ hiện 4 ký tự cuối).</span></div>
       <div class="field"><label for="gm">Model (không bắt buộc)</label>
         <input class="input" id="gm" type="text" autocomplete="off" spellcheck="false" value="${esc(s.customModel || '')}" placeholder="gemini-2.5-flash (mặc định)">
         <span class="tiny muted">Để trống để dùng model mặc định.</span></div>
@@ -464,12 +466,18 @@ async function adminGemini(body) {
     <div id="gres" role="status" aria-live="polite"></div>
     <p class="tiny muted">Khi đăng bản tin, tiêu đề và nội dung (nội dung đăng công khai, không kèm dữ liệu người dùng) được gửi tới Google Gemini để nhận diện ngôn ngữ và dịch. Khoá nhập ở đây được ưu tiên hơn biến môi trường trên máy chủ.</p></section>`;
   const show = (ok, msg) => { $('#gres').innerHTML = `<div class="${ok ? 'notice' : 'error'} small" ${ok ? '' : 'role="alert"'}>${esc(msg)}</div>`; };
-  const test = async () => { show(true, 'Đang kiểm tra...'); const r = await api('POST', '/admin/gemini/test'); show(r.ok, r.ok ? 'Khoá hoạt động, Gemini đã trả lời.' : `Chưa dùng được: ${r.message || 'lỗi không rõ'}`); return r.ok; };
+  const test = async () => {
+    show(true, 'Đang kiểm tra...');
+    const r = await api('POST', '/admin/gemini/test');
+    if ((r.total || 1) <= 1) { show(r.ok, r.ok ? 'Khoá hoạt động, Gemini đã trả lời.' : `Chưa dùng được: ${r.message || 'lỗi không rõ'}`); return r.ok; }
+    $('#gres').innerHTML = `<div class="${r.ok ? 'notice' : 'error'} small" ${r.ok ? '' : 'role="alert"'}><b>${r.working}/${r.total} khoá hoạt động.</b><ul style="margin:4px 0 0;padding-left:18px">${r.results.map((x) => `<li><code>${esc(x.masked)}</code>: ${x.ok ? 'dùng được' : esc(x.message || 'lỗi không rõ')}</li>`).join('')}</ul></div>`;
+    return r.ok;
+  };
   $('#gf').onsubmit = async (e) => {
     e.preventDefault();
     const k = $('#gk').value.trim(), m = $('#gm').value.trim();
     const payload = {};
-    if (k) payload.apiKey = k;
+    if (k) { payload.apiKey = k; if ($('#gadd')?.checked) payload.add = true; }
     if (m !== (s.customModel || '')) payload.model = m;
     if (!Object.keys(payload).length) return show(false, 'Chưa có thay đổi nào để lưu.');
     $('#gsave').disabled = true;
@@ -485,8 +493,12 @@ async function adminGemini(body) {
   };
   if ($('#gtest')) $('#gtest').onclick = () => test().catch((er) => show(false, er.message));
   if ($('#gsweep')) $('#gsweep').onclick = async () => { try { const r = await api('POST', '/admin/gemini/sweep'); show(true, r.queued ? `Đã xếp hàng dịch ${r.queued} bản tin chưa có bản dịch (làm nền, vài giây mỗi bài).` : 'Không có bản tin nào cần dịch.'); } catch (er) { show(false, er.message); } };
+  for (const b of $$('[data-gdel1]', body)) b.onclick = async () => {
+    if (!(await confirmBox(`Xóa khoá ••••${b.dataset.gdel1}?`, 'Các khoá còn lại vẫn được dùng.', 'Xóa', true))) return;
+    try { await api('DELETE', `/admin/gemini/key/${encodeURIComponent(b.dataset.gdel1)}`); toast('Đã xóa khoá'); await adminGemini(body); } catch (er) { fail(er); }
+  };
   if ($('#gdel')) $('#gdel').onclick = async () => {
-    if (!(await confirmBox('Xóa khoá Gemini?', 'Bản tin mới sẽ không được dịch nữa (nếu không còn khoá trong biến môi trường). Bản dịch đã có vẫn giữ nguyên.', 'Xóa', true))) return;
+    if (!(await confirmBox(s.count > 1 ? `Xóa cả ${s.count} khoá Gemini?` : 'Xóa khoá Gemini?', 'Bản tin mới sẽ không được dịch nữa (nếu không còn khoá trong biến môi trường). Bản dịch đã có vẫn giữ nguyên.', 'Xóa', true))) return;
     try { await api('DELETE', '/admin/gemini'); toast('Đã xóa khoá'); await adminGemini(body); } catch (er) { fail(er); }
   };
 }

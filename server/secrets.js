@@ -39,15 +39,18 @@ const row = (k) => db.prepare('SELECT value FROM app_settings WHERE key = ?').ge
 const put = (k, v) => db.prepare('INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(k, v);
 const del = (k) => db.prepare('DELETE FROM app_settings WHERE key = ?').run(k);
 
-// Cấu hình Gemini: ưu tiên khoá Admin nhập trong giao diện, rồi mới tới biến môi trường GEMINI_API_KEY
+// Cấu hình Gemini: ưu tiên khoá Admin nhập trong giao diện, rồi mới tới biến môi trường GEMINI_API_KEY.
+// Có thể có nhiều khoá (lưu chung một bản mã hoá, mỗi dòng một khoá; biến môi trường thì cách nhau bằng dấu phẩy).
+export const splitKeys = (s) => [...new Set(String(s || '').split(/[\s,;]+/).map((k) => k.trim()).filter(Boolean))];
 export function geminiConfig() {
   const stored = row('gemini_api_key');
-  const fromDb = stored ? decrypt(stored) : null;
-  const key = fromDb || process.env.GEMINI_API_KEY || '';
-  return { key, source: fromDb ? 'admin' : process.env.GEMINI_API_KEY ? 'env' : null, model: row('gemini_model') || process.env.GEMINI_MODEL || 'gemini-2.5-flash', customModel: row('gemini_model') || null };
+  const fromDb = stored ? splitKeys(decrypt(stored)) : [];
+  const keys = fromDb.length ? fromDb : splitKeys(process.env.GEMINI_API_KEY);
+  return { key: keys[0] || '', keys, source: fromDb.length ? 'admin' : keys.length ? 'env' : null, model: row('gemini_model') || process.env.GEMINI_MODEL || 'gemini-2.5-flash', customModel: row('gemini_model') || null };
 }
-export function saveGemini({ apiKey, model }) {
-  if (apiKey !== undefined) put('gemini_api_key', encrypt(apiKey));
+export function saveGemini({ apiKey, apiKeys, model }) {
+  if (apiKeys !== undefined) put('gemini_api_key', encrypt(apiKeys.join('\n')));
+  else if (apiKey !== undefined) put('gemini_api_key', encrypt(apiKey));
   if (model !== undefined) { if (model) put('gemini_model', model); else del('gemini_model'); }
   put('gemini_updated_at', String(now()));
 }

@@ -36,6 +36,7 @@ const gemKeys = []; // khoá API mà máy chủ đã dùng ở mỗi lần gọi
 const gemMock = http.createServer((req, res) => {
   let b = ''; req.on('data', (c) => (b += c)); req.on('end', () => {
     gemCalls++; gemKeys.push(req.headers['x-goog-api-key']);
+    if (String(req.headers['x-goog-api-key']).startsWith('AIzaQUOTA')) { res.statusCode = 429; return res.end('{}'); } // khoá giả hết hạn mức
     const prompt = JSON.parse(b).contents[0].parts[0].text;
     if (!prompt.includes('INPUT: ')) { res.setHeader('content-type', 'application/json'); return res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'OK' }] } }] })); } // kiểm tra khoá
     const input = JSON.parse(prompt.slice(prompt.indexOf('INPUT: ') + 7));
@@ -2745,4 +2746,35 @@ test('Đẩy trend: tab hiện tên chủ đề caption thay cho hashtag (trùng
   await call('PUT', '/admin/trend/tags', { tags: ['tag1'] }, adm.token);
   assert.deepEqual((await call('GET', '/trend/tags', null, u.token)).data.labels, {}, 'một hashtag: không có tab');
   await call('PUT', '/admin/trend/tags', { tags: [] }, adm.token);
+});
+
+test('Gemini nhiều khoá: nhập nhiều khoá một lần, thêm/xóa từng khoá, khoá hết hạn mức tự chuyển sang khoá khác', async () => {
+  const adm = (await call('POST', '/auth/login', { email: 'admin@jkr.local', password: 'admin12345' })).data;
+  const A = 'AIzaGOODKEY_aaaaaaaaaaaaaaaa1111', B = 'AIzaQUOTAKEY_bbbbbbbbbbbbbbb2222', C = 'AIzaGOODKEY_cccccccccccccccc3333';
+  assert.equal((await call('PUT', '/admin/gemini', { apiKey: `${A}\nkhoá xấu` }, adm.token)).status, 400, 'một khoá xấu thì không lưu');
+  let s = (await call('PUT', '/admin/gemini', { apiKey: `${A}\n${B}, ${A}` }, adm.token)).data;
+  assert.equal(s.count, 2, 'bỏ khoá trùng');
+  assert.deepEqual(s.maskedAll, ['••••1111', '••••2222']);
+  assert.ok(!JSON.stringify(s).includes('GOODKEY'));
+  s = (await call('PUT', '/admin/gemini', { apiKey: C, add: true }, adm.token)).data;
+  assert.deepEqual(s.maskedAll, ['••••1111', '••••2222', '••••3333'], 'thêm vào khoá đang có');
+  // kiểm tra từng khoá
+  const t = (await call('POST', '/admin/gemini/test', {}, adm.token)).data;
+  assert.equal(t.ok, true); assert.equal(t.total, 3); assert.equal(t.working, 2);
+  assert.equal(t.results.find((r) => r.masked === '••••2222').ok, false);
+  // dịch bản tin: khoá hết hạn mức thì thử khoá khác, bài vẫn được dịch
+  const { db } = await import('../server/db.js');
+  for (let i = 0; i < 3; i++) {
+    const n = (await call('POST', '/admin/news', { title: `Tin nhiều khoá ${i}`, body: 'nội dung' }, adm.token)).data.news;
+    for (let j = 0; j < 40 && !db.prepare("SELECT 1 FROM news_i18n WHERE news_id = ? AND lang = 'pt'").get(n.id); j++) await new Promise((r) => setTimeout(r, 50));
+    assert.ok(db.prepare("SELECT 1 FROM news_i18n WHERE news_id = ? AND lang = 'pt'").get(n.id), `bài ${i} đã dịch`);
+  }
+  // xóa một khoá
+  s = (await call('DELETE', '/admin/gemini/key/2222', null, adm.token)).data;
+  assert.deepEqual(s.maskedAll, ['••••1111', '••••3333']);
+  assert.equal((await call('DELETE', '/admin/gemini/key/9999', null, adm.token)).status, 404);
+  s = (await call('PUT', '/admin/gemini', { apiKey: B }, adm.token)).data;
+  assert.deepEqual(s.maskedAll, ['••••2222'], 'không chọn thêm: thay toàn bộ');
+  const { clearGeminiKey } = await import('../server/secrets.js');
+  clearGeminiKey();
 });
