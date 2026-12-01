@@ -2719,3 +2719,18 @@ test('Đẩy trend tự duyệt: người mới gửi link được đăng thẳ
     assert.ok(r.data.message && !r.data.pending);
   } finally { process.env.TREND_REVIEW = '1'; }
 });
+
+test('Đẩy trend: Admin bật/tắt tự xóa link thiếu hashtag cho từng hashtag', async () => {
+  const adm = (await call('POST', '/auth/login', { email: 'admin@jkr.local', password: 'admin12345' })).data;
+  const u = await signup('arU', 1);
+  let r = await call('PUT', '/admin/trend/tags', { tags: ['AA1', 'BB2'] }, adm.token);
+  assert.deepEqual(r.data.off, [], 'mặc định bật cho mọi hashtag');
+  r = await call('PUT', '/admin/trend/tags', { tags: ['AA1', 'BB2'], autoRemove: { '#bb2': false, AA1: true } }, adm.token);
+  assert.deepEqual(r.data.off, ['BB2']);
+  assert.deepEqual((await call('GET', '/trend/tags', null, u.token)).data.off, ['BB2']);
+  r = await call('PUT', '/admin/trend/tags', { tags: ['AA1', 'BB2', 'CC3'] }, adm.token);
+  assert.deepEqual(r.data.off, ['BB2'], 'không gửi autoRemove thì giữ nguyên');
+  assert.equal((await call('PUT', '/admin/trend/tags', { tags: ['AA1'], autoRemove: { AA1: false } }, u.token)).status, 403);
+  r = await call('PUT', '/admin/trend/tags', { tags: [], autoRemove: {} }, adm.token);
+  assert.deepEqual(r.data.off, []);
+});

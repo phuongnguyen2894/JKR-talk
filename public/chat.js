@@ -30,8 +30,8 @@ export async function renderChat(view, gid) {
   const joined = group.role !== undefined;
   // Chủ đề thảo luận: chat / thả tim ngay, không cần bấm Tham gia (máy chủ tự thêm khi tương tác lần đầu)
   C = { gid: group.id, group, joined, open: group.type === 'topic', seen: new Set(), first: null, last: null, hasMore: false, replyTo: null, images: [], emoji: false };
-  C.tags = [];
-  if (group.type === 'trend') { try { C.tags = (await api('GET', '/trend/tags')).tags; } catch {} }
+  C.tags = []; C.tagOff = [];
+  if (group.type === 'trend') { try { const r = await api('GET', '/trend/tags'); C.tags = r.tags; C.tagOff = r.off || []; } catch {} }
   C.tag = pickTag(C.tags);
   let first;
   try { first = await api('GET', `/groups/${gid}/messages?limit=40${tagQ()}`); } catch (e) { C = null; view.innerHTML = `<div class="gate"><p>${esc(e.message)}</p><a class="btn" href="#/chat">${tr('ch.back')}</a></div>`; return; }
@@ -143,7 +143,7 @@ function tagBarHtml() {
 actions['trend-info'] = () => {
   const g = C?.group; if (!g) return;
   const m = openModal(`<div class="col"><h2>${tr('ch.trendInfo')}</h2>
-    <p>${tr('ch.trendNote')}</p>${g.canSubmit ? `<p><b>${tr('ch.trendReview')}</b> ${tr('ch.trendReview2', { l: tr('lv.3') })}</p>` : ''}
+    <p>${tr('ch.trendNote')}${C.tags.length && !C.tagOff.includes(C.tag || C.tags[0]) ? ` ${tr('ch.trendNoTagRule')}` : ''}</p>${g.canSubmit ? `<p><b>${tr('ch.trendReview')}</b> ${tr('ch.trendReview2', { l: tr('lv.3') })}</p>` : ''}
     <div class="btns"><button type="button" class="btn primary" data-close>${tr('ch.gotIt')}</button></div></div>`);
   $('[data-close]', m).onclick = closeModal;
 };
@@ -152,6 +152,8 @@ actions['tags-edit'] = () => {
     <div class="field"><label for="tagin">${tr('ch.tagsPerLine')}</label>
     <textarea class="input" id="tagin" rows="5" placeholder="#usmilePajamaPartyWithOrm">${esc((C.tags || []).map((t) => '#' + t).join('\n'))}</textarea></div>
     <p class="tiny muted">${tr('ch.tagsNote')}</p>
+    <div class="field" id="arbox" hidden><div style="font-weight:600">${tr('ch.autoRemove')}</div><div id="arlist" class="col" style="gap:6px"></div>
+    <p class="tiny muted">${tr('ch.autoRemoveNote')}</p></div>
     <div class="field" id="capone"><label for="capsel">${tr('ch.capTopic')}</label><select class="input" id="capsel" disabled><option>${tr('cmt.loading')}</option></select>
     <p class="tiny muted">${tr('ch.capNote')}</p></div>
     <div class="field" id="capmany" hidden><div style="font-weight:600">${tr('ch.capByTag')}</div><div id="capbytag" class="col" style="gap:8px"></div>
@@ -182,7 +184,16 @@ actions['tags-edit'] = () => {
     el.disabled = false;
     drawByTag();
   }).catch(() => { const el = $('#capsel', m); if (el) el.innerHTML = `<option>${tr('ch.capLoadFail')}</option>`; });
-  $('#tagin', m).addEventListener('input', drawByTag);
+  // tự xóa link thiếu hashtag: một công tắc cho mỗi hashtag (mặc định bật)
+  const arOff = new Set((C.tagOff || []).map((t) => t.toLowerCase()));
+  const drawAr = () => {
+    for (const c of $$('#arlist input', m)) { if (c.checked) arOff.delete(c.dataset.tag.toLowerCase()); else arOff.add(c.dataset.tag.toLowerCase()); }
+    const tags = readTagsIn();
+    $('#arbox', m).hidden = !tags.length;
+    $('#arlist', m).innerHTML = tags.map((t) => `<label class="row" style="gap:8px;align-items:center"><input type="checkbox" class="switch" data-tag="${esc(t)}" ${arOff.has(t.toLowerCase()) ? '' : 'checked'}><span style="overflow-wrap:anywhere">#${esc(t)}</span></label>`).join('');
+  };
+  drawAr();
+  $('#tagin', m).addEventListener('input', () => { drawByTag(); drawAr(); });
   $('#tagf', m).onsubmit = async (e) => {
     e.preventDefault();
     const tags = $('#tagin', m).value.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
@@ -193,7 +204,9 @@ actions['tags-edit'] = () => {
         const keep = Object.fromEntries(readTagsIn().filter((t) => byTag[t]).map((t) => [t, byTag[t]]));
         if (JSON.stringify(keep) !== byTag0) await api('PUT', '/admin/trend/caption-topic', { byTag: keep });
       }
-      const old = C.tags.join('\n'); C.tags = (await api('PUT', '/admin/trend/tags', { tags })).tags; closeModal(); toast(tr('ch.tagsSaved')); if (C.tags.join('\n') !== old && (C.tags.length > 1 || C.tag)) switchTag(pickTag(C.tags) || ''); else { const el = $('#tagbar'); if (el) el.innerHTML = tagBarHtml(); } } catch (er) { fail(er); }
+      const old = C.tags.join('\n'); for (const c of $$('#arlist input', m)) { if (c.checked) arOff.delete(c.dataset.tag.toLowerCase()); else arOff.add(c.dataset.tag.toLowerCase()); }
+      const autoRemove = Object.fromEntries(readTagsIn().map((t) => [t, !arOff.has(t.toLowerCase())]));
+      const saved = await api('PUT', '/admin/trend/tags', { tags, autoRemove }); C.tags = saved.tags; C.tagOff = saved.off || []; closeModal(); toast(tr('ch.tagsSaved')); if (C.tags.join('\n') !== old && (C.tags.length > 1 || C.tag)) switchTag(pickTag(C.tags) || ''); else { const el = $('#tagbar'); if (el) el.innerHTML = tagBarHtml(); } } catch (er) { fail(er); }
   };
 };
 
@@ -931,6 +944,7 @@ actions['sub-cancel'] = async (el) => { try { await api('DELETE', `/trend/submis
 window.addEventListener('trend-tags', (e) => {
   if (C?.group?.type !== 'trend' || !$('#msgs')) return;
   const tags = e.detail || [];
+  C.tagOff = e.off || [];
   if (tags.join('\n') === C.tags.join('\n')) return;
   if (tags.length > 1 || C.tag) { C.tags = tags; switchTag(pickTag(tags) || ''); } else { C.tags = tags; const el = $('#tagbar'); if (el) el.innerHTML = tagBarHtml(); }
 });

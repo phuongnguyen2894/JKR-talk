@@ -176,7 +176,7 @@ function connectWs() {
     } else if (ev.type === 'news') { S.unreadNews++; renderSide(); toast(`${t('a.newNews')}: ${ev.news.title}`, 7000); }
     else if (ev.type === 'trend_sub') window.dispatchEvent(new CustomEvent('trend-sub'));
     else if (ev.type === 'trend_caps') window.dispatchEvent(new CustomEvent('trend-caps'));
-    else if (ev.type === 'trend_tags') window.dispatchEvent(new CustomEvent('trend-tags', { detail: ev.tags }));
+    else if (ev.type === 'trend_tags') window.dispatchEvent(Object.assign(new CustomEvent('trend-tags', { detail: ev.tags }), { off: ev.off || [] }));
     else if (ev.type === 'mt_pvp') window.dispatchEvent(new CustomEvent('mt-pvp', { detail: ev }));
     else if (ev.type === 'news_silent') { S.unreadNews++; renderSide(); }
     else if (ev.type === 'hot_new') { if (parseHash().name === 'hot') api('POST', '/hot/seen').catch(() => {}); else { S.unreadHot++; renderSide(); } }

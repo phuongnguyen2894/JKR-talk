@@ -412,7 +412,7 @@ function submitTrend(req, res, g, body, imageUrls, tag = null) {
 function dropIfNoTag(dto, g, p) {
   if (typeof p.xText !== 'string' || !xStatusId(dto.body)) return false;
   const need = missingTrendTag(readTags(), dto.tag, p.xText);
-  if (!need) return false;
+  if (!need || !autoRemoveOn(need)) return false;
   const cur = db.prepare('SELECT user_id, body, deleted FROM messages WHERE id = ?').get(dto.id);
   if (!cur || cur.deleted) return true;
   db.prepare('UPDATE messages SET deleted = 1 WHERE id = ?').run(dto.id);
@@ -428,7 +428,7 @@ function checkSubTag(subId, body, tag) {
   buildPreview(firstUrl(body), UPLOAD_DIR).then((p) => {
     if (typeof p?.xText !== 'string') return;
     const need = missingTrendTag(readTags(), tag, p.xText);
-    if (!need) return;
+    if (!need || !autoRemoveOn(need)) return;
     const s = db.prepare("SELECT user_id FROM trend_submissions WHERE id = ? AND status = 'pending'").get(subId);
     if (!s) return;
     db.prepare("UPDATE trend_submissions SET status = 'rejected', note = ?, decided_at = ? WHERE id = ?").run(`Bài X không có #${need}`, now(), subId);
@@ -1473,7 +1473,10 @@ function tagFilter(requested) {
   if (tag !== tags[0]) return { sql: 'AND tag = ?', args: [tag] };
   return { sql: `AND (tag IS NULL OR tag NOT IN (${tags.slice(1).map(() => '?').join(',')}))`, args: tags.slice(1) };
 }
-api.get('/trend/tags', wrap((_req, res) => res.json({ tags: readTags(), max: TAG_MAX })));
+// Tự xóa link thiếu hashtag: bật mặc định cho mọi hashtag; Admin tắt riêng từng hashtag (app_kv lưu danh sách hashtag đã tắt)
+const readNoAutoRemove = () => { try { const a = JSON.parse(db.prepare("SELECT value FROM app_kv WHERE key = 'trend_tag_keep'").get()?.value || '[]'); return Array.isArray(a) ? a.map(String) : []; } catch { return []; } };
+const autoRemoveOn = (tag) => !readNoAutoRemove().some((t) => t.toLowerCase() === String(tag).toLowerCase());
+api.get('/trend/tags', wrap((_req, res) => res.json({ tags: readTags(), max: TAG_MAX, off: readNoAutoRemove().filter((t) => readTags().includes(t)) })));
 api.put('/admin/trend/tags', adminOnly, wrap((req, res) => {
   rateLimit(`ttags:${req.user.id}`, 30, 60_000);
   if (!Array.isArray(req.body.tags)) throw bad('Danh sách hashtag không hợp lệ');
@@ -1482,9 +1485,16 @@ api.put('/admin/trend/tags', adminOnly, wrap((req, res) => {
   const badTag = tags.find((t) => !TAG_RE.test(t));
   if (badTag) throw bad(`Hashtag "${badTag}" không hợp lệ: chỉ gồm chữ, số, gạch dưới, không có dấu cách`);
   db.prepare("INSERT OR REPLACE INTO app_kv (key, value) VALUES ('trend_tags', ?)").run(JSON.stringify(tags));
-  log(req.user.id, 'set_trend_tags', { reason: tags.join(' ') });
-  hub.sendMany(memberIds(trendGroupId()), { type: 'trend_tags', tags });
-  res.json({ tags });
+  // autoRemove: { hashtag: true/false } — false thì link thiếu hashtag này không bị tự xóa; không gửi thì giữ như cũ
+  const ar = req.body.autoRemove;
+  if (ar && typeof ar === 'object' && !Array.isArray(ar)) {
+    const off = tags.filter((t) => Object.entries(ar).some(([k, v]) => v === false && k.replace(/^[#＃]+/, '').toLowerCase() === t.toLowerCase()));
+    db.prepare("INSERT OR REPLACE INTO app_kv (key, value) VALUES ('trend_tag_keep', ?)").run(JSON.stringify(off));
+  }
+  const off = readNoAutoRemove().filter((t) => tags.includes(t));
+  log(req.user.id, 'set_trend_tags', { reason: tags.join(' ') + (off.length ? ` (không tự xóa: ${off.map((t) => '#' + t).join(' ')})` : '') });
+  hub.sendMany(memberIds(trendGroupId()), { type: 'trend_tags', tags, off });
+  res.json({ tags, off });
 }));
 const emojiDto = (e) => ({ id: e.id, name: e.name, url: e.url, hidden: !!e.hidden });
 const tellEmojiChanged = () => hub.sendMany(db.prepare("SELECT id FROM users WHERE status = 'active'").all().map((u) => u.id), { type: 'emoji_changed' });
