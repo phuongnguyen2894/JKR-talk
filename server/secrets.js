@@ -39,22 +39,29 @@ const row = (k) => db.prepare('SELECT value FROM app_settings WHERE key = ?').ge
 const put = (k, v) => db.prepare('INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(k, v);
 const del = (k) => db.prepare('DELETE FROM app_settings WHERE key = ?').run(k);
 
-// Cấu hình Gemini: ưu tiên khoá Admin nhập trong giao diện, rồi mới tới biến môi trường GEMINI_API_KEY.
+// Khoá AI (Gemini, Groq): ưu tiên khoá Admin nhập trong giao diện, rồi mới tới biến môi trường GEMINI_API_KEY / GROQ_API_KEY.
 // Có thể có nhiều khoá (lưu chung một bản mã hoá, mỗi dòng một khoá; biến môi trường thì cách nhau bằng dấu phẩy).
 export const splitKeys = (s) => [...new Set(String(s || '').split(/[\s,;]+/).map((k) => k.trim()).filter(Boolean))];
-export function geminiConfig() {
-  const stored = row('gemini_api_key');
+export const AI_DEFAULT_MODEL = { gemini: 'gemini-2.5-flash', groq: 'llama-3.3-70b-versatile' };
+export function aiConfig(p) {
+  const stored = row(`${p}_api_key`);
   const fromDb = stored ? splitKeys(decrypt(stored)) : [];
-  const keys = fromDb.length ? fromDb : splitKeys(process.env.GEMINI_API_KEY);
-  return { key: keys[0] || '', keys, source: fromDb.length ? 'admin' : keys.length ? 'env' : null, model: row('gemini_model') || process.env.GEMINI_MODEL || 'gemini-2.5-flash', customModel: row('gemini_model') || null };
+  const env = process.env[`${p.toUpperCase()}_API_KEY`];
+  const keys = fromDb.length ? fromDb : splitKeys(env);
+  const custom = row(`${p}_model`) || null;
+  return { key: keys[0] || '', keys, source: fromDb.length ? 'admin' : keys.length ? 'env' : null, model: custom || process.env[`${p.toUpperCase()}_MODEL`] || AI_DEFAULT_MODEL[p], customModel: custom };
 }
-export function saveGemini({ apiKey, apiKeys, model }) {
-  if (apiKeys !== undefined) put('gemini_api_key', encrypt(apiKeys.join('\n')));
-  else if (apiKey !== undefined) put('gemini_api_key', encrypt(apiKey));
-  if (model !== undefined) { if (model) put('gemini_model', model); else del('gemini_model'); }
-  put('gemini_updated_at', String(now()));
+export function saveAi(p, { apiKey, apiKeys, model }) {
+  if (apiKeys !== undefined) put(`${p}_api_key`, encrypt(apiKeys.join('\n')));
+  else if (apiKey !== undefined) put(`${p}_api_key`, encrypt(apiKey));
+  if (model !== undefined) { if (model) put(`${p}_model`, model); else del(`${p}_model`); }
+  put(`${p}_updated_at`, String(now()));
 }
-export function clearGeminiKey() { del('gemini_api_key'); put('gemini_updated_at', String(now())); }
+export function clearAiKey(p) { del(`${p}_api_key`); put(`${p}_updated_at`, String(now())); }
+export const aiUpdatedAt = (p) => Number(row(`${p}_updated_at`)) || null;
+export const geminiConfig = () => aiConfig('gemini');
+export const saveGemini = (o) => saveAi('gemini', o);
+export const clearGeminiKey = () => clearAiKey('gemini');
 // Chỉ để hiển thị trạng thái: 4 ký tự cuối, không đủ để dùng lại khoá
 export const maskKey = (k) => (k ? `••••${k.slice(-4)}` : '');
-export const geminiUpdatedAt = () => Number(row('gemini_updated_at')) || null;
+export const geminiUpdatedAt = () => aiUpdatedAt('gemini');

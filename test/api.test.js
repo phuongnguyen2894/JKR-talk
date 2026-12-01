@@ -31,6 +31,27 @@ const capMock = http.createServer((req, res) => {
 // Gemini giả lập: nhận diện ngôn ngữ theo chữ, "dịch" bằng cách gắn mã ngôn ngữ đứng trước
 process.env.GEMINI_API_KEY = 'test-key';
 process.env.GEMINI_BASE = 'http://localhost:3996';
+// Groq giả lập (dự phòng): trả bản dịch dạng OpenAI; model "gone-*" đã bị ngừng
+process.env.GROQ_BASE = 'http://localhost:3995';
+const groqKeys = [];
+const groqMock = http.createServer((req, res) => {
+  let b = ''; req.on('data', (c) => (b += c)); req.on('end', () => {
+    res.setHeader('content-type', 'application/json');
+    groqKeys.push(String(req.headers.authorization || '').replace(/^Bearer /, ''));
+    if (req.method === 'GET') return res.end(JSON.stringify({ data: [{ id: 'llama-9-8b-instant' }, { id: 'llama-9-70b-versatile' }, { id: 'whisper-large-v9' }] }));
+    const j = JSON.parse(b || '{}');
+    if (/^gone-/.test(j.model)) { res.statusCode = 400; return res.end(JSON.stringify({ error: { message: `The model ${j.model} has been decommissioned`, code: 'model_decommissioned' } })); }
+    const prompt = j.messages[0].content;
+    let out = 'OK';
+    if (prompt.includes('INPUT: ')) {
+      const input = JSON.parse(prompt.slice(prompt.indexOf('INPUT: ') + 7));
+      const tr = {};
+      for (const l of ['vi', 'en', 'th', 'zh', 'es', 'pt']) tr[l] = { title: `{groq-${l}} ${input.title}`, body: `{groq-${l}} ${input.body}` };
+      out = JSON.stringify({ source: 'vi', translations: tr });
+    }
+    res.end(JSON.stringify({ choices: [{ message: { content: out } }] }));
+  });
+}).listen(3995);
 let gemCalls = 0;
 const gemKeys = []; // khoá API mà máy chủ đã dùng ở mỗi lần gọi
 const gemMock = http.createServer((req, res) => {
@@ -60,7 +81,7 @@ const gemMock = http.createServer((req, res) => {
 before(async () => {
   await import('../server/index.js');
 });
-after(() => { capMock.close(); setTimeout(() => process.exit(0), 50); });
+after(() => { capMock.close(); groqMock.close(); setTimeout(() => process.exit(0), 50); });
 
 async function call(method, url, body, token) {
   const r = await fetch(BASE + url, {
@@ -2808,4 +2829,40 @@ test('Gemini: model bị ngừng (404) thì tự chọn model flash mới nhất
   assert.equal((await call('PUT', '/admin/gemini', { model: '' }, adm.token)).data.autoModel, null);
   const { clearGeminiKey } = await import('../server/secrets.js');
   clearGeminiKey();
+});
+
+
+test('Groq dự phòng: nhập khoá Groq, Gemini lỗi thì bản tin được dịch bằng Groq; model Groq bị ngừng thì tự chọn model khác', async () => {
+  const adm = (await call('POST', '/auth/login', { email: 'admin@jkr.local', password: 'admin12345' })).data;
+  const u = await signup('groqU', 1);
+  for (const [m, p] of [['GET', '/admin/groq'], ['PUT', '/admin/groq'], ['DELETE', '/admin/groq'], ['POST', '/admin/groq/test']]) assert.equal((await call(m, p, m === 'GET' ? null : { apiKey: 'gsk_x' }, u.token)).status, 403);
+  let s = (await call('GET', '/admin/groq', null, adm.token)).data;
+  assert.equal(s.configured, false); assert.equal(s.defaultModel, 'llama-3.3-70b-versatile');
+  // hai khoá Groq (giả) dán dính liền
+  const G1 = 'gsk_TESTfakeGroqKeyOne000000000000000000000000000000001', G2 = 'gsk_TESTfakeGroqKeyTwo000000000000000000000000000000002';
+  s = (await call('PUT', '/admin/groq', { apiKey: G1 + G2, model: 'gone-model' }, adm.token)).data;
+  assert.deepEqual(s.maskedAll, ['••••0001', '••••0002']);
+  assert.ok(!JSON.stringify(s).includes('TESTfake'));
+  const t = (await call('POST', '/admin/groq/test', {}, adm.token)).data;
+  assert.equal(t.working, 2, JSON.stringify(t));
+  s = (await call('GET', '/admin/groq', null, adm.token)).data;
+  assert.equal(s.model, 'llama-9-70b-versatile', 'tự chọn model Groq khác');
+  // Gemini: chỉ có khoá hết hạn mức -> dịch bằng Groq
+  await call('PUT', '/admin/gemini', { apiKey: 'AIzaQUOTAKEY_groq_fallback_0000001' }, adm.token);
+  const { db } = await import('../server/db.js');
+  const n = (await call('POST', '/admin/news', { title: 'Tin dự phòng', body: 'nội dung' }, adm.token)).data.news;
+  for (let j = 0; j < 60 && !db.prepare("SELECT 1 FROM news_i18n WHERE news_id = ? AND lang = 'en'").get(n.id); j++) await new Promise((r) => setTimeout(r, 50));
+  assert.match(db.prepare("SELECT title FROM news_i18n WHERE news_id = ? AND lang = 'en'").get(n.id)?.title || '', /^\{groq-en\}/);
+  const { clearAiKey } = await import('../server/secrets.js');
+  clearAiKey('gemini'); clearAiKey('groq');
+  assert.equal((await call('PUT', '/admin/groq', { model: '' }, adm.token)).status, 200);
+});
+
+test('Khoá AI: tối đa 100 khoá mỗi nhà cung cấp', async () => {
+  const adm = (await call('POST', '/auth/login', { email: 'admin@jkr.local', password: 'admin12345' })).data;
+  const keys = (n) => Array.from({ length: n }, (_, i) => `gsk_TESTfakeMaxKey${String(i).padStart(40, '0')}`).join('\n');
+  assert.equal((await call('PUT', '/admin/groq', { apiKey: keys(100) }, adm.token)).data.count, 100);
+  assert.equal((await call('PUT', '/admin/groq', { apiKey: keys(101) }, adm.token)).status, 400);
+  const { clearAiKey } = await import('../server/secrets.js');
+  clearAiKey('groq');
 });

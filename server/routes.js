@@ -14,8 +14,8 @@ import {
 } from './lib.js';
 
 import { firstUrl, buildPreview, xPostText } from './preview.js';
-import { scheduleTranslate, newsTexts, isLang, pingGemini, sweepUntranslated, effectiveModel, autoModelInfo } from './translate.js';
-import { geminiConfig, saveGemini, clearGeminiKey, maskKey, geminiUpdatedAt, splitKeys } from './secrets.js';
+import { scheduleTranslate, newsTexts, isLang, pingAi, sweepUntranslated, effectiveModel, autoModelInfo } from './translate.js';
+import { aiConfig, saveAi, clearAiKey, aiUpdatedAt, AI_DEFAULT_MODEL, maskKey } from './secrets.js';
 import { track, statsReport, linkVisitor, VID_RE, liveSnapshot } from './stats.js';
 import { mountMuayThai } from './muaythai.js';
 import { mountPvp } from './pvp.js';
@@ -631,60 +631,63 @@ api.post(
 api.get('/me/countries', wrap((req, res) => {
   res.json({ countries: countriesFor(req.user).map(withSubs), current: req.user.country || COUNTRY.code, subdivision: req.user.subdivision || null });
 }));
-// Khoá Gemini (dịch bản tin): chỉ Admin hệ thống; khoá được mã hoá khi lưu và KHÔNG bao giờ trả lại, chỉ trả 4 ký tự cuối
-const geminiStatus = () => { const c = geminiConfig(); return { configured: !!c.key, source: c.source, masked: maskKey(c.key), maskedAll: c.keys.map(maskKey), count: c.keys.length, model: effectiveModel(), autoModel: autoModelInfo(), customModel: c.customModel, updatedAt: geminiUpdatedAt() }; };
-const GEMINI_KEYS_MAX = 20;
-// Tách khoá Gemini ra khỏi chữ dán vào: bỏ nhãn, dấu nháy, ký tự ẩn; các khoá dính liền nhau (không có dấu cách/xuống dòng)
-// được tách tại đầu khoá quen thuộc "AIza…" (khoá cũ) và "AQ.…" (khoá mới). Giống hệt hàm tách ở trang Admin.
-export function findGeminiKeys(text) {
+// Khoá AI dịch bản tin (Gemini chính, Groq dự phòng): chỉ Admin hệ thống; khoá được mã hoá khi lưu và KHÔNG bao giờ trả lại, chỉ trả 4 ký tự cuối
+const aiStatus = (p) => { const c = aiConfig(p); return { configured: !!c.key, source: c.source, masked: maskKey(c.key), maskedAll: c.keys.map(maskKey), count: c.keys.length, model: effectiveModel(p), autoModel: autoModelInfo(p), customModel: c.customModel, defaultModel: AI_DEFAULT_MODEL[p], updatedAt: aiUpdatedAt(p) }; };
+const AI_KEYS_MAX = 100;
+// Tách khoá ra khỏi chữ dán vào: bỏ nhãn, dấu nháy, ký tự ẩn; các khoá dính liền nhau (không có dấu cách/xuống dòng) được tách tại
+// đầu khoá quen thuộc: Gemini "AIza…" (cũ) và "AQ.…" (mới), Groq "gsk_…". Giống hệt hàm tách ở trang Admin.
+const KEY_HEADS = /(?=AIza|AQ\.|gsk_)/;
+export function findAiKeys(text) {
   const runs = String(text || '').normalize('NFKC').match(/[A-Za-z0-9._-]+/g) || [];
   const out = [];
-  for (const r of runs) for (const k of r.split(/(?=AIza|AQ\.)/)) if (k.length >= 20) out.push(k);
+  for (const r of runs) for (const k of r.split(KEY_HEADS)) if (k.length >= 20) out.push(k);
   return [...new Set(out)];
 }
-// xóa một khoá trong danh sách (theo 4 ký tự cuối đang hiện)
-api.delete('/admin/gemini/key/:tail', superOnly, wrap((req, res) => {
-  const c = geminiConfig();
-  if (c.source !== 'admin') throw notFound('Không có khoá này');
-  const keep = c.keys.filter((k) => k.slice(-4) !== String(req.params.tail));
-  if (keep.length === c.keys.length) throw notFound('Không có khoá này');
-  if (keep.length) saveGemini({ apiKeys: keep }); else clearGeminiKey();
-  log(req.user.id, 'gemini_key_clear', { reason: `còn ${keep.length} khoá` });
-  res.json(geminiStatus());
-}));
-api.get('/admin/gemini', superOnly, wrap((_req, res) => res.json(geminiStatus())));
-api.put('/admin/gemini', superOnly, wrap((req, res) => {
-  rateLimit(`gemini:${req.user.id}`, 20, 600_000);
-  const b = req.body || {};
-  const out = {};
-  // apiKey: một hoặc nhiều khoá (mỗi dòng một khoá, hoặc cách nhau bằng dấu cách/phẩy); add: thêm vào khoá đang có thay vì thay hết
-  if (b.apiKey !== undefined) {
-    // lấy khoá ra khỏi chữ dán vào: bỏ qua nhãn ("Key 1:"), dấu đầu dòng, dấu nháy, ký tự ẩn (dán từ điện thoại hay có)
-    const ks = typeof b.apiKey === 'string' ? findGeminiKeys(b.apiKey) : [];
-    if (!ks.length || ks.some((k) => k.length > 200)) throw bad('Không tìm thấy khoá API hợp lệ (khoá gồm chữ, số, dấu - và _, dài 20 ký tự trở lên; nhiều khoá thì mỗi dòng một khoá)');
-    const c = geminiConfig();
-    out.apiKeys = [...new Set([...(b.add && c.source === 'admin' ? c.keys : []), ...ks])];
-    if (out.apiKeys.length > GEMINI_KEYS_MAX) throw bad(`Tối đa ${GEMINI_KEYS_MAX} khoá`);
-  }
-  if (b.model !== undefined) {
-    const m = typeof b.model === 'string' ? b.model.trim() : '';
-    if (m && !/^[A-Za-z0-9._-]{3,80}$/.test(m)) throw bad('Tên model không hợp lệ');
-    out.model = m;
-  }
-  if (!Object.keys(out).length) throw bad('Không có gì để lưu');
-  saveGemini(out);
-  log(req.user.id, out.apiKeys ? 'gemini_key_set' : 'gemini_model_set', out.apiKeys ? { reason: `${out.apiKeys.length} khoá` } : {});
-  res.json(geminiStatus());
-}));
-api.delete('/admin/gemini', superOnly, wrap((req, res) => {
-  clearGeminiKey();
-  log(req.user.id, 'gemini_key_clear', {});
-  res.json(geminiStatus());
-}));
-api.post('/admin/gemini/test', superOnly, wrap(async (req, res) => {
-  rateLimit(`geminitest:${req.user.id}`, 10, 600_000);
-  res.json(await pingGemini());
-}));
+export const findGeminiKeys = findAiKeys;
+for (const p of ['gemini', 'groq']) {
+  // xóa một khoá trong danh sách (theo 4 ký tự cuối đang hiện)
+  api.delete(`/admin/${p}/key/:tail`, superOnly, wrap((req, res) => {
+    const c = aiConfig(p);
+    if (c.source !== 'admin') throw notFound('Không có khoá này');
+    const keep = c.keys.filter((k) => k.slice(-4) !== String(req.params.tail));
+    if (keep.length === c.keys.length) throw notFound('Không có khoá này');
+    if (keep.length) saveAi(p, { apiKeys: keep }); else clearAiKey(p);
+    log(req.user.id, `${p}_key_clear`, { reason: `còn ${keep.length} khoá` });
+    res.json(aiStatus(p));
+  }));
+  api.get(`/admin/${p}`, superOnly, wrap((_req, res) => res.json(aiStatus(p))));
+  api.put(`/admin/${p}`, superOnly, wrap((req, res) => {
+    rateLimit(`${p}:${req.user.id}`, 20, 600_000);
+    const b = req.body || {};
+    const out = {};
+    // apiKey: một hoặc nhiều khoá (mỗi dòng một khoá, cách nhau bằng dấu cách/phẩy, hoặc dính liền); add: thêm vào khoá đang có thay vì thay hết
+    if (b.apiKey !== undefined) {
+      const ks = typeof b.apiKey === 'string' ? findAiKeys(b.apiKey) : [];
+      if (!ks.length || ks.some((k) => k.length > 200)) throw bad('Không tìm thấy khoá API hợp lệ (khoá gồm chữ, số, dấu - và _, dài 20 ký tự trở lên; nhiều khoá thì mỗi dòng một khoá)');
+      const c = aiConfig(p);
+      out.apiKeys = [...new Set([...(b.add && c.source === 'admin' ? c.keys : []), ...ks])];
+      if (out.apiKeys.length > AI_KEYS_MAX) throw bad(`Tối đa ${AI_KEYS_MAX} khoá`);
+    }
+    if (b.model !== undefined) {
+      const m = typeof b.model === 'string' ? b.model.trim() : '';
+      if (m && !/^[A-Za-z0-9._/-]{3,80}$/.test(m)) throw bad('Tên model không hợp lệ');
+      out.model = m;
+    }
+    if (!Object.keys(out).length) throw bad('Không có gì để lưu');
+    saveAi(p, out);
+    log(req.user.id, out.apiKeys ? `${p}_key_set` : `${p}_model_set`, out.apiKeys ? { reason: `${out.apiKeys.length} khoá` } : {});
+    res.json(aiStatus(p));
+  }));
+  api.delete(`/admin/${p}`, superOnly, wrap((req, res) => {
+    clearAiKey(p);
+    log(req.user.id, `${p}_key_clear`, {});
+    res.json(aiStatus(p));
+  }));
+  api.post(`/admin/${p}/test`, superOnly, wrap(async (req, res) => {
+    rateLimit(`${p}test:${req.user.id}`, 10, 600_000);
+    res.json(await pingAi(p));
+  }));
+}
 api.post('/admin/gemini/sweep', superOnly, wrap((req, res) => {
   rateLimit(`geminisweep:${req.user.id}`, 6, 600_000);
   res.json({ queued: sweepUntranslated() });
