@@ -452,8 +452,9 @@ async function adminGemini(body) {
       : '<b>Chưa có khoá.</b> Bản tin chỉ hiện bản gốc, chưa dịch sang ngôn ngữ khác.'}</p>
     <form id="gf" class="col" autocomplete="off">
       ${s.count > 1 || (s.count && s.source === 'admin') ? `<ul class="col" style="list-style:none;margin:0;padding:0;gap:4px">${s.maskedAll.map((m) => `<li class="row between" style="align-items:center"><code>${esc(m)}</code>${s.source === 'admin' ? `<button type="button" class="btn sm" data-gdel1="${esc(m.slice(-4))}">Xóa</button>` : ''}</li>`).join('')}</ul>` : ''}
-      <div class="field"><label for="gk">Khoá API Gemini (một hoặc nhiều khoá, mỗi dòng một khoá)</label>
-        <textarea class="input" id="gk" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false" style="-webkit-text-security:disc;font-family:monospace" placeholder="${s.configured ? 'Để trống nếu không đổi khoá' : 'Dán khoá API vào đây, nhiều khoá thì mỗi dòng một khoá'}" ${s.configured ? '' : 'required'}></textarea>
+      <div class="field"><label for="gk">Khoá API Gemini (một hoặc nhiều khoá, dán liền nhau cũng được)</label>
+        <textarea class="input" id="gk" rows="3" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" style="-webkit-text-security:disc;font-family:monospace" placeholder="${s.configured ? 'Để trống nếu không đổi khoá' : 'Dán khoá API vào đây, nhiều khoá thì mỗi dòng một khoá'}" ${s.configured ? '' : 'required'}></textarea>
+        <span class="small" id="gfound" role="status" aria-live="polite" hidden></span>
         ${s.source === 'admin' ? '<label class="row" style="gap:8px;align-items:center"><input type="checkbox" id="gadd" checked> Thêm vào các khoá đang có (bỏ chọn để thay toàn bộ)</label>' : ''}
         <span class="tiny muted">Tạo khoá tại Google AI Studio (aistudio.google.com/apikey). Nhiều khoá thì máy chủ dùng xoay vòng, khoá hết hạn mức sẽ tự chuyển sang khoá khác. Khoá được mã hoá khi lưu và không bao giờ hiện lại trên trang này (chỉ hiện 4 ký tự cuối).</span></div>
       <div class="field"><label for="gm">Model (không bắt buộc)</label>
@@ -465,6 +466,13 @@ async function adminGemini(body) {
     </form>
     <div id="gres" role="status" aria-live="polite"></div>
     <p class="tiny muted">Khi đăng bản tin, tiêu đề và nội dung (nội dung đăng công khai, không kèm dữ liệu người dùng) được gửi tới Google Gemini để nhận diện ngôn ngữ và dịch. Khoá nhập ở đây được ưu tiên hơn biến môi trường trên máy chủ.</p></section>`;
+  // tách khoá như máy chủ (findGeminiKeys): hiện ngay số khoá nhận ra và 4 ký tự cuối để Admin kiểm tra trước khi lưu
+  const findKeys = (t) => [...new Set((t.normalize('NFKC').match(/[A-Za-z0-9._-]+/g) || []).flatMap((r) => r.split(/(?=AIza|AQ\.)/)).filter((k) => k.length >= 20))];
+  $('#gk').addEventListener('input', () => {
+    const ks = findKeys($('#gk').value), el = $('#gfound');
+    el.hidden = !$('#gk').value.trim();
+    el.innerHTML = ks.length ? `Nhận ra <b>${ks.length} khoá</b>: ${ks.map((k) => `<code>••••${esc(k.slice(-4))}</code>`).join(', ')}` : '<span style="color:var(--danger,#b42318)">Chưa nhận ra khoá nào</span>';
+  });
   const show = (ok, msg) => { $('#gres').innerHTML = `<div class="${ok ? 'notice' : 'error'} small" ${ok ? '' : 'role="alert"'}>${esc(msg)}</div>`; };
   const test = async () => {
     show(true, 'Đang kiểm tra...');

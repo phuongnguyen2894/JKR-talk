@@ -634,6 +634,14 @@ api.get('/me/countries', wrap((req, res) => {
 // Khoá Gemini (dịch bản tin): chỉ Admin hệ thống; khoá được mã hoá khi lưu và KHÔNG bao giờ trả lại, chỉ trả 4 ký tự cuối
 const geminiStatus = () => { const c = geminiConfig(); return { configured: !!c.key, source: c.source, masked: maskKey(c.key), maskedAll: c.keys.map(maskKey), count: c.keys.length, model: c.model, customModel: c.customModel, updatedAt: geminiUpdatedAt() }; };
 const GEMINI_KEYS_MAX = 20;
+// Tách khoá Gemini ra khỏi chữ dán vào: bỏ nhãn, dấu nháy, ký tự ẩn; các khoá dính liền nhau (không có dấu cách/xuống dòng)
+// được tách tại đầu khoá quen thuộc "AIza…" (khoá cũ) và "AQ.…" (khoá mới). Giống hệt hàm tách ở trang Admin.
+export function findGeminiKeys(text) {
+  const runs = String(text || '').normalize('NFKC').match(/[A-Za-z0-9._-]+/g) || [];
+  const out = [];
+  for (const r of runs) for (const k of r.split(/(?=AIza|AQ\.)/)) if (k.length >= 20) out.push(k);
+  return [...new Set(out)];
+}
 // xóa một khoá trong danh sách (theo 4 ký tự cuối đang hiện)
 api.delete('/admin/gemini/key/:tail', superOnly, wrap((req, res) => {
   const c = geminiConfig();
@@ -651,8 +659,9 @@ api.put('/admin/gemini', superOnly, wrap((req, res) => {
   const out = {};
   // apiKey: một hoặc nhiều khoá (mỗi dòng một khoá, hoặc cách nhau bằng dấu cách/phẩy); add: thêm vào khoá đang có thay vì thay hết
   if (b.apiKey !== undefined) {
-    const ks = typeof b.apiKey === 'string' ? splitKeys(b.apiKey) : [];
-    if (!ks.length || ks.some((k) => !/^[A-Za-z0-9_-]{20,200}$/.test(k))) throw bad('Khoá API không hợp lệ (chỉ gồm chữ, số, dấu - và _, dài 20 ký tự trở lên; nhiều khoá thì mỗi dòng một khoá)');
+    // lấy khoá ra khỏi chữ dán vào: bỏ qua nhãn ("Key 1:"), dấu đầu dòng, dấu nháy, ký tự ẩn (dán từ điện thoại hay có)
+    const ks = typeof b.apiKey === 'string' ? findGeminiKeys(b.apiKey) : [];
+    if (!ks.length || ks.some((k) => k.length > 200)) throw bad('Không tìm thấy khoá API hợp lệ (khoá gồm chữ, số, dấu - và _, dài 20 ký tự trở lên; nhiều khoá thì mỗi dòng một khoá)');
     const c = geminiConfig();
     out.apiKeys = [...new Set([...(b.add && c.source === 'admin' ? c.keys : []), ...ks])];
     if (out.apiKeys.length > GEMINI_KEYS_MAX) throw bad(`Tối đa ${GEMINI_KEYS_MAX} khoá`);

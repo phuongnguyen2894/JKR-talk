@@ -2751,9 +2751,15 @@ test('Đẩy trend: tab hiện tên chủ đề caption thay cho hashtag (trùng
 test('Gemini nhiều khoá: nhập nhiều khoá một lần, thêm/xóa từng khoá, khoá hết hạn mức tự chuyển sang khoá khác', async () => {
   const adm = (await call('POST', '/auth/login', { email: 'admin@jkr.local', password: 'admin12345' })).data;
   const A = 'AIzaGOODKEY_aaaaaaaaaaaaaaaa1111', B = 'AIzaQUOTAKEY_bbbbbbbbbbbbbbb2222', C = 'AIzaGOODKEY_cccccccccccccccc3333';
-  assert.equal((await call('PUT', '/admin/gemini', { apiKey: `${A}\nkhoá xấu` }, adm.token)).status, 400, 'một khoá xấu thì không lưu');
-  let s = (await call('PUT', '/admin/gemini', { apiKey: `${A}\n${B}, ${A}` }, adm.token)).data;
+  // dán kèm nhãn, dấu đầu dòng, nháy, ký tự ẩn và khoảng trắng đặc biệt: vẫn lấy đúng khoá
+  let s = (await call('PUT', '/admin/gemini', { apiKey: `Key 1: "${A}"\u200b\r\n• ${B}\u00a0, ${A}` }, adm.token)).data;
   assert.equal(s.count, 2, 'bỏ khoá trùng');
+  // khoá (giả) dán dính liền nhau: tách tại đầu khoá AIza… và AQ.…
+  const { findGeminiKeys } = await import('../server/routes.js');
+  const k1 = 'AIzaTESTfakeKeyOne_000000000000000000a', k2 = 'AQ.TESTfakeKeyTwo-0000000000000000000000000000000000b', k3 = 'AQ.TESTfakeKeyThree_00000000000000000000000000000000c';
+  assert.deepEqual(findGeminiKeys(k1 + k2 + k3), [k1, k2, k3]);
+  assert.deepEqual(findGeminiKeys(`${k2}${k1} ${k3}`), [k2, k1, k3]);
+  assert.deepEqual(findGeminiKeys('Key: ' + k2), [k2]);
   assert.deepEqual(s.maskedAll, ['••••1111', '••••2222']);
   assert.ok(!JSON.stringify(s).includes('GOODKEY'));
   s = (await call('PUT', '/admin/gemini', { apiKey: C, add: true }, adm.token)).data;
