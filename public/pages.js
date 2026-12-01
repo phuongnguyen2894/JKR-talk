@@ -476,7 +476,7 @@ async function adminAiCard(box, p) {
         <input class="input" id="${id('m')}" type="text" autocomplete="off" spellcheck="false" value="${esc(s.customModel || '')}" placeholder="${esc(s.defaultModel)} (mặc định)">
         <span class="tiny muted">Để trống để dùng model mặc định. Model bị ngừng thì máy chủ tự chọn model khác.</span></div>
       <div class="row wrap"><button class="btn primary" id="${id('save')}">Lưu và kiểm tra</button>
-        ${s.configured ? `<button type="button" class="btn" id="${id('test')}">Kiểm tra khoá</button>${C.sweep ? `<button type="button" class="btn" id="${id('sweep')}">Dịch các bản tin chưa dịch</button>` : ''}` : ''}
+        ${s.configured ? `<button type="button" class="btn" id="${id('test')}">Kiểm tra khoá</button>` : ''}${C.sweep ? `<button type="button" class="btn" id="${id('sweep')}">Dịch tất cả bài chưa dịch</button>` : ''}
         ${s.source === 'admin' ? `<button type="button" class="btn danger" id="${id('del')}">Xóa khoá</button>` : ''}</div>
     </form>
     <div id="${id('res')}" role="status" aria-live="polite"></div>
@@ -516,7 +516,7 @@ async function adminAiCard(box, p) {
     } catch (er) { $$id('save').disabled = false; show(false, er.message); }
   };
   if ($$id('test')) $$id('test').onclick = () => test().catch((er) => show(false, er.message));
-  if ($$id('sweep')) $$id('sweep').onclick = async () => { try { const r = await api('POST', '/admin/gemini/sweep'); show(true, r.queued ? `Đã xếp hàng dịch ${r.queued} bản tin chưa có bản dịch (làm nền, vài giây mỗi bài).` : 'Không có bản tin nào cần dịch.'); } catch (er) { show(false, er.message); } };
+  if ($$id('sweep')) $$id('sweep').onclick = async () => { try { const r = await api('POST', '/admin/gemini/sweep'); show(true, r.queued ? `Đã xếp hàng dịch ${r.queued} bài chưa dịch (${r.news || 0} bản tin, ${r.posts || 0} bài Admin ở Chủ đề nóng). Dịch ở nền, khoảng 4 giây mỗi bài${r.queued > 15 ? `, xong sau chừng ${Math.ceil(r.queued * 4 / 60)} phút` : ''}.` : 'Không còn bài nào cần dịch.'); } catch (er) { show(false, er.message); } };
   for (const b of $$('[data-del1]', box)) b.onclick = async () => {
     if (!(await confirmBox(`Xóa khoá ••••${b.dataset.del1}?`, 'Các khoá còn lại vẫn được dùng.', 'Xóa', true))) return;
     try { await api('DELETE', `/admin/${p}/key/${encodeURIComponent(b.dataset.del1)}`); toast('Đã xóa khoá'); await adminAiCard(box, p); } catch (er) { fail(er); }

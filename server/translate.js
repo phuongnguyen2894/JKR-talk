@@ -302,19 +302,23 @@ export function msgTexts(m, lang) {
   const desc = src.desc && t.desc && t.desc !== src.desc ? t.desc : null;
   return body || desc ? { body, desc } : null;
 }
-const sweepMsgs = (hotGid) => {
-  const rows = db.prepare("SELECT id FROM messages WHERE group_id = ? AND deleted = 0 AND created_at > ? AND (body != '' OR preview IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM msg_i18n WHERE message_id = messages.id) ORDER BY id DESC LIMIT 20").all(hotGid, now() - 60 * 86400_000);
-  rows.forEach((r, i) => setTimeout(() => scheduleMsgTranslate(r.id), 2000 + i * 4000).unref?.());
-  return rows.length;
-};
-
-// Khi máy chủ khởi động: dịch các bản tin gần đây chưa có bản dịch (bài đăng trước khi có tính năng, hoặc lần dịch trước bị lỗi)
-export function sweepUntranslated() {
-  if (!aiReady()) return 0;
-  // bài chưa có đủ bản dịch (bài cũ trước khi có tính năng, lần dịch lỗi, hoặc mới thêm ngôn ngữ như es/pt)
-  const rows = db.prepare('SELECT id FROM news WHERE created_at > ? AND (SELECT COUNT(*) FROM news_i18n WHERE news_id = news.id) < ? ORDER BY id DESC LIMIT 30').all(now() - 60 * 86400_000, LANGS.length - 1);
-  rows.forEach((r, i) => setTimeout(() => scheduleTranslate(r.id), i * 4000).unref?.());
-  return rows.length + sweepMsgs(hotGroupId());
+// Dịch bù: bản tin và bài Admin ở Chủ đề nóng chưa có đủ bản dịch (bài cũ, lần dịch lỗi, hoặc mới thêm ngôn ngữ).
+// Khi máy chủ khởi động: chỉ bài 60 ngày qua, tối đa 30 + 20 bài. Admin bấm nút: TẤT CẢ bài chưa dịch, không giới hạn.
+// Xếp hàng mỗi bài cách nhau 4 giây; bài đang chờ trong hàng thì không xếp lại.
+const queued = new Set();
+export function sweepUntranslated({ all = false } = {}) {
+  if (!aiReady()) return { news: 0, posts: 0, total: 0 };
+  const since = all ? 0 : now() - 60 * 86400_000;
+  const news = db.prepare(`SELECT id FROM news WHERE created_at > ? AND (SELECT COUNT(*) FROM news_i18n WHERE news_id = news.id) < ? ORDER BY id DESC ${all ? '' : 'LIMIT 30'}`).all(since, LANGS.length - 1).map((r) => ['n', r.id]);
+  const posts = db.prepare(`SELECT id FROM messages WHERE group_id = ? AND deleted = 0 AND created_at > ? AND (body != '' OR preview IS NOT NULL) AND (SELECT COUNT(*) FROM msg_i18n WHERE message_id = messages.id) < ? ORDER BY id DESC ${all ? '' : 'LIMIT 20'}`).all(hotGroupId(), since, LANGS.length).map((r) => ['m', r.id]);
+  const jobs = [];
+  for (let i = 0; i < Math.max(news.length, posts.length); i++) for (const j of [news[i], posts[i]]) if (j && !queued.has(j.join(':'))) jobs.push(j);
+  jobs.forEach(([k, id], i) => {
+    queued.add(`${k}:${id}`);
+    setTimeout(() => { queued.delete(`${k}:${id}`); if (k === 'n') scheduleTranslate(id); else scheduleMsgTranslate(id); }, 1000 + i * 4000).unref?.();
+  });
+  const n = jobs.filter((j) => j[0] === 'n').length;
+  return { news: n, posts: jobs.length - n, total: jobs.length };
 }
 
 // Bản hiển thị theo ngôn ngữ người xem; luôn kèm bản gốc để người dùng chuyển qua lại
