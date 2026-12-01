@@ -431,9 +431,9 @@ html.kb .tabs-bar, html.kb .app .tabs-bar { display: none !important; }
 .tagbar .btn.sm { min-height: 30px; padding-top: 0; padding-bottom: 0; }
 .tagbar .icon-btn { width: 32px; height: 32px; }
 /* tab chat con: gọn, chữ sát biểu tượng chia sẻ (.tag-chip đứng sau nên cần .tag-chip.tag-tab để bỏ padding của nó) */
-.tag-chip.tag-tab { padding: 0 2px 0 0; gap: 0; border: 1px solid transparent; }
-.tag-tab button { min-height: 30px; padding: 0 2px 0 10px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
-.tag-tab a { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 30px; color: inherit; opacity: .7; }
+.tag-chip.tag-tab { padding: 0 4px 0 0; gap: 0; border: 1px solid transparent; }
+.tag-tab button { min-height: 30px; padding: 0 1px 0 9px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.tag-tab a { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; min-height: 30px; color: inherit; opacity: .7; }
 .tag-tab.on { background: var(--accent); color: #fff; }
 
 .tag-chip { display: inline-flex; align-items: center; gap: 4px; min-height: 30px; padding: 0 12px; border-radius: 999px; background: var(--soft); color: var(--accent); font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }

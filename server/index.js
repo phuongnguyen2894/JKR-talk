@@ -130,4 +130,4 @@ function shutdown() {
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);
 
-server.listen(PORT, () => { console.log(`JKR talks chạy tại http://localhost:${PORT}`); sweepUntranslated(); });
+server.listen(PORT, () => { console.log(`JKR talks chạy tại http://localhost:${PORT}`); sweepUntranslated(); setInterval(() => { try { sweepUntranslated(); } catch { /* bỏ qua */ } }, 30 * 60_000).unref(); }); // dịch bù định kỳ mỗi 30 phút (bài 60 ngày qua)

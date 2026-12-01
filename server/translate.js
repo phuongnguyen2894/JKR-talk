@@ -9,7 +9,7 @@ export const LANGS = ['vi', 'en', 'th', 'zh', 'es', 'pt'];
 export const LANG_NAME = { vi: 'Vietnamese', en: 'English', th: 'Thai', zh: 'Simplified Chinese (简体中文)', es: 'Spanish (neutral, Latin American usage)', pt: 'Portuguese (Brazilian)' };
 export const isLang = (l) => LANGS.includes(l);
 
-const RETRY_MS = [5_000, 30_000, 120_000]; // thử lại khi lỗi mạng hoặc API
+const RETRY_MS = [5_000, 30_000, 120_000, 600_000, 1_800_000]; // thử lại khi lỗi mạng hoặc API (tới 30 phút: khoá hết quota nghỉ 10 phút)
 
 // Đoán ngôn ngữ theo chữ viết (dự phòng khi chưa có khoá hoặc API lỗi)
 export function guessLang(text) {
@@ -105,7 +105,19 @@ const goodModel = {}; // p -> { model, until }
 const modelCache = {}; // p -> { t, list }
 const rr = { gemini: 0, groq: 0 };
 const resting = new Map(); // "khoá|model" -> thời điểm hết nghỉ
-const MAX_MODELS_PER_KEY = 4;
+const MAX_MODELS_PER_KEY = 8;
+// Model hết quota trên nhiều khoá (thường là model mới chưa có hạn mức miễn phí) thì cho cả model nghỉ 10 phút với MỌI khoá,
+// để các khoá sau thử ngay model khác thay vì lặp lại lỗi.
+const modelRest = new Map(); // "p|model" -> thời điểm hết nghỉ
+const quotaHits = new Map(); // "p|model" -> { keys: Set, since }
+function noteQuota(p, model, key) {
+  const k = `${p}|${model}`, t = Date.now();
+  let h = quotaHits.get(k);
+  if (!h || t - h.since > 600_000) { h = { keys: new Set(), since: t }; quotaHits.set(k, h); }
+  h.keys.add(key);
+  if (h.keys.size >= 3) { modelRest.set(k, t + 600_000); quotaHits.delete(k); }
+}
+const modelResting = (p, m) => modelRest.get(`${p}|${m}`) > Date.now();
 export const effectiveModel = (p = 'gemini') => { const m = aiConfig(p).model; return autoModel[p] && autoModel[p].from === m ? autoModel[p].model : m; };
 export const autoModelInfo = (p = 'gemini') => (autoModel[p] && autoModel[p].from === aiConfig(p).model ? { ...autoModel[p] } : null);
 async function modelList(p, key) {
@@ -130,7 +142,7 @@ async function aiGenerate(p, prompt, { json = true, timeout = 60_000, onlyKey = 
     let tried = 0;
     for (let i = 0; i < models.length && tried < maxModels; i++) {
       const model = models[i];
-      if (!onlyKey && resting_(key, model)) continue; // cặp khoá + model đang nghỉ
+      if ((!onlyKey && resting_(key, model)) || (modelResting(p, model) && i < models.length - 1)) continue; // cặp khoá + model đang nghỉ, hoặc model hết quota trên nhiều khoá
       tried++;
       try {
         const t = await P.once(key, model, prompt, json, timeout);
@@ -142,7 +154,7 @@ async function aiGenerate(p, prompt, { json = true, timeout = 60_000, onlyKey = 
         return t;
       } catch (e) {
         last = e; e.model = model;
-        if (e.status === 429) resting.set(`${key}|${model}`, Date.now() + (/quota/i.test(e.detail || '') ? 600_000 : 60_000));
+        if (e.status === 429) { const quota = /quota/i.test(e.detail || ''); resting.set(`${key}|${model}`, Date.now() + (quota ? 600_000 : 60_000)); if (quota) noteQuota(p, model, key); }
         if (e.modelGone && model === base) baseGone = true;
         const modelProblem = e.modelGone || e.status === 429 || e.status >= 500 || e.name === 'TimeoutError';
         if (!modelProblem) break; // khoá sai hoặc bị chặn: sang khoá khác
@@ -176,7 +188,7 @@ export async function pingAi(p) {
     const masked = `••••${k.slice(-4)}`;
     try {
       let model = null;
-      const txt = await aiGenerate(p, 'Reply with the single word OK.', { json: false, timeout: 15_000, onlyKey: k, maxModels: 3, onModel: (m) => { model = m; } });
+      const txt = await aiGenerate(p, 'Reply with the single word OK.', { json: false, timeout: 15_000, onlyKey: k, maxModels: 6, onModel: (m) => { model = m; } });
       return { masked, ok: typeof txt === 'string' && txt.length > 0, model, ...(txt ? {} : { message: `${AI_NAME[p]} không trả lời` }) };
     } catch (e) { return { masked, ok: false, status: e.status, message: (e.model ? `[${e.model}] ` : '') + errText(p, e) + (e.detail ? ` (${who}: ${e.detail})` : '') }; }
   };
