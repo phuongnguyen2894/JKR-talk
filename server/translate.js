@@ -39,18 +39,21 @@ const httpErr = async (r, who) => {
   return e;
 };
 const ver = (n) => (n.match(/(\d+(?:\.\d+)?)/) || [0, '0'])[1] * 1;
-export function pickModel(names) {
-  const ok = names.map((n) => n.replace(/^models\//, '')).filter((n) => /^gemini-/.test(n) && !/(image|tts|audio|live|embedding|vision|thinking|exp)/.test(n));
-  const score = (n) => (/flash/.test(n) ? 4 : 0) + (/lite/.test(n) ? -2 : 0) + (/preview/.test(n) ? -1 : 0) + (/latest/.test(n) ? 0.5 : 0);
-  ok.sort((a, b) => score(b) - score(a) || ver(b) - ver(a));
-  return ok[0] || null;
+// Xếp hạng model dùng để dịch: Gemini ưu tiên dòng flash (cả flash-lite, hạn mức miễn phí rộng), bản mới trước; bỏ bản ảnh/giọng/nhúng
+export function rankModels(names) {
+  const ok = [...new Set(names.map((n) => n.replace(/^models\//, '')))].filter((n) => /^gemini-/.test(n) && !/(image|tts|audio|live|embedding|vision|thinking|exp|computer|robotics)/.test(n));
+  const score = (n) => (/lite/.test(n) ? -0.5 : 0) + (/preview/.test(n) ? -1 : 0) + (/latest/.test(n) ? 0.2 : 0);
+  ok.sort((a, b) => (/flash/.test(b) - /flash/.test(a)) || ver(b) - ver(a) || score(b) - score(a));
+  return ok;
 }
-export function pickGroqModel(ids) {
-  const ok = ids.filter((n) => !/(whisper|guard|tts|embed|playai|orpheus|compound|prompt|distil|vision|audio)/i.test(n));
+export const pickModel = (names) => rankModels(names)[0] || null;
+export function rankGroqModels(ids) {
+  const ok = [...new Set(ids)].filter((n) => !/(whisper|guard|tts|embed|playai|orpheus|compound|prompt|distil|vision|audio)/i.test(n));
   const score = (n) => (/versatile/i.test(n) ? 3 : 0) + (/70b|120b/i.test(n) ? 2 : 0) + (/instant|8b|1b|3b/i.test(n) ? -2 : 0) + (/preview/i.test(n) ? -1 : 0);
   ok.sort((a, b) => score(b) - score(a) || ver(b) - ver(a));
-  return ok[0] || null;
+  return ok;
 }
+export const pickGroqModel = (ids) => rankGroqModels(ids)[0] || null;
 const GEMINI_BASE = () => process.env.GEMINI_BASE || 'https://generativelanguage.googleapis.com';
 const GROQ_BASE = () => process.env.GROQ_BASE || 'https://api.groq.com';
 const PROVIDERS = {
@@ -70,7 +73,7 @@ const PROVIDERS = {
       const r = await fetch(`${GEMINI_BASE()}/v1beta/models?pageSize=1000`, { headers: { 'x-goog-api-key': key }, signal: AbortSignal.timeout(15_000) });
       if (!r.ok) return null;
       const j = await r.json();
-      return pickModel((j.models || []).filter((m) => (m.supportedGenerationMethods || []).includes('generateContent')).map((m) => m.name || ''));
+      return rankModels((j.models || []).filter((m) => (m.supportedGenerationMethods || []).includes('generateContent')).map((m) => m.name || ''));
     },
   },
   groq: {
@@ -89,42 +92,66 @@ const PROVIDERS = {
       const r = await fetch(`${GROQ_BASE()}/openai/v1/models`, { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(15_000) });
       if (!r.ok) return null;
       const j = await r.json();
-      return pickGroqModel((j.data || []).filter((m) => m.active !== false).map((m) => m.id || ''));
+      return rankGroqModels((j.data || []).filter((m) => m.active !== false).map((m) => m.id || ''));
     },
   },
 };
-// Model: tên Admin đặt hoặc mặc định. Nhà cung cấp ngừng model cũ thì tự hỏi danh sách model của khoá đó, chọn model phù hợp
-// mới nhất, nhớ lại (autoModel) và gọi lại. Admin đổi tên model thì bỏ model tự chọn.
+// Model: tên Admin đặt hoặc mặc định. Gặp lỗi do model (ngừng, hết hạn mức của model đó, quá tải, quá giờ) thì thử model khác với
+// CÙNG khoá (danh sách model lấy từ nhà cung cấp, nhớ 1 giờ). Mỗi cặp khoá + model hết hạn mức được nghỉ (10 phút nếu hết quota,
+// 60 giây nếu gọi quá nhanh). Model chính bị ngừng: nhớ model thay thế (autoModel, hiện cho Admin). Model chính chỉ tạm lỗi:
+// dùng model thay thế trong 10 phút rồi thử lại model chính. Khoá sai (401/403) thì chuyển sang khoá khác ngay.
 const autoModel = {}; // p -> { from, model }
+const goodModel = {}; // p -> { model, until }
+const modelCache = {}; // p -> { t, list }
 const rr = { gemini: 0, groq: 0 };
-const resting = new Map(); // khoá -> thời điểm hết nghỉ
+const resting = new Map(); // "khoá|model" -> thời điểm hết nghỉ
+const MAX_MODELS_PER_KEY = 4;
 export const effectiveModel = (p = 'gemini') => { const m = aiConfig(p).model; return autoModel[p] && autoModel[p].from === m ? autoModel[p].model : m; };
 export const autoModelInfo = (p = 'gemini') => (autoModel[p] && autoModel[p].from === aiConfig(p).model ? { ...autoModel[p] } : null);
-async function aiGenerate(p, prompt, { json = true, timeout = 60_000, onlyKey = null } = {}) {
+async function modelList(p, key) {
+  const c = modelCache[p];
+  if (c && Date.now() - c.t < 3600_000) return c.list;
+  const list = await PROVIDERS[p].discover(key).catch(() => null);
+  if (list?.length) modelCache[p] = { t: Date.now(), list };
+  return list?.length ? list : c?.list || [];
+}
+async function aiGenerate(p, prompt, { json = true, timeout = 60_000, onlyKey = null, onModel = null, maxModels = MAX_MODELS_PER_KEY } = {}) {
   const { keys } = aiConfig(p);
   if (!keys.length) return null;
   const P = PROVIDERS[p];
-  let model = effectiveModel(p);
+  const base = effectiveModel(p);
   const start = rr[p]++ % keys.length;
-  let order = onlyKey ? [onlyKey] : [...keys.slice(start), ...keys.slice(0, start)];
-  if (!onlyKey) { const t = Date.now(); const fresh = order.filter((k) => !(resting.get(k) > t)); order = fresh.length ? [...fresh, ...order.filter((k) => !fresh.includes(k))] : order; }
-  let last;
+  const order = onlyKey ? [onlyKey] : [...keys.slice(start), ...keys.slice(0, start)];
+  const resting_ = (k, m) => resting.get(`${k}|${m}`) > Date.now();
+  let last = null, baseGone = false;
   for (const key of order) {
-    try { return await P.once(key, model, prompt, json, timeout); } catch (e) {
-      last = e;
-      if (e.status === 429) resting.set(key, Date.now() + 60_000);
-      if (e.modelGone) {
-        // model không còn: tìm model khác bằng chính khoá này rồi gọi lại một lần
-        const m = await P.discover(key).catch(() => null);
-        if (m && m !== model) {
-          autoModel[p] = { from: aiConfig(p).model, model: m };
-          console.log(`[${p}] model ${autoModel[p].from} không dùng được, tự chuyển sang ${m}`);
-          model = m;
-          try { return await P.once(key, model, prompt, json, timeout); } catch (e2) { last = e2; if (e2.status === 429) resting.set(key, Date.now() + 60_000); }
-        }
+    const g = goodModel[p] && goodModel[p].until > Date.now() ? goodModel[p].model : null;
+    const models = [...new Set([g, base].filter(Boolean))];
+    let tried = 0;
+    for (let i = 0; i < models.length && tried < maxModels; i++) {
+      const model = models[i];
+      if (!onlyKey && resting_(key, model)) continue; // cặp khoá + model đang nghỉ
+      tried++;
+      try {
+        const t = await P.once(key, model, prompt, json, timeout);
+        if (model !== base) {
+          if (baseGone) { autoModel[p] = { from: aiConfig(p).model, model }; console.log(`[${p}] model ${autoModel[p].from} không dùng được, tự chuyển sang ${model}`); }
+          else goodModel[p] = { model, until: Date.now() + 600_000 };
+        } else if (goodModel[p]?.model === model) delete goodModel[p];
+        onModel?.(model);
+        return t;
+      } catch (e) {
+        last = e; e.model = model;
+        if (e.status === 429) resting.set(`${key}|${model}`, Date.now() + (/quota/i.test(e.detail || '') ? 600_000 : 60_000));
+        if (e.modelGone && model === base) baseGone = true;
+        const modelProblem = e.modelGone || e.status === 429 || e.status >= 500 || e.name === 'TimeoutError';
+        if (!modelProblem) break; // khoá sai hoặc bị chặn: sang khoá khác
+        // thêm các model khác của nhà cung cấp để thử tiếp với khoá này
+        for (const m of await modelList(p, key)) if (!models.includes(m)) models.push(m);
       }
     }
   }
+  if (!last) { const e = new Error(`${AI_NAME[p]}: mọi khoá đang tạm nghỉ vì hết hạn mức`); e.status = 429; throw e; }
   throw last;
 }
 export const aiReady = () => aiConfig('gemini').keys.length > 0 || aiConfig('groq').keys.length > 0;
@@ -139,7 +166,7 @@ async function llmGenerate(prompt, opts) {
   return null;
 }
 // Kiểm tra từng khoá đang lưu: trả { ok, total, working, results: [{ masked, ok, message }] }; ok khi có ít nhất một khoá dùng được
-const errText = (p, e) => { const s = e.status; return e.modelGone ? 'Không tìm thấy model, hãy kiểm tra tên model' : s === 400 || s === 401 || s === 403 ? (p === 'groq' ? 'Khoá không hợp lệ hoặc đã bị thu hồi' : 'Khoá không hợp lệ hoặc chưa bật Gemini API cho khoá này') : s === 429 ? 'Hết hạn mức hoặc gọi quá nhanh, thử lại sau' : e.name === 'TimeoutError' ? `${AI_NAME[p]} không phản hồi kịp` : `Không kết nối được tới ${AI_NAME[p]}`; };
+const errText = (p, e) => { const s = e.status; return e.modelGone ? 'Không tìm thấy model, hãy kiểm tra tên model' : s === 400 || s === 401 || s === 403 ? (p === 'groq' ? 'Khoá không hợp lệ hoặc đã bị thu hồi' : 'Khoá không hợp lệ hoặc chưa bật Gemini API cho khoá này') : s === 429 ? 'Hết hạn mức hoặc gọi quá nhanh, thử lại sau' : s >= 500 ? `${AI_NAME[p]} đang quá tải hoặc lỗi máy chủ, thử lại sau` : e.name === 'TimeoutError' ? `${AI_NAME[p]} không phản hồi kịp` : `Không kết nối được tới ${AI_NAME[p]}`; };
 export async function pingAi(p) {
   const { keys } = aiConfig(p);
   if (!keys.length) return { ok: false, message: 'Chưa có khoá' };
@@ -148,9 +175,10 @@ export async function pingAi(p) {
   const one = async (k) => {
     const masked = `••••${k.slice(-4)}`;
     try {
-      const txt = await aiGenerate(p, 'Reply with the single word OK.', { json: false, timeout: 20_000, onlyKey: k });
-      return { masked, ok: typeof txt === 'string' && txt.length > 0, ...(txt ? {} : { message: `${AI_NAME[p]} không trả lời` }) };
-    } catch (e) { return { masked, ok: false, status: e.status, message: errText(p, e) + (e.detail ? ` (${who}: ${e.detail})` : '') }; }
+      let model = null;
+      const txt = await aiGenerate(p, 'Reply with the single word OK.', { json: false, timeout: 15_000, onlyKey: k, maxModels: 3, onModel: (m) => { model = m; } });
+      return { masked, ok: typeof txt === 'string' && txt.length > 0, model, ...(txt ? {} : { message: `${AI_NAME[p]} không trả lời` }) };
+    } catch (e) { return { masked, ok: false, status: e.status, message: (e.model ? `[${e.model}] ` : '') + errText(p, e) + (e.detail ? ` (${who}: ${e.detail})` : '') }; }
   };
   const results = new Array(keys.length);
   let next = 0;

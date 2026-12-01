@@ -494,7 +494,7 @@ async function adminAiCard(box, p) {
     show(true, 'Đang kiểm tra...');
     const r = await api('POST', `/admin/${p}/test`);
     if ((r.total || 1) <= 1) { show(r.ok, r.ok ? `Khoá hoạt động, ${C.name} đã trả lời.` : `Chưa dùng được: ${r.message || 'lỗi không rõ'}`); return r.ok; }
-    $$id('res').innerHTML = `<div class="${r.ok ? 'notice' : 'error'} small" ${r.ok ? '' : 'role="alert"'}><b>${r.working}/${r.total} khoá hoạt động.</b><ul style="margin:4px 0 0;padding-left:18px">${r.results.map((q) => `<li><code>${esc(q.masked)}</code>: ${q.ok ? 'dùng được' : esc(q.message || 'lỗi không rõ')}</li>`).join('')}</ul></div>`;
+    $$id('res').innerHTML = `<div class="${r.ok ? 'notice' : 'error'} small" ${r.ok ? '' : 'role="alert"'}><b>${r.working}/${r.total} khoá hoạt động.</b><ul style="margin:4px 0 0;padding-left:18px">${r.results.map((q) => `<li><code>${esc(q.masked)}</code>: ${q.ok ? `dùng được${q.model ? ` (<code>${esc(q.model)}</code>)` : ''}` : esc(q.message || 'lỗi không rõ')}</li>`).join('')}</ul></div>`;
     return r.ok;
   };
   $$id('f').onsubmit = async (e) => {

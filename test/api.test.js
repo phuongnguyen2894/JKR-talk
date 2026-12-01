@@ -66,6 +66,8 @@ const gemMock = http.createServer((req, res) => {
       { name: 'models/gemini-8.0-flash', supportedGenerationMethods: ['generateContent'] },
       { name: 'models/gemini-9.0-pro', supportedGenerationMethods: ['generateContent'] },
       { name: 'models/text-embedding-9', supportedGenerationMethods: ['embedContent'] }] }));
+    if (/\/models\/busy-/.test(req.url)) { res.statusCode = 503; return res.end(JSON.stringify({ error: { message: 'This model is currently experiencing high demand.' } })); }
+    if (String(req.headers['x-goog-api-key']).startsWith('AIzaFLASHQUOTA') && !/flash-lite/.test(req.url)) { res.statusCode = 429; return res.end(JSON.stringify({ error: { message: 'You exceeded your current quota' } })); }
     if (/\/models\/gone-/.test(req.url)) { res.statusCode = 404; return res.end(JSON.stringify({ error: { message: 'models/gone-x is not found for API version v1beta' } })); }
     const prompt = JSON.parse(b).contents[0].parts[0].text;
     if (!prompt.includes('INPUT: ')) { res.setHeader('content-type', 'application/json'); return res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'OK' }] } }] })); } // kiểm tra khoá
@@ -2865,4 +2867,24 @@ test('Khoá AI: tối đa 100 khoá mỗi nhà cung cấp', async () => {
   assert.equal((await call('PUT', '/admin/groq', { apiKey: keys(101) }, adm.token)).status, 400);
   const { clearAiKey } = await import('../server/secrets.js');
   clearAiKey('groq');
+});
+
+
+test('Gemini: model quá tải (503) hoặc hết quota riêng của model thì thử model khác với cùng khoá', async () => {
+  const adm = (await call('POST', '/auth/login', { email: 'admin@jkr.local', password: 'admin12345' })).data;
+  const { rankModels } = await import('../server/translate.js');
+  assert.deepEqual(rankModels(['models/gemini-3.1-flash-lite', 'models/gemini-3-flash', 'models/gemini-2.5-pro', 'models/gemini-3.1-flash-image']).slice(0, 2), ['gemini-3.1-flash-lite', 'gemini-3-flash']);
+  // model chính quá tải: khoá vẫn dùng được nhờ model khác
+  await call('PUT', '/admin/gemini', { apiKey: 'AIzaGOODKEY_busy_test_00000000001', model: 'busy-model' }, adm.token);
+  let t = (await call('POST', '/admin/gemini/test', {}, adm.token)).data;
+  assert.equal(t.ok, true, JSON.stringify(t));
+  assert.ok(t.results[0].model && t.results[0].model !== 'busy-model');
+  // khoá hết quota với model flash nhưng còn quota với flash-lite
+  await call('PUT', '/admin/gemini', { apiKey: 'AIzaFLASHQUOTA_test_000000000002', model: 'gemini-9.0-flash' }, adm.token);
+  t = (await call('POST', '/admin/gemini/test', {}, adm.token)).data;
+  assert.equal(t.ok, true, JSON.stringify(t));
+  assert.equal(t.results[0].model, 'gemini-9.0-flash-lite');
+  await call('PUT', '/admin/gemini', { model: '' }, adm.token);
+  const { clearAiKey } = await import('../server/secrets.js');
+  clearAiKey('gemini');
 });
