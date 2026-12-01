@@ -10,6 +10,7 @@ process.env.PUSH_DRY_RUN = '1';
 process.env.HOT_MIN_HEARTS = '1'; // các test cũ chỉ cần 1 tim; ngưỡng thật (38) được kiểm tra riêng ở cuối
 process.env.REGISTER_RATE_LIMIT = '1000';
 process.env.LOGIN_RATE_LIMIT = '1000';
+process.env.TREND_REVIEW = '1'; // các test cũ kiểm tra luồng duyệt bài Đẩy trend; mặc định thật là tự duyệt (test riêng ở cuối)
 process.env.PETS_OPEN_KINDS = 'all'; // các test cũ nuôi đủ loại; giới hạn mặc định (chỉ Abu) được kiểm tra riêng
 process.env.UPLOAD_DIR = path.join(os.tmpdir(), 'jkr-test-uploads');
 const BASE = 'http://localhost:3998/api';
@@ -2705,4 +2706,16 @@ test('Đẩy trend: bài X thiếu hashtag của chat thì tự xóa (quy tắc 
   assert.equal(missingTrendTag(['A1', 'B2'], 'B2', 'có #b2 nè'), null);
   assert.equal(missingTrendTag(['A1', 'B2'], null, 'có #A1'), null, 'tin chưa có hashtag thuộc chat đầu');
   assert.equal(missingTrendTag(['A1', 'B2'], 'gone', 'có #B2'), 'A1', 'hashtag đã gỡ: thuộc chat đầu');
+});
+
+test('Đẩy trend tự duyệt: người mới gửi link được đăng thẳng, không vào hàng chờ', async () => {
+  const u = await signup('autoApp', 1);
+  delete process.env.TREND_REVIEW;
+  try {
+    const tg = (await call('GET', '/groups/mine', null, u.token)).data.groups.find((g) => g.type === 'trend');
+    assert.ok(tg.canPost && !tg.canSubmit);
+    const r = await call('POST', `/groups/${tg.id}/messages`, { body: 'https://x.com/auto/status/777001' }, u.token);
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+    assert.ok(r.data.message && !r.data.pending);
+  } finally { process.env.TREND_REVIEW = '1'; }
 });

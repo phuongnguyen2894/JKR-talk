@@ -129,14 +129,24 @@ function tagBarHtml() {
   const admin = S.me?.role === 'admin';
   const hasTags = !!C.tags?.length;
   if (C.tag) return `<div class="tagbar"><span class="tiny muted grow">${tr('ch.tagChats')}</span>
+    <button class="icon-btn" data-act="trend-info" aria-label="${tr('ch.trendInfo')}" title="${tr('ch.trendInfo')}">${icon('info', 18)}</button>
     <button class="btn sm" data-act="cap-toggle" aria-pressed="${capOn()}" title="${tr('ch.capTitle')}">${tr('ch.autoCap')}: ${capOn() ? tr('ch.on') : tr('ch.off')}</button>
     ${admin ? `<button class="btn sm" data-act="tags-edit">${tr('ch.edit')}</button>` : ''}
     <div class="tag-row" role="tablist" aria-label="${tr('ch.tagChatsLabel')}">${C.tags.map((t) => `<span class="tag-chip tag-tab${t === C.tag ? ' on' : ''}"><button type="button" role="tab" aria-selected="${t === C.tag}" data-act="trend-tab" data-tag="${esc(t)}">#${esc(t)}</button><a href="${xTagUrl(t)}" target="_blank" rel="noopener noreferrer" aria-label="${tr('ch.openTag', { t: esc(t) })}">${icon('share', 13)}</a></span>`).join('')}</div></div>`;
   return `<div class="tagbar"><span class="tiny muted grow">${hasTags || admin ? tr('ch.tagsHint') : tr('ch.capHint')}</span>
+    <button class="icon-btn" data-act="trend-info" aria-label="${tr('ch.trendInfo')}" title="${tr('ch.trendInfo')}">${icon('info', 18)}</button>
     <button class="btn sm" data-act="cap-toggle" aria-pressed="${capOn()}" title="${tr('ch.capTitle')}">${tr('ch.autoCap')}: ${capOn() ? tr('ch.on') : tr('ch.off')}</button>
     ${admin ? `<button class="btn sm" data-act="tags-edit">${tr('ch.edit')}</button>` : ''}
     ${hasTags || admin ? `<div class="tag-row">${(C.tags || []).map((t) => `<a class="tag-chip" href="${xTagUrl(t)}" target="_blank" rel="noopener noreferrer" aria-label="${tr('ch.openTag', { t: esc(t) })}">#${esc(t)} ${icon('share', 13)}</a>`).join('') || `<span class="tiny muted">${tr('ch.noTags')}</span>`}</div>` : ''}</div>`;
 }
+// luật Đẩy trend: trước đây hiện ngay trên ô nhắn tin, giờ mở bằng nút ⓘ ở thanh hashtag
+actions['trend-info'] = () => {
+  const g = C?.group; if (!g) return;
+  const m = openModal(`<div class="col"><h2>${tr('ch.trendInfo')}</h2>
+    <p>${tr('ch.trendNote')}</p>${g.canSubmit ? `<p><b>${tr('ch.trendReview')}</b> ${tr('ch.trendReview2', { l: tr('lv.3') })}</p>` : ''}
+    <div class="btns"><button type="button" class="btn primary" data-close>${tr('ch.gotIt')}</button></div></div>`);
+  $('[data-close]', m).onclick = closeModal;
+};
 actions['tags-edit'] = () => {
   const m = openModal(`<form id="tagf" class="col"><h2>${tr('ch.tagsToday')}</h2>
     <div class="field"><label for="tagin">${tr('ch.tagsPerLine')}</label>
@@ -231,7 +241,6 @@ function composerHtml() {
   if (g.modMutedUntil && g.modMutedUntil > Date.now())
     return `<div class="notice">${tr('ch.modMuted', { d: `${fmtTime(g.modMutedUntil)} ${fmtDate(g.modMutedUntil)}` })}</div>`;
   return `
-    ${g.type === 'trend' ? `<div class="tiny muted" style="padding:4px 12px 0">${tr('ch.trendNote')}${g.canSubmit ? ` <b>${tr('ch.trendReview')}</b> ${tr('ch.trendReview2', { l: tr('lv.3') })}` : ''}</div>` : ''}
     ${C.replyTo ? `<div class="replybar"><span class="grow small">${tr('ch.reply')} <b>${esc(C.replyTo.name)}</b>: ${esc(C.replyTo.text)}</span><button class="link-btn" data-act="cancel-reply" aria-label="${tr('ch.cancelReply')}">${icon('x', 14)}</button></div>` : ''}
     ${C.images.length ? `<div class="preview-row">${C.images.map((u, i) => `<div class="preview"><img src="${esc(u)}" alt="${tr('ch.imgToSend', { n: i + 1 })}"><button type="button" data-act="remove-image" data-i="${i}" aria-label="${tr('ch.removeImg', { n: i + 1 })}">${icon('x', 14)}</button></div>`).join('')}</div>` : ''}
     ${C.emoji ? composerPanelHtml() : ''}

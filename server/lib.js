@@ -193,7 +193,9 @@ export function isSuper(uid) {
 }
 
 // Được đăng vào "Đẩy trend": admin hệ thống hoặc mod của bất kỳ nhóm công khai nào
+// Hiện tại: mọi người đăng thẳng, không cần duyệt. Đặt TREND_REVIEW=1 để bật lại duyệt bài cho người dưới cấp 3
 export function canPostTrend(uid) {
+  if (process.env.TREND_REVIEW !== '1') return true;
   if (isSystemAdmin(uid)) return true;
   if ((getUser(uid)?.lvl || 0) >= 3) return true; // từ cấp 3 (Tím Mộng Mơ) được gửi link vào Đẩy trend
   return !!db.prepare("SELECT 1 FROM members m JOIN groups g ON g.id = m.group_id WHERE m.user_id = ? AND m.role = 'mod' AND g.type IN ('country','region','province') LIMIT 1").get(uid);

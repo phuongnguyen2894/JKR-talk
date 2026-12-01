@@ -429,6 +429,7 @@ html.kb .tabs-bar, html.kb .app .tabs-bar { display: none !important; }
 .tagbar:empty { display: none; }
 .tag-row { display: flex; flex-wrap: wrap; gap: 6px; flex: 0 0 100%; min-width: 0; }
 .tagbar .btn.sm { min-height: 30px; padding-top: 0; padding-bottom: 0; }
+.tagbar .icon-btn { width: 32px; height: 32px; }
 .tag-tab { padding: 0 4px 0 0; border: 1px solid transparent; }
 .tag-tab button { min-height: 30px; padding: 0 4px 0 12px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 .tag-tab a { display: inline-flex; align-items: center; justify-content: center; min-width: 30px; min-height: 30px; color: inherit; opacity: .7; }
