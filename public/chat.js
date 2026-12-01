@@ -30,8 +30,8 @@ export async function renderChat(view, gid) {
   const joined = group.role !== undefined;
   // Chủ đề thảo luận: chat / thả tim ngay, không cần bấm Tham gia (máy chủ tự thêm khi tương tác lần đầu)
   C = { gid: group.id, group, joined, open: group.type === 'topic', seen: new Set(), first: null, last: null, hasMore: false, replyTo: null, images: [], emoji: false };
-  C.tags = []; C.tagOff = [];
-  if (group.type === 'trend') { try { const r = await api('GET', '/trend/tags'); C.tags = r.tags; C.tagOff = r.off || []; } catch {} }
+  C.tags = []; C.tagOff = []; C.tagLabel = {};
+  if (group.type === 'trend') { try { const r = await api('GET', '/trend/tags'); C.tags = r.tags; C.tagOff = r.off || []; C.tagLabel = r.labels || {}; } catch {} }
   C.tag = pickTag(C.tags);
   let first;
   try { first = await api('GET', `/groups/${gid}/messages?limit=40${tagQ()}`); } catch (e) { C = null; view.innerHTML = `<div class="gate"><p>${esc(e.message)}</p><a class="btn" href="#/chat">${tr('ch.back')}</a></div>`; return; }
@@ -132,7 +132,7 @@ function tagBarHtml() {
     <button class="icon-btn" data-act="trend-info" aria-label="${tr('ch.trendInfo')}" title="${tr('ch.trendInfo')}">${icon('info', 18)}</button>
     <button class="btn sm" data-act="cap-toggle" aria-pressed="${capOn()}" title="${tr('ch.capTitle')}">${tr('ch.autoCap')}: ${capOn() ? tr('ch.on') : tr('ch.off')}</button>
     ${admin ? `<button class="btn sm" data-act="tags-edit">${tr('ch.edit')}</button>` : ''}
-    <div class="tag-row" role="tablist" aria-label="${tr('ch.tagChatsLabel')}">${C.tags.map((t) => `<span class="tag-chip tag-tab${t === C.tag ? ' on' : ''}"><button type="button" role="tab" aria-selected="${t === C.tag}" data-act="trend-tab" data-tag="${esc(t)}">#${esc(t)}</button><a href="${xTagUrl(t)}" target="_blank" rel="noopener noreferrer" aria-label="${tr('ch.openTag', { t: esc(t) })}">${icon('share', 13)}</a></span>`).join('')}</div></div>`;
+    <div class="tag-row" role="tablist" aria-label="${tr('ch.tagChatsLabel')}">${C.tags.map((t) => `<span class="tag-chip tag-tab${t === C.tag ? ' on' : ''}"><button type="button" role="tab" aria-selected="${t === C.tag}" data-act="trend-tab" data-tag="${esc(t)}" title="#${esc(t)}"${C.tagLabel?.[t] ? ` aria-label="${esc(C.tagLabel[t])} (#${esc(t)})"` : ''}>${C.tagLabel?.[t] ? esc(C.tagLabel[t]) : `#${esc(t)}`}</button><a href="${xTagUrl(t)}" target="_blank" rel="noopener noreferrer" aria-label="${tr('ch.openTag', { t: esc(t) })}">${icon('share', 13)}</a></span>`).join('')}</div></div>`;
   return `<div class="tagbar"><span class="tiny muted grow">${hasTags || admin ? tr('ch.tagsHint') : tr('ch.capHint')}</span>
     <button class="icon-btn" data-act="trend-info" aria-label="${tr('ch.trendInfo')}" title="${tr('ch.trendInfo')}">${icon('info', 18)}</button>
     <button class="btn sm" data-act="cap-toggle" aria-pressed="${capOn()}" title="${tr('ch.capTitle')}">${tr('ch.autoCap')}: ${capOn() ? tr('ch.on') : tr('ch.off')}</button>
@@ -941,8 +941,13 @@ actions['sub-reject'] = async (el) => {
 actions['sub-cancel'] = async (el) => { try { await api('DELETE', `/trend/submissions/${el.dataset.id}`); toast(tr('ch.withdrawn')); } catch (e) { fail(e); } loadSubs(); };
 
 // Admin đổi chủ đề caption (hoặc công cụ caption đổi hashtag): bỏ caption đã tải, tải lại theo chủ đề mới
+// tên tab (chủ đề caption) có thể đổi khi Admin sửa hashtag hoặc chủ đề: tải lại rồi vẽ lại thanh hashtag
+async function reloadTagLabels() {
+  try { const r = await api('GET', '/trend/tags'); if (C?.group?.type !== 'trend') return; C.tagLabel = r.labels || {}; const el = $('#tagbar'); if (el) el.innerHTML = tagBarHtml(); } catch { /* bỏ qua */ }
+}
 window.addEventListener('trend-tags', (e) => {
   if (C?.group?.type !== 'trend' || !$('#msgs')) return;
+  reloadTagLabels();
   const tags = e.detail || [];
   C.tagOff = e.off || [];
   if (tags.join('\n') === C.tags.join('\n')) return;

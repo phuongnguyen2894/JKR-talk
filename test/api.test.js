@@ -2734,3 +2734,15 @@ test('Đẩy trend: Admin bật/tắt tự xóa link thiếu hashtag cho từng 
   r = await call('PUT', '/admin/trend/tags', { tags: [], autoRemove: {} }, adm.token);
   assert.deepEqual(r.data.off, []);
 });
+
+test('Đẩy trend: tab hiện tên chủ đề caption thay cho hashtag (trùng chủ đề thì thêm số, không khớp thì để hashtag)', async () => {
+  const adm = (await call('POST', '/auth/login', { email: 'admin@jkr.local', password: 'admin12345' })).data;
+  const u = await signup('lblU', 1);
+  await call('PUT', '/admin/trend/caption-topic', { byTag: {} }, adm.token);
+  await call('PUT', '/admin/trend/tags', { tags: ['tag1', 'tag2', 'tag9', 'nomatch'] }, adm.token);
+  const r = (await call('GET', '/trend/tags', null, u.token)).data;
+  assert.deepEqual(r.labels, { tag1: 'T1', tag2: 'T3', tag9: 'T3 2' });
+  await call('PUT', '/admin/trend/tags', { tags: ['tag1'] }, adm.token);
+  assert.deepEqual((await call('GET', '/trend/tags', null, u.token)).data.labels, {}, 'một hashtag: không có tab');
+  await call('PUT', '/admin/trend/tags', { tags: [] }, adm.token);
+});

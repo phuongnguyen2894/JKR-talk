@@ -59,6 +59,18 @@ async function topicForTag(tag) {
   const label = tagTopicMap()[tag];
   return (label && topics.find((t) => t.label === label && t.enabled)) || autoTopicFor(topics, tag) || globalTopic(); // chủ đề đã chọn bị tắt bên Vbots: quay về tự khớp
 }
+// Tên ngắn của chat con trên tab: tên chủ đề caption của hashtag (Admin chọn hoặc tự khớp, chỉ chủ đề đang bật).
+// Không có chủ đề thì để trống (tab hiện hashtag). Hai hashtag cùng chủ đề thì thêm số: L, L 2.
+export async function tagLabels(tags) {
+  const topics = await captionTopics(), map = tagTopicMap(), seen = {}, out = {};
+  for (const tag of tags) {
+    const t = (map[tag] && topics.find((x) => x.label === map[tag] && x.enabled)) || autoTopicFor(topics, tag);
+    if (!t) continue;
+    seen[t.label] = (seen[t.label] || 0) + 1;
+    out[tag] = seen[t.label] > 1 ? `${t.label} ${seen[t.label]}` : t.label;
+  }
+  return out;
+}
 // chủ đề cho một bài trong Đẩy trend: theo chat con của bài (tin chưa có hashtag hoặc hashtag đã gỡ thì thuộc chat đầu)
 async function activeTopic(messageId) {
   const tags = trendTags();

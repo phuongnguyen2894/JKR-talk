@@ -20,7 +20,7 @@ import { track, statsReport, linkVisitor, VID_RE, liveSnapshot } from './stats.j
 import { mountMuayThai } from './muaythai.js';
 import { mountPvp } from './pvp.js';
 import { mountPets } from './pets.js';
-import { ensureCaptions, moreCaptions, captionFor, recordUse, captionTopics, selectedTopicLabel, setSelectedTopicLabel, sigFor, refreshTopics, tagTopicMap, setTagTopicMap, autoTopicFor } from './captions.js';
+import { ensureCaptions, moreCaptions, captionFor, recordUse, captionTopics, selectedTopicLabel, setSelectedTopicLabel, sigFor, refreshTopics, tagTopicMap, setTagTopicMap, autoTopicFor, tagLabels } from './captions.js';
 import { emojiMeta, EMOJI_LIMIT, EMOJI_MAX_PER_MESSAGE, REACTION_MAX_PER_USER, checkReactionKey, checkEmojiFile, checkEmojiName, addEmoji, countCustomTokens, visibleEmoji, activeEmoji, usageOf } from './emoji.js';
 import { statusOf, pendingLevelUp, recompute, touchDaily, onMessage, onHeart, onNewsPost, onTrendClick, award, duplicateTrendLink, missingTrendTag, revokeTrendCoins, TREND_LINK_HOURS, TITLES, normalizeXLink, userTitles, titlesStatus, shopStatus, buyItem, setAppearance, dropTitleRewards } from './levels.js';
 import { vapidPublicKey, getPrefs, setPrefs, hasSubscription, saveSubscription, removeSubscription } from './push.js';
@@ -1476,7 +1476,10 @@ function tagFilter(requested) {
 // Tự xóa link thiếu hashtag: bật mặc định cho mọi hashtag; Admin tắt riêng từng hashtag (app_kv lưu danh sách hashtag đã tắt)
 const readNoAutoRemove = () => { try { const a = JSON.parse(db.prepare("SELECT value FROM app_kv WHERE key = 'trend_tag_keep'").get()?.value || '[]'); return Array.isArray(a) ? a.map(String) : []; } catch { return []; } };
 const autoRemoveOn = (tag) => !readNoAutoRemove().some((t) => t.toLowerCase() === String(tag).toLowerCase());
-api.get('/trend/tags', wrap((_req, res) => res.json({ tags: readTags(), max: TAG_MAX, off: readNoAutoRemove().filter((t) => readTags().includes(t)) })));
+api.get('/trend/tags', wrap(async (_req, res) => {
+  const tags = readTags();
+  res.json({ tags, max: TAG_MAX, off: readNoAutoRemove().filter((t) => tags.includes(t)), labels: tags.length > 1 ? await tagLabels(tags) : {} });
+}));
 api.put('/admin/trend/tags', adminOnly, wrap((req, res) => {
   rateLimit(`ttags:${req.user.id}`, 30, 60_000);
   if (!Array.isArray(req.body.tags)) throw bad('Danh sách hashtag không hợp lệ');
