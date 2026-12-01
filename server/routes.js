@@ -14,7 +14,7 @@ import {
 } from './lib.js';
 
 import { firstUrl, buildPreview, xPostText } from './preview.js';
-import { scheduleTranslate, newsTexts, isLang, pingAi, sweepUntranslated, effectiveModel, autoModelInfo } from './translate.js';
+import { scheduleTranslate, newsTexts, isLang, pingAi, sweepUntranslated, effectiveModel, autoModelInfo, scheduleMsgTranslate, msgTexts } from './translate.js';
 import { aiConfig, saveAi, clearAiKey, aiUpdatedAt, AI_DEFAULT_MODEL, maskKey } from './secrets.js';
 import { track, statsReport, linkVisitor, VID_RE, liveSnapshot } from './stats.js';
 import { mountMuayThai } from './muaythai.js';
@@ -1612,8 +1612,10 @@ api.post('/hot/posts', adminOnly, wrap((req, res) => {
   const m = db.prepare('SELECT * FROM messages WHERE id = ?').get(r.lastInsertRowid);
   res.status(201).json({ post: { ...messageDto(m, req.user.id), groupName: 'Chủ đề nóng' } });
   tellHotNew(req.user.id);
+  // dịch tự động: đợi lấy xong xem trước (để dịch cả chữ của bài được dẫn link) rồi mới dịch
   const link = firstUrl(body);
-  if (link) buildPreview(link, UPLOAD_DIR).then((p) => { if (p) db.prepare('UPDATE messages SET preview = ? WHERE id = ?').run(JSON.stringify(p), m.id); }).catch(() => {});
+  if (link) buildPreview(link, UPLOAD_DIR).then((p) => { if (p) db.prepare('UPDATE messages SET preview = ? WHERE id = ?').run(JSON.stringify(p), m.id); }).catch(() => {}).finally(() => scheduleMsgTranslate(m.id));
+  else scheduleMsgTranslate(m.id);
 }));
 
 // Tương tác trong 24 giờ qua = tim + bình luận + trả lời; cần ít nhất ngưỡng (mặc định 38) mới vào Chủ đề nóng / Tổng hợp
@@ -1655,7 +1657,7 @@ api.get(
     const scope = ['country', 'region', 'province'].includes(req.query.scope) ? req.query.scope : null;
     const rows = await hotRows(req.user.id, scope);
     res.json({
-      pinned: hotPosts().map((m) => ({ ...messageDto(m, req.user.id), groupName: 'Chủ đề nóng' })),
+      pinned: hotPosts().map((m) => { const t = msgTexts(m, langOf(req)); return { ...messageDto(m, req.user.id), groupName: 'Chủ đề nóng', ...(t ? { tr: t } : {}) }; }),
       items: rows.map((m) => ({ ...messageDto(m, req.user.id), hearts: m.hc, interactions: m.score, groupName: getGroup(m.group_id).name })),
     });
   })

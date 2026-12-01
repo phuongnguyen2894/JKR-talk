@@ -78,13 +78,27 @@ export async function renderHot(view, tab = htab) {
 }
 document.addEventListener('topics-changed', (e) => { if ($('#hot-page')) renderHot($('#view'), e.detail?.tab || htab).catch(() => {}); });
 
+// bài Admin đã dịch tự động: hiện bản dịch (chữ của Admin và chữ của bài được dẫn link), bấm để xem bản gốc
+const pinOrig = new Set();
+const pinTexts = (m) => (m.tr && !pinOrig.has(m.id) ? { body: m.tr.body || m.body, preview: m.preview && m.tr.desc ? { ...m.preview, description: m.tr.desc } : m.preview } : { body: m.body, preview: m.preview });
+const pinTrBar = (m) => (m.tr ? `<div class="tiny muted news-tr">${icon('globe', 13)}<span>${pinOrig.has(m.id) ? tr('news.origNote') : tr('news.autoTr')}</span><button type="button" class="link-btn" data-act="pin-orig" data-id="${m.id}">${pinOrig.has(m.id) ? tr('news.viewTr') : tr('news.viewOrig')}</button></div>` : '');
+const pinCache = new Map();
+actions['pin-orig'] = (el) => {
+  const id = Number(el.dataset.id), m = pinCache.get(id), card = el.closest('.hot-pin');
+  if (!m || !card) return;
+  if (pinOrig.has(id)) pinOrig.delete(id); else pinOrig.add(id);
+  card.outerHTML = pinnedCard(m, S.me.role === 'admin');
+};
 function pinnedCard(m, isAdmin) {
+  pinCache.set(m.id, m);
+  const v = pinTexts(m);
   return `<div class="card col hot-pin" style="gap:6px" data-mid="${m.id}">
     <div class="row wrap"><span class="pill warn">${tr('hot.fromAdmin')}</span><span class="tiny muted">${fmtDateTime(m.createdAt)}</span></div>
     <div class="row">${avatarR(m.user, roleOf(m.user, m.modRole))}<div class="grow"><b class="${(roleClass(roleOf(m.user, m.modRole)) + nameCls(m.user)).trim()}">${esc(m.user.displayName)}${roleSr(roleOf(m.user, m.modRole))}</b></div></div>
-    ${m.body ? `<div style="white-space:pre-wrap;overflow-wrap:anywhere">${linkify(m.body, m.mentions)}</div>` : ''}
+    ${v.body ? `<div style="white-space:pre-wrap;overflow-wrap:anywhere">${linkify(v.body, m.mentions)}</div>` : ''}
     ${m.imageUrl ? `<img src="${esc(m.imageUrl)}" alt="${tr('hot.postPhoto')}" style="max-width:100%;border-radius:10px" loading="lazy" decoding="async">` : ''}
-    ${previewHtml(m.preview)}
+    ${previewHtml(v.preview)}
+    ${pinTrBar(m)}
     <div class="row" style="gap:4px">
       <button type="button" class="heart ${m.hearted ? 'on' : ''}" data-act="heart" data-id="${m.id}" ${m.user.id === S.me.id ? 'disabled' : ''} aria-pressed="${m.hearted}" aria-label="${tr('news.heart', { n: m.hearts })}">${icon('heart', 15, m.hearted ? 'fill="currentColor"' : '')}<span class="hc">${m.hearts || ''}</span></button>
       <button type="button" class="link-btn" data-act="fwd-msg" data-id="${m.id}">${tr('ch.forward')}</button>

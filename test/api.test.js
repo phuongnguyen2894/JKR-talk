@@ -2888,3 +2888,17 @@ test('Gemini: model quá tải (503) hoặc hết quota riêng của model thì 
   const { clearAiKey } = await import('../server/secrets.js');
   clearAiKey('gemini');
 });
+
+test('Chủ đề nóng: bài Admin được dịch tự động, người xem thấy bản dịch theo ngôn ngữ của mình', async () => {
+  const adm = (await call('POST', '/auth/login', { email: 'admin@jkr.local', password: 'admin12345' })).data;
+  const u = await signup('hotTrU', 1);
+  await call('PATCH', '/me', { language: 'en' }, u.token);
+  const p = (await call('POST', '/hot/posts', { body: 'Xin chào mọi người' }, adm.token)).data.post;
+  const { db } = await import('../server/db.js');
+  for (let i = 0; i < 60 && !db.prepare("SELECT 1 FROM msg_i18n WHERE message_id = ? AND lang = 'en'").get(p.id); i++) await new Promise((r) => setTimeout(r, 50));
+  const pin = (await call('GET', '/hot', null, u.token)).data.pinned.find((m) => m.id === p.id);
+  assert.equal(pin.body, 'Xin chào mọi người', 'bản gốc vẫn giữ');
+  assert.equal(pin.tr?.body, '[en] Xin chào mọi người');
+  const vi = (await call('GET', '/hot', null, adm.token)).data.pinned.find((m) => m.id === p.id);
+  assert.equal(vi.tr, undefined, 'đúng ngôn ngữ gốc thì không có bản dịch');
+});

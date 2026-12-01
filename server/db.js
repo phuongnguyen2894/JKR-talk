@@ -280,6 +280,11 @@ CREATE TABLE IF NOT EXISTS user_titles (
 // coins_spent: tổng xu đã tiêu (số dư = coins - coins_spent); frame, name_color: đồ đang dùng ('shop:3', 'title:1'...)
 // Dịch bản tin tự động: ngôn ngữ gốc và bản dịch theo ngôn ngữ (vi, en, th, zh)
 try { db.exec('ALTER TABLE news ADD COLUMN source_lang TEXT'); } catch { /* đã có cột */ }
+// Bản dịch tự động của bài Admin đăng ở Chủ đề nóng: chữ của Admin (body) và chữ của bài được dẫn link (desc, xem trước)
+db.exec(`CREATE TABLE IF NOT EXISTS msg_i18n (
+  message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+  lang TEXT NOT NULL, body TEXT NOT NULL DEFAULT '', desc TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL,
+  PRIMARY KEY (message_id, lang))`);
 db.exec(`CREATE TABLE IF NOT EXISTS news_i18n (
   news_id INTEGER NOT NULL REFERENCES news(id) ON DELETE CASCADE,
   lang TEXT NOT NULL,
