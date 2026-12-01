@@ -448,7 +448,7 @@ async function adminGemini(body) {
   const when = s.updatedAt ? new Date(s.updatedAt).toLocaleString('vi-VN') : '';
   body.innerHTML = `<section class="card col"><div class="h2" style="margin:0">Dịch bản tin tự động (Gemini)</div>
     <p class="small muted" id="gstat" role="status">${s.configured
-      ? `<b>Đã có ${s.count > 1 ? `${s.count} khoá` : 'khoá'}</b> ${s.count > 1 ? '' : `<code>${esc(s.masked)}</code> `}· nguồn: ${s.source === 'admin' ? 'nhập trong trang này' : 'biến môi trường GEMINI_API_KEY trên máy chủ'} · model: <code>${esc(s.model)}</code>${when && s.source === 'admin' ? ` · cập nhật ${esc(when)}` : ''}`
+      ? `<b>Đã có ${s.count > 1 ? `${s.count} khoá` : 'khoá'}</b> ${s.count > 1 ? '' : `<code>${esc(s.masked)}</code> `}· nguồn: ${s.source === 'admin' ? 'nhập trong trang này' : 'biến môi trường GEMINI_API_KEY trên máy chủ'} · model: <code>${esc(s.model)}</code>${s.autoModel ? ` (tự chọn vì <code>${esc(s.autoModel.from)}</code> không còn dùng được)` : ''}${when && s.source === 'admin' ? ` · cập nhật ${esc(when)}` : ''}`
       : '<b>Chưa có khoá.</b> Bản tin chỉ hiện bản gốc, chưa dịch sang ngôn ngữ khác.'}</p>
     <form id="gf" class="col" autocomplete="off">
       ${s.count > 1 || (s.count && s.source === 'admin') ? `<ul class="col" style="list-style:none;margin:0;padding:0;gap:4px">${s.maskedAll.map((m) => `<li class="row between" style="align-items:center"><code>${esc(m)}</code>${s.source === 'admin' ? `<button type="button" class="btn sm" data-gdel1="${esc(m.slice(-4))}">Xóa</button>` : ''}</li>`).join('')}</ul>` : ''}

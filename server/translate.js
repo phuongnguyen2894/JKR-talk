@@ -30,8 +30,28 @@ export function guessLang(text) {
 // Khoá vừa hết hạn mức (429) được để nghỉ 60 giây. Lỗi chỉ ghi mã HTTP, không bao giờ ghi khoá.
 let rr = 0;
 const resting = new Map(); // khoá -> thời điểm hết nghỉ
+// Model: tên Admin đặt hoặc mặc định. Google ngừng model cũ thì gọi trả 404: tự hỏi Google danh sách model của khoá đó,
+// chọn model "flash" mới nhất còn dùng được, nhớ lại (autoModel) và gọi lại. Admin đổi tên model thì bỏ model tự chọn.
+let autoModel = null; // { from, model }
+export const effectiveModel = () => { const m = geminiConfig().model; return autoModel && autoModel.from === m ? autoModel.model : m; };
+export const autoModelInfo = () => (autoModel && autoModel.from === geminiConfig().model ? { ...autoModel } : null);
+const ver = (n) => (n.match(/(\d+(?:\.\d+)?)/) || [0, '0'])[1] * 1;
+export function pickModel(names) {
+  const ok = names.map((n) => n.replace(/^models\//, '')).filter((n) => /^gemini-/.test(n) && !/(image|tts|audio|live|embedding|vision|thinking|exp)/.test(n));
+  const score = (n) => (/flash/.test(n) ? 4 : 0) + (/lite/.test(n) ? -2 : 0) + (/preview/.test(n) ? -1 : 0) + (/latest/.test(n) ? 0.5 : 0);
+  ok.sort((a, b) => score(b) - score(a) || ver(b) - ver(a));
+  return ok[0] || null;
+}
+async function discoverModel(key) {
+  const base = process.env.GEMINI_BASE || 'https://generativelanguage.googleapis.com';
+  const r = await fetch(`${base}/v1beta/models?pageSize=1000`, { headers: { 'x-goog-api-key': key }, signal: AbortSignal.timeout(15_000) });
+  if (!r.ok) return null;
+  const j = await r.json();
+  return pickModel((j.models || []).filter((m) => (m.supportedGenerationMethods || []).includes('generateContent')).map((m) => m.name || ''));
+}
 async function geminiGenerate(prompt, { json = true, timeout = 60_000, onlyKey = null } = {}) {
-  const { keys, model } = geminiConfig();
+  const { keys } = geminiConfig();
+  let model = effectiveModel();
   if (!keys.length) return null;
   const start = rr++ % keys.length;
   let order = onlyKey ? [onlyKey] : [...keys.slice(start), ...keys.slice(0, start)];
@@ -41,7 +61,16 @@ async function geminiGenerate(prompt, { json = true, timeout = 60_000, onlyKey =
     try { return await geminiOnce(key, model, prompt, json, timeout); } catch (e) {
       last = e;
       if (e.status === 429) resting.set(key, Date.now() + 60_000);
-      if (e.status === 404) break; // sai tên model: khoá nào cũng vậy
+      if (e.status === 404) {
+        // model không còn: tìm model khác bằng chính khoá này rồi gọi lại một lần
+        const m = await discoverModel(key).catch(() => null);
+        if (m && m !== model) {
+          autoModel = { from: geminiConfig().model, model: m };
+          console.log(`[gemini] model ${autoModel.from} không dùng được, tự chuyển sang ${m}`);
+          model = m;
+          try { return await geminiOnce(key, model, prompt, json, timeout); } catch (e2) { last = e2; if (e2.status === 429) resting.set(key, Date.now() + 60_000); }
+        }
+      }
     }
   }
   throw last;
@@ -54,7 +83,11 @@ async function geminiOnce(key, model, prompt, json, timeout) {
     body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { ...(json ? { responseMimeType: 'application/json' } : {}), temperature: 0.2 } }),
     signal: AbortSignal.timeout(timeout),
   });
-  if (!r.ok) { const e = new Error(`Gemini ${r.status}`); e.status = r.status; throw e; }
+  if (!r.ok) {
+    const e = new Error(`Gemini ${r.status}`); e.status = r.status;
+    try { e.detail = String((await r.json()).error?.message || '').replace(/AIza[\w-]+|AQ\.[\w.-]+/g, '…').slice(0, 200); } catch { /* bỏ qua */ } // lời báo lỗi của Google (không chứa khoá)
+    throw e;
+  }
   const j = await r.json();
   return j.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
 }
@@ -68,7 +101,7 @@ export async function pingGemini() {
     try {
       const txt = await geminiGenerate('Reply with the single word OK.', { json: false, timeout: 20_000, onlyKey: k });
       return { masked, ok: typeof txt === 'string' && txt.length > 0, ...(txt ? {} : { message: 'Gemini không trả lời' }) };
-    } catch (e) { return { masked, ok: false, status: e.status, message: errText(e) }; }
+    } catch (e) { return { masked, ok: false, status: e.status, message: errText(e) + (e.detail ? ` (Google: ${e.detail})` : '') }; }
   }));
   const working = results.filter((r) => r.ok).length;
   const bad = results.find((r) => !r.ok);

@@ -37,6 +37,15 @@ const gemMock = http.createServer((req, res) => {
   let b = ''; req.on('data', (c) => (b += c)); req.on('end', () => {
     gemCalls++; gemKeys.push(req.headers['x-goog-api-key']);
     if (String(req.headers['x-goog-api-key']).startsWith('AIzaQUOTA')) { res.statusCode = 429; return res.end('{}'); } // khoá giả hết hạn mức
+    res.setHeader('content-type', 'application/json');
+    // danh sách model; model "gone-*" đã bị Google ngừng (404)
+    if (req.method === 'GET') return res.end(JSON.stringify({ models: [
+      { name: 'models/gemini-9.0-flash-lite', supportedGenerationMethods: ['generateContent'] },
+      { name: 'models/gemini-9.0-flash', supportedGenerationMethods: ['generateContent'] },
+      { name: 'models/gemini-8.0-flash', supportedGenerationMethods: ['generateContent'] },
+      { name: 'models/gemini-9.0-pro', supportedGenerationMethods: ['generateContent'] },
+      { name: 'models/text-embedding-9', supportedGenerationMethods: ['embedContent'] }] }));
+    if (/\/models\/gone-/.test(req.url)) { res.statusCode = 404; return res.end(JSON.stringify({ error: { message: 'models/gone-x is not found for API version v1beta' } })); }
     const prompt = JSON.parse(b).contents[0].parts[0].text;
     if (!prompt.includes('INPUT: ')) { res.setHeader('content-type', 'application/json'); return res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'OK' }] } }] })); } // kiểm tra khoá
     const input = JSON.parse(prompt.slice(prompt.indexOf('INPUT: ') + 7));
@@ -2781,6 +2790,22 @@ test('Gemini nhiều khoá: nhập nhiều khoá một lần, thêm/xóa từng 
   assert.equal((await call('DELETE', '/admin/gemini/key/9999', null, adm.token)).status, 404);
   s = (await call('PUT', '/admin/gemini', { apiKey: B }, adm.token)).data;
   assert.deepEqual(s.maskedAll, ['••••2222'], 'không chọn thêm: thay toàn bộ');
+  const { clearGeminiKey } = await import('../server/secrets.js');
+  clearGeminiKey();
+});
+
+test('Gemini: model bị ngừng (404) thì tự chọn model flash mới nhất còn dùng được', async () => {
+  const adm = (await call('POST', '/auth/login', { email: 'admin@jkr.local', password: 'admin12345' })).data;
+  const { pickModel } = await import('../server/translate.js');
+  assert.equal(pickModel(['models/gemini-2.5-pro', 'models/gemini-3.0-flash-preview', 'models/gemini-3.0-flash', 'models/gemini-2.5-flash', 'models/gemini-3.0-flash-lite']), 'gemini-3.0-flash');
+  await call('PUT', '/admin/gemini', { apiKey: 'AIzaGOODKEY_model_test_0000000009', model: 'gone-model' }, adm.token);
+  const t = (await call('POST', '/admin/gemini/test', {}, adm.token)).data;
+  assert.equal(t.ok, true, JSON.stringify(t));
+  const s = (await call('GET', '/admin/gemini', null, adm.token)).data;
+  assert.equal(s.model, 'gemini-9.0-flash');
+  assert.deepEqual(s.autoModel, { from: 'gone-model', model: 'gemini-9.0-flash' });
+  // Admin đổi model thì bỏ model tự chọn
+  assert.equal((await call('PUT', '/admin/gemini', { model: '' }, adm.token)).data.autoModel, null);
   const { clearGeminiKey } = await import('../server/secrets.js');
   clearGeminiKey();
 });

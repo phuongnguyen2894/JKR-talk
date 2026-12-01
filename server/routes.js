@@ -14,7 +14,7 @@ import {
 } from './lib.js';
 
 import { firstUrl, buildPreview, xPostText } from './preview.js';
-import { scheduleTranslate, newsTexts, isLang, pingGemini, sweepUntranslated } from './translate.js';
+import { scheduleTranslate, newsTexts, isLang, pingGemini, sweepUntranslated, effectiveModel, autoModelInfo } from './translate.js';
 import { geminiConfig, saveGemini, clearGeminiKey, maskKey, geminiUpdatedAt, splitKeys } from './secrets.js';
 import { track, statsReport, linkVisitor, VID_RE, liveSnapshot } from './stats.js';
 import { mountMuayThai } from './muaythai.js';
@@ -632,7 +632,7 @@ api.get('/me/countries', wrap((req, res) => {
   res.json({ countries: countriesFor(req.user).map(withSubs), current: req.user.country || COUNTRY.code, subdivision: req.user.subdivision || null });
 }));
 // Khoá Gemini (dịch bản tin): chỉ Admin hệ thống; khoá được mã hoá khi lưu và KHÔNG bao giờ trả lại, chỉ trả 4 ký tự cuối
-const geminiStatus = () => { const c = geminiConfig(); return { configured: !!c.key, source: c.source, masked: maskKey(c.key), maskedAll: c.keys.map(maskKey), count: c.keys.length, model: c.model, customModel: c.customModel, updatedAt: geminiUpdatedAt() }; };
+const geminiStatus = () => { const c = geminiConfig(); return { configured: !!c.key, source: c.source, masked: maskKey(c.key), maskedAll: c.keys.map(maskKey), count: c.keys.length, model: effectiveModel(), autoModel: autoModelInfo(), customModel: c.customModel, updatedAt: geminiUpdatedAt() }; };
 const GEMINI_KEYS_MAX = 20;
 // Tách khoá Gemini ra khỏi chữ dán vào: bỏ nhãn, dấu nháy, ký tự ẩn; các khoá dính liền nhau (không có dấu cách/xuống dòng)
 // được tách tại đầu khoá quen thuộc "AIza…" (khoá cũ) và "AQ.…" (khoá mới). Giống hệt hàm tách ở trang Admin.
