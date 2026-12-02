@@ -142,12 +142,32 @@ export function initCountryPicker(id, list) {
     ul.innerHTML = shown.map((c, i) => `<li role="option" id="${id}-o${i}" data-code="${c.code}">${esc(nm(c))}</li>`).join('') || `<li class="combo-empty">${esc(t('auth.noCountry'))}</li>`;
     mark();
   };
-  const open = (term = '') => { render(term); ul.hidden = false; q.setAttribute('aria-expanded', 'true'); };
-  const close = () => { ul.hidden = true; q.setAttribute('aria-expanded', 'false'); q.removeAttribute('aria-activedescendant'); };
+  // Trên điện thoại bàn phím che nửa dưới màn hình: cuộn ô lên cao, danh sách chỉ cao bằng phần còn trống, và mở lên phía trên nếu phía dưới quá chật
+  const vvp = () => { const v = window.visualViewport; return { top: v ? v.offsetTop : 0, h: v ? v.height : window.innerHeight }; };
+  const place = () => {
+    if (ul.hidden) return;
+    const { top, h } = vvp(), r = q.getBoundingClientRect();
+    const below = top + h - r.bottom - 12, above = r.top - top - 12;
+    const up = below < 180 && above > below;
+    ul.style.maxHeight = `${Math.max(120, Math.min(260, up ? above : below))}px`;
+    ul.style.top = up ? 'auto' : ''; ul.style.bottom = up ? 'calc(100% + 4px)' : '';
+  };
+  const ensure = () => {
+    if (ul.hidden) return;
+    const { top, h } = vvp();
+    if (top + h - q.getBoundingClientRect().bottom < 240) {
+      const sc = q.closest('.auth'); if (sc) sc.style.paddingBottom = '60vh'; // đủ chỗ cuộn ô lên đầu màn hình dù phía dưới form ngắn
+      q.scrollIntoView({ block: 'start' });
+    }
+    requestAnimationFrame(place);
+  };
+  const open = (term = '') => { render(term); ul.hidden = false; q.setAttribute('aria-expanded', 'true'); place(); setTimeout(ensure, 50); setTimeout(ensure, 350); };
+  window.visualViewport?.addEventListener('resize', ensure); // bàn phím hiện / ẩn
+  const close = () => { const sc = q.closest('.auth'); if (sc) sc.style.paddingBottom = ''; ul.hidden = true; q.setAttribute('aria-expanded', 'false'); q.removeAttribute('aria-activedescendant'); };
   const pick = (code) => { hid.value = code; label(); close(); hid.dispatchEvent(new Event('change')); };
   q.addEventListener('focus', () => { q.select(); open(''); });
   q.addEventListener('click', () => { if (ul.hidden) open(''); });
-  q.addEventListener('input', () => open(q.value));
+  q.addEventListener('input', () => { open(q.value); });
   q.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
