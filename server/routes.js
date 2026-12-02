@@ -377,7 +377,7 @@ api.post('/me/appearance', wrap((req, res) => {
   if (r.error) throw bad(r.error);
   res.json({ user: selfUser(getUser(req.user.id)) });
 }));
-// Giới thiệu bản thân sau khi đăng ký: gửi một lần vào nhóm quốc gia và nhóm Toàn cầu (hoặc bỏ qua)
+// Giới thiệu bản thân sau khi đăng ký: gửi một lần vào nhóm quốc gia và nhóm Toàn cầu rồi đưa tới nhóm Toàn cầu (hoặc bỏ qua)
 api.post('/me/intro', wrap((req, res) => {
   const u = getUser(req.user.id);
   if (u.intro_state) throw new HttpError(409, 'Bạn đã giới thiệu bản thân rồi');
@@ -393,12 +393,13 @@ api.post('/me/intro', wrap((req, res) => {
   db.prepare("UPDATE users SET intro_state = 'sent' WHERE id = ?").run(u.id);
   const dto = messageDto(db.prepare('SELECT * FROM messages WHERE id = ?').get(r.lastInsertRowid), u.id);
   hub.sendMany(memberIds(g.id), { type: 'message', message: dto });
-  res.status(201).json({ groupId: g.id, message: dto });
+  // và đăng cả vào nhóm Toàn cầu (không tính thưởng lần hai); sau đó đưa người dùng tới nhóm Toàn cầu
+  const gl = getGroup(globalGroupId());
+  const inGlobal = !!(gl && getMember(gl.id, u.id));
+  res.status(201).json({ groupId: inGlobal ? gl.id : g.id, countryGroupId: g.id, message: dto });
   touchDaily(u.id);
   onMessage(req.user, g, dto, null);
-  // và đăng cả vào nhóm Toàn cầu (không tính thưởng lần hai)
-  const gl = getGroup(globalGroupId());
-  if (gl && getMember(gl.id, u.id)) {
+  if (inGlobal) {
     const r2 = db.prepare('INSERT INTO messages (group_id, user_id, body, created_at) VALUES (?,?,?,?)').run(gl.id, u.id, body, now());
     hub.sendMany(memberIds(gl.id), { type: 'message', message: messageDto(db.prepare('SELECT * FROM messages WHERE id = ?').get(r2.lastInsertRowid), u.id) });
   }

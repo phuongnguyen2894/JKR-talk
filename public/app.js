@@ -245,7 +245,7 @@ function showIntro() {
   const city = loc.provinceNames?.[getLang()] || loc.province || loc.countryNames?.[getLang()] || loc.country || '___';
   const g = S.groups.find((x) => x.type === 'country');
   const m = openModal(`<form id="introf" class="col"><h2>${t('in.title')}</h2>
-    ${g ? `<p class="small">${t('in.lead', { g: esc(g.name) })}</p>` : ''}
+    ${g ? `<p class="small">${t('in.lead', { g: `${esc(g.name)}</b> + <b>${esc(S.groups.find((x) => x.type === 'global')?.name || 'Global')}` })}</p>` : ''}
     <div class="small muted">${t('in.tips')}<ul style="margin:4px 0 0;padding-left:20px"><li>📍 ${t('in.tipCity')}</li><li>💜 ${t('in.tipFan')}</li><li>✨ ${t('in.tipMore')}</li></ul></div>
     <div class="field"><label for="intro-in">${t('in.label')}</label><textarea class="input" id="intro-in" rows="5" maxlength="1000">${esc(t('in.tpl', { u: S.me.displayName, c: city }))}</textarea></div>
     <div id="intro-err"></div>
