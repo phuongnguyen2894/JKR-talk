@@ -258,6 +258,7 @@ export function notify(uid, type, text, opts = {}) {
 }
 // Chỉ gửi thông báo đẩy (không lưu vào danh sách thông báo), bỏ qua nếu người dùng đang mở app
 export function pushOnly(uid, kind, payload) {
+  if (Array.isArray(payload.body)) payload = { ...payload, body: nt(payload.body[0], getUser(uid)?.language || 'vi', payload.body[1]) }; // [khoá, biến]: viết theo ngôn ngữ người nhận
   if (!isOnline(uid)) pushToUser(uid, kind, payload);
 }
 

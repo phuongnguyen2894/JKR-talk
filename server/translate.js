@@ -182,11 +182,17 @@ export function warmKeys() {
 }
 export const aiReady = () => aiConfig('gemini').keys.length > 0 || aiConfig('groq').keys.length > 0;
 // Gemini trước; mọi khoá Gemini lỗi (hoặc chưa có) thì dùng Groq
-async function llmGenerate(prompt, opts) {
+let geminiBusyUntil = 0; // Gemini vừa quá tải / hết khoá: yêu cầu cần nhanh (dịch theo yêu cầu) đi Groq trước trong 2 phút
+async function llmGenerate(prompt, opts = {}) {
   let err = null;
-  for (const p of ['gemini', 'groq']) {
+  const hasGroq = aiConfig('groq').keys.length > 0;
+  const order = opts.fast && hasGroq && geminiBusyUntil > Date.now() ? ['groq', 'gemini'] : ['gemini', 'groq'];
+  for (const p of order) {
     if (!aiConfig(p).keys.length) continue;
-    try { const t = await aiGenerate(p, prompt, opts); if (t) return t; } catch (e) { err = e; if (p === 'gemini' && aiConfig('groq').keys.length) console.error('[dịch] Gemini lỗi, chuyển sang Groq:', e.message); }
+    try { const t = await aiGenerate(p, prompt, opts); if (t) return t; } catch (e) {
+      err = e;
+      if (p === 'gemini') { if (opts.fast) geminiBusyUntil = Date.now() + 120_000; if (hasGroq) console.error('[dịch] Gemini lỗi, chuyển sang Groq:', e.message); }
+    }
   }
   if (err) throw err;
   return null;
@@ -339,7 +345,7 @@ export async function translateText(text, lang) {
     'Output only JSON: {"translation":"","same":false}',
     'INPUT: ' + JSON.stringify({ text }),
   ].join('\n');
-  const txt = await llmGenerate(prompt, { timeout: 12_000, deadline: 25_000 });
+  const txt = await llmGenerate(prompt, { fast: true, timeout: aiConfig('groq').keys.length ? 8_000 : 12_000, deadline: aiConfig('groq').keys.length ? 10_000 : 25_000 });
   if (!txt) return null;
   const j = JSON.parse(txt.replace(/^```(?:json)?\s*|\s*```$/g, ''));
   const out = clean(j.translation, 5000);

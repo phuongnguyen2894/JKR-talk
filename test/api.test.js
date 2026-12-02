@@ -3038,3 +3038,29 @@ test('menu tin nhắn: Dịch sang ngôn ngữ của người dùng, lưu lại 
     assert.equal((await call('POST', '/messages/999999/translate', {}, b.token)).status, 404);
   } finally { if (keep === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = keep; }
 });
+
+test('thông báo đẩy tin nhắn riêng và bản tin viết theo ngôn ngữ người nhận; lỗi thao tác quá nhanh có bản dịch', async () => {
+  const { nt, trErr } = await import('../server/i18n.js');
+  assert.equal(nt('dmPush', 'en', { u: 'Mai' }), 'Mai sent you a message');
+  assert.equal(nt('dmPush', 'vi', { u: 'Mai' }), 'Mai đã nhắn tin cho bạn');
+  assert.equal(nt('newsPush', 'th', { t: 'X' }), 'ข่าวใหม่: X');
+  assert.notEqual(trErr('Thao tác quá nhanh, vui lòng thử lại sau', 'zh'), 'Thao tác quá nhanh, vui lòng thử lại sau');
+  assert.equal(trErr('Người này đã là Admin', 'th'), 'This person is already an Admin');
+});
+
+test('lời chào tự động: người xem thấy theo ngôn ngữ của mình, tên nhóm cũng theo ngôn ngữ', async () => {
+  const mk = async (name, language) => {
+    const r = await call('POST', '/auth/register', { email: `${name}@t.com`, password: 'password1', acceptCommunity: true, displayName: name, provinceId: 5, language });
+    assert.equal(r.status, 201, JSON.stringify(r.data));
+    return r.data;
+  };
+  const en = await mk('wlcmen', 'en'), vi = await mk('wlcmvi', 'vi');
+  const groups = (await call('GET', '/groups/mine', null, en.token)).data.groups;
+  const country = groups.find((g) => g.type === 'country'), province = groups.find((g) => g.type === 'province');
+  const bodyOf = async (g, token, who) => (await call('GET', `/groups/${g.id}/welcome`, null, token)).data.newcomers.find((n) => n.user.displayName === who).welcomes[0].body;
+  assert.match(await bodyOf(country, en.token, 'wlcmen'), /^🎉 Welcome wlcmen to JKR talks!/);
+  const pe = await bodyOf(province, en.token, 'wlcmen');
+  assert.match(pe, /^🎉 Welcome wlcmen to the group /);
+  assert.ok(!/nhóm/.test(pe) && pe.includes(province.name), pe);
+  assert.match(await bodyOf(country, vi.token, 'wlcmvi'), /^🎉 Chào mừng wlcmvi đến với JKR talks!/);
+});

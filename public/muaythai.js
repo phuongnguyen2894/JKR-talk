@@ -277,7 +277,7 @@ function resultHtml() {
     <div class="mt-banner ${won ? 'win' : 'lose'}">${(pvp ? (won ? tr('mt.youBeat', { n: esc(opp.name) }) : tr('mt.beatYou', { n: esc(W.name) })) : tr('mt.wins', { n: esc(W.name) })).toUpperCase()} ${ko ? tr('mt.byKo') : tr('mt.byPoints')}</div>
     <div class="mt-arena result">${arenaBack()}${conf}<div class="mt-winner">${fighterHtml(W, { pose: 'win', crown: true, w: 200 })}</div>${loserHtml}${crowdSvg()}</div>
     <div class="mt-card ${won ? 'win' : 'lose'}" role="status"><div class="a">${pvp ? (won ? tr('mt.youWon') : tr('mt.youLost')) : won ? tr('mt.rightPick') : tr('mt.wrongPick')}</div>
-      <div class="b">${won ? '+' + fmt(r.payout) : '−' + fmt(r.stake)} xu</div>
+      <div class="b">${tr('mt.coins', { n: (won ? '+' : '−') + fmt(won ? r.payout : r.stake) })}</div>
       <div class="c">${won ? (pvp ? tr('mt.pvpWinLine', { s: fmt(r.stake), n: fmt(r.payout - r.stake) }) : tr('mt.winLine', { s: fmt(r.stake), x: cur().payoutMultiplier })) : tr('mt.loseLine', { s: fmt(r.stake) })}</div></div>
     <div class="mt-bal"><span>${tr('mt.newBal')}</span><b>${coinIcon(18)}${fmt(M.res.balanceFinal)}</b></div>
     ${pvp ? `<button type="button" class="mt-btn primary" data-mt="pv-again" id="mt-again">${tr('mt.rematch', { n: fmt(r.stake) })}</button>

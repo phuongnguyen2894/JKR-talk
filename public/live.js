@@ -1,6 +1,7 @@
 // Số mắt xem (người đang xem, cả khách) của từng trang: CHỈ ADMIN thấy. Chỉ hiện khi có từ 2 người trở lên; chỉ là con số, không lộ ai.
 // Máy chủ tính từ các tin báo lượt xem (xem server/stats.js, /admin/live); trang hỏi lại mỗi 20 giây khi đang mở.
 import { icon, api, S } from './core.js';
+import { getLang } from './i18n.js';
 const isAdmin = () => S.me?.role === 'admin';
 let live = { pages: {}, chat: {} };
 let whereFn = null, started = false;
@@ -20,7 +21,7 @@ function paint() {
   const visible = (el) => el && el.getClientRects().length > 0;
   const host = [...document.querySelectorAll('#view h1, #root h1')].find(visible);
   if (!host) { old?.remove(); return; }
-  const text = `${n} đang xem`;
+  const text = `${n} ${getLang() === 'vi' ? 'đang xem' : 'viewing'}`; // chỉ Admin thấy
   if (old && old.parentElement === host) { if (old.dataset.n !== String(n)) { old.dataset.n = String(n); old.innerHTML = `${icon('eye', 14)}${text}`; } return; }
   old?.remove();
   const el = document.createElement('span');

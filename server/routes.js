@@ -98,6 +98,13 @@ CREATE INDEX IF NOT EXISTS idx_welcomes_group_user ON welcomes(group_id, user_id
 const WELCOME_TYPES = ['country', 'region', 'province', 'private'];
 const NEWCOMER_MS = 7 * 86400_000; // "mới" = tham gia trong 7 ngày qua
 const WELCOME_PER_AUTHOR = 3;
+// Người xem thấy lời chào tự động bằng ngôn ngữ của mình (tên nhóm theo ngôn ngữ người xem); nội dung lưu trong CSDL là tiếng Việt
+const AUTO_WELCOME_RE = /^🎉 Chào mừng (.+) đến với (?:JKR talks|nhóm (.+))! Mọi người cùng chào đón thành viên mới của chúng ta nhé 💜$/s;
+const welcomeBodyFor = (body, g, lang) => {
+  const m = String(body).match(AUTO_WELCOME_RE);
+  if (!m || lang === 'vi') return body;
+  return m[2] ? nt('sysWelcomeGroup', lang, { n: m[1], g: groupNameFor(g, lang) }) : nt('sysWelcomeApp', lang, { n: m[1] });
+};
 const autoWelcomeText = (g, name) => `🎉 Chào mừng ${name} đến với ${g.type === 'country' ? 'JKR talks' : `nhóm ${g.name}`}! Mọi người cùng chào đón thành viên mới của chúng ta nhé 💜`;
 
 // Lời chào tự động của tài khoản Admin hệ thống (nằm trong mục Chào mừng của nhóm, mỗi người một lần ở mỗi nhóm)
@@ -108,7 +115,7 @@ function welcomeUser(uid, g) {
     if (!bot || bot.id === uid) return;
     if (db.prepare('SELECT 1 FROM welcomes WHERE group_id = ? AND user_id = ? AND author_id = ?').get(g.id, uid, bot.id)) return;
     db.prepare('INSERT INTO welcomes (group_id, user_id, author_id, body, created_at) VALUES (?,?,?,?,?)').run(g.id, uid, bot.id, autoWelcomeText(g, getUser(uid).display_name), now());
-    if (g.type === 'country') notify(uid, 'welcome', ['welcome', { g: g.name }], { url: `/#/welcome/${g.id}`, tag: `welcome-${g.id}` });
+    if (g.type === 'country') notify(uid, 'welcome', ['welcome', { g: groupNameFor(g, getUser(uid)?.language || 'vi') }], { url: `/#/welcome/${g.id}`, tag: `welcome-${g.id}` });
   } catch (e) { console.error('[welcome]', e.message); }
 }
 // Chuyển các tin chào mừng tự động cũ ra khỏi khung chat chung (một lần)
@@ -1288,7 +1295,7 @@ api.get('/groups/:id/welcome', wrap((req, res) => {
         .filter((w) => w.author_id === req.user.id || !isBlockedEither(req.user.id, w.author_id));
       return {
         user: publicUser(getUser(r.user_id)), isMe: r.user_id === req.user.id, joinedAt: r.joined_at,
-        welcomes: ws.map((w) => ({ id: w.id, author: publicUser(getUser(w.author_id)), body: w.body, createdAt: w.created_at, mine: w.author_id === req.user.id })),
+        welcomes: ws.map((w) => ({ id: w.id, author: publicUser(getUser(w.author_id)), body: welcomeBodyFor(w.body, g, langOf(req)), createdAt: w.created_at, mine: w.author_id === req.user.id })),
         mineCount: ws.filter((w) => w.author_id === req.user.id).length,
       };
     })
@@ -1425,7 +1432,7 @@ const postMessage = wrap((req, res) => {
     if (g.type === 'dm') {
       const peer = memberIds(gid).find((x) => x !== req.user.id);
       const pm = peer && getMember(gid, peer);
-      if (pm && !isMuted(pm)) pushOnly(peer, 'dm', { body: `${req.user.display_name} đã nhắn tin cho bạn`, url: `/#/chat/${gid}`, tag: `dm-${gid}` });
+      if (pm && !isMuted(pm)) pushOnly(peer, 'dm', { body: ['dmPush', { u: req.user.display_name }], url: `/#/chat/${gid}`, tag: `dm-${gid}` });
     }
     // xem trước liên kết: lấy nền, xong thì báo cho các thành viên
     if (g.type === 'trend' && xStatusId(body)) ensureCaptions(dto.id); // tạo sẵn caption để người dùng bấm là copy ngay
@@ -2342,7 +2349,7 @@ api.post('/admin/news', adminOnly, wrap((req, res) => {
   const recipients = db.prepare("SELECT id FROM users WHERE status='active' AND news_push=1 AND verified=1").all();
   for (const u of recipients) {
     hub.send(u.id, { type: 'news', news: { id: n.id, title: newsLabel(n) } });
-    if (u.id !== req.user.id) pushOnly(u.id, 'news', { body: `Bản tin mới: ${newsLabel(n)}`, url: '/#/news', tag: `news-${n.id}` });
+    if (u.id !== req.user.id) pushOnly(u.id, 'news', { body: n.title || n.body ? ['newsPush', { t: newsLabel(n) }] : ['newsPhotoPush', {}], url: '/#/news', tag: `news-${n.id}` });
   }
   hub.sendMany(db.prepare("SELECT id FROM users WHERE status='active' AND news_push=0").all().map((u) => u.id), { type: 'news_silent' });
   scheduleTranslate(n.id);

@@ -15,6 +15,7 @@ import { renderTopics } from './topics.js';
 import { registerSW, syncPush, unsubscribeThisDevice } from './push.js';
 import { renderBugs } from './bugs.js';
 import { initLang, setLang, t, getLang } from './i18n.js';
+import { initAdminEn } from './admin-en.js';
 import { renderLogin, renderRegister, renderDiscover, renderNews, renderSettings, renderAdmin, renderTools } from './pages.js';
 
 const root = $('#root');
@@ -313,4 +314,5 @@ document.addEventListener('click', (e) => {
 
 registerSW();
 initLang();
+initAdminEn();
 boot();
