@@ -527,7 +527,7 @@ async function adminAiCard(box, p) {
     } catch (er) { $$id('save').disabled = false; show(false, er.message); }
   };
   if ($$id('test')) $$id('test').onclick = () => test().catch((er) => show(false, er.message));
-  if ($$id('sweep')) $$id('sweep').onclick = async () => { try { const r = await api('POST', '/admin/gemini/sweep'); show(true, r.queued ? `Đã xếp hàng dịch ${r.queued} bài chưa dịch (${r.news || 0} bản tin, ${r.posts || 0} bài Admin ở Chủ đề nóng). Dịch ở nền, khoảng 4 giây mỗi bài${r.queued > 15 ? `, xong sau chừng ${Math.ceil(r.queued * 4 / 60)} phút` : ''}.` : 'Không còn bài nào cần dịch.'); } catch (er) { show(false, er.message); } };
+  if ($$id('sweep')) $$id('sweep').onclick = async () => { try { const r = await api('POST', '/admin/gemini/sweep'); show(true, r.queued ? `Đã xếp hàng dịch ${r.queued} bài chưa dịch (${r.news || 0} bản tin, ${r.posts || 0} bài Admin ở Chủ đề nóng, ${r.topics || 0} chủ đề). Dịch ở nền, khoảng 4 giây mỗi bài${r.queued > 15 ? `, xong sau chừng ${Math.ceil(r.queued * 4 / 60)} phút` : ''}.` : 'Không còn bài nào cần dịch.'); } catch (er) { show(false, er.message); } };
   for (const b of $$('[data-del1]', box)) b.onclick = async () => {
     if (!(await confirmBox(`Xóa khoá ••••${b.dataset.del1}?`, 'Các khoá còn lại vẫn được dùng.', 'Xóa', true))) return;
     try { await api('DELETE', `/admin/${p}/key/${encodeURIComponent(b.dataset.del1)}`); toast('Đã xóa khoá'); await adminAiCard(box, p); } catch (er) { fail(er); }

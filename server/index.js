@@ -8,7 +8,7 @@ import { db, now, homeGroupIds, nameKey, trendGroupId, globalGroupId } from './d
 import { provinceById } from './geo.js';
 import { api, UPLOAD_DIR } from './routes.js';
 import { startRetention } from './retention.js';
-import { sweepUntranslated } from './translate.js';
+import { sweepUntranslated, warmKeys } from './translate.js';
 import { hub, hashPassword, getUser, addMember } from './lib.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -135,4 +135,4 @@ function shutdown() {
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);
 
-server.listen(PORT, () => { console.log(`JKR talks chạy tại http://localhost:${PORT}`); sweepUntranslated(); setInterval(() => { try { sweepUntranslated(); } catch { /* bỏ qua */ } }, 30 * 60_000).unref(); }); // dịch bù định kỳ mỗi 30 phút (bài 60 ngày qua)
+server.listen(PORT, () => { console.log(`JKR talks chạy tại http://localhost:${PORT}`); sweepUntranslated(); setTimeout(warmKeys, 3000).unref(); setInterval(() => { try { sweepUntranslated(); } catch { /* bỏ qua */ } }, 30 * 60_000).unref(); }); // dịch bù định kỳ mỗi 30 phút (bài 60 ngày qua)

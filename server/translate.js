@@ -117,6 +117,10 @@ function noteQuota(p, model, key) {
   h.keys.add(key);
   if (h.keys.size >= 3) { modelRest.set(k, t + 600_000); quotaHits.delete(k); }
 }
+// Khoá bị từ chối (sai khoá, bị thu hồi, chưa bật API: 400/401/403) nghỉ 1 giờ để các lần dịch sau không mất thời gian thử lại khoá hỏng;
+// Admin bấm "Kiểm tra khoá" (onlyKey) mà khoá chạy được thì bỏ đánh dấu.
+const deadKeys = new Map(); // khoá -> thời điểm hết nghỉ
+const DEAD_MS = 3600_000;
 const modelResting = (p, m) => modelRest.get(`${p}|${m}`) > Date.now();
 export const effectiveModel = (p = 'gemini') => { const m = aiConfig(p).model; return autoModel[p] && autoModel[p].from === m ? autoModel[p].model : m; };
 export const autoModelInfo = (p = 'gemini') => (autoModel[p] && autoModel[p].from === aiConfig(p).model ? { ...autoModel[p] } : null);
@@ -127,7 +131,7 @@ async function modelList(p, key) {
   if (list?.length) modelCache[p] = { t: Date.now(), list };
   return list?.length ? list : c?.list || [];
 }
-async function aiGenerate(p, prompt, { json = true, timeout = 60_000, onlyKey = null, onModel = null, maxModels = MAX_MODELS_PER_KEY } = {}) {
+async function aiGenerate(p, prompt, { json = true, timeout = 60_000, onlyKey = null, onModel = null, maxModels = MAX_MODELS_PER_KEY, deadline = 0 } = {}) {
   const { keys } = aiConfig(p);
   if (!keys.length) return null;
   const P = PROVIDERS[p];
@@ -136,16 +140,21 @@ async function aiGenerate(p, prompt, { json = true, timeout = 60_000, onlyKey = 
   const order = onlyKey ? [onlyKey] : [...keys.slice(start), ...keys.slice(0, start)];
   const resting_ = (k, m) => resting.get(`${k}|${m}`) > Date.now();
   let last = null, baseGone = false;
+  const stopAt = deadline ? Date.now() + deadline : 0; // tổng thời gian tối đa (dịch theo yêu cầu: không bắt người dùng chờ quá lâu)
   for (const key of order) {
+    if (stopAt && Date.now() > stopAt) break;
+    if (!onlyKey && deadKeys.get(key) > Date.now()) continue;
     const g = goodModel[p] && goodModel[p].until > Date.now() ? goodModel[p].model : null;
     const models = [...new Set([g, base].filter(Boolean))];
     let tried = 0;
     for (let i = 0; i < models.length && tried < maxModels; i++) {
+      if (stopAt && Date.now() > stopAt) break;
       const model = models[i];
       if ((!onlyKey && resting_(key, model)) || (modelResting(p, model) && i < models.length - 1)) continue; // cặp khoá + model đang nghỉ, hoặc model hết quota trên nhiều khoá
       tried++;
       try {
         const t = await P.once(key, model, prompt, json, timeout);
+        deadKeys.delete(key);
         if (model !== base) {
           if (baseGone) { autoModel[p] = { from: aiConfig(p).model, model }; console.log(`[${p}] model ${autoModel[p].from} không dùng được, tự chuyển sang ${model}`); }
           else goodModel[p] = { model, until: Date.now() + 600_000 };
@@ -156,6 +165,7 @@ async function aiGenerate(p, prompt, { json = true, timeout = 60_000, onlyKey = 
         last = e; e.model = model;
         if (e.status === 429) { const quota = /quota/i.test(e.detail || ''); resting.set(`${key}|${model}`, Date.now() + (quota ? 600_000 : 60_000)); if (quota) noteQuota(p, model, key); }
         if (e.modelGone && model === base) baseGone = true;
+        if (!e.modelGone && (e.status === 401 || e.status === 403 || (e.status === 400 && /api key|key not valid|expired|invalid/i.test(e.detail || '')))) deadKeys.set(key, Date.now() + DEAD_MS);
         const modelProblem = e.modelGone || e.status === 429 || e.status >= 500 || e.name === 'TimeoutError';
         if (!modelProblem) break; // khoá sai hoặc bị chặn: sang khoá khác
         // thêm các model khác của nhà cung cấp để thử tiếp với khoá này
@@ -165,6 +175,10 @@ async function aiGenerate(p, prompt, { json = true, timeout = 60_000, onlyKey = 
   }
   if (!last) { const e = new Error(`${AI_NAME[p]}: mọi khoá đang tạm nghỉ vì hết hạn mức`); e.status = 429; throw e; }
   throw last;
+}
+// Khởi động: kiểm tra nền toàn bộ khoá một lần để đánh dấu khoá hỏng, lần dịch đầu tiên của người dùng không phải thử từng khoá hỏng
+export function warmKeys() {
+  for (const p of ['gemini', 'groq']) if (aiConfig(p).keys.length) pingAi(p).catch(() => {});
 }
 export const aiReady = () => aiConfig('gemini').keys.length > 0 || aiConfig('groq').keys.length > 0;
 // Gemini trước; mọi khoá Gemini lỗi (hoặc chưa có) thì dùng Groq
@@ -325,7 +339,7 @@ export async function translateText(text, lang) {
     'Output only JSON: {"translation":"","same":false}',
     'INPUT: ' + JSON.stringify({ text }),
   ].join('\n');
-  const txt = await llmGenerate(prompt, { timeout: 30_000 });
+  const txt = await llmGenerate(prompt, { timeout: 12_000, deadline: 25_000 });
   if (!txt) return null;
   const j = JSON.parse(txt.replace(/^```(?:json)?\s*|\s*```$/g, ''));
   const out = clean(j.translation, 5000);

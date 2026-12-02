@@ -724,7 +724,7 @@ for (const p of ['gemini', 'groq']) {
 api.post('/admin/gemini/sweep', superOnly, wrap((req, res) => {
   rateLimit(`geminisweep:${req.user.id}`, 6, 600_000);
   const r = sweepUntranslated({ all: true }); // nút Admin: dịch TẤT CẢ bài chưa dịch
-  res.json({ queued: r.total, news: r.news, posts: r.posts });
+  res.json({ queued: r.total, news: r.news, posts: r.posts, topics: r.topics });
 }));
 // Admin hệ thống: xem các quốc gia và số thành viên (đa quốc gia luôn mở cho mọi người)
 api.get('/admin/intl', superOnly, wrap((_req, res) => {

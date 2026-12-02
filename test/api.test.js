@@ -2955,7 +2955,7 @@ test('Nút "Dịch tất cả bài chưa dịch": xếp hàng mọi bài chưa d
   const { db } = await import('../server/db.js');
   const old = db.prepare("INSERT INTO news (author_id, title, body, created_at) VALUES (?, 'Tin rất cũ', 'nội dung cũ', ?)").run(adm.user.id, Date.now() - 400 * 86400_000).lastInsertRowid;
   const r = (await call('POST', '/admin/gemini/sweep', {}, adm.token)).data;
-  assert.ok(r.news >= 1 && typeof r.posts === 'number' && r.queued === r.news + r.posts, JSON.stringify(r));
+  assert.ok(r.news >= 1 && typeof r.posts === 'number' && r.queued === r.news + r.posts + r.topics, JSON.stringify(r));
   assert.equal((await call('POST', '/admin/gemini/sweep', {}, adm.token)).data.queued, 0, 'bài đang chờ không xếp lại');
   for (let i = 0; i < 200 && !db.prepare('SELECT 1 FROM news_i18n WHERE news_id = ?').get(old); i++) await new Promise((res) => setTimeout(res, 100));
   assert.ok(db.prepare('SELECT 1 FROM news_i18n WHERE news_id = ?').get(old), 'bài cũ hơn 60 ngày cũng được dịch');
