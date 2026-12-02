@@ -2934,6 +2934,8 @@ test('Giới thiệu bản thân sau khi đăng ký: gửi một lần vào nhó
   const g = db.prepare('SELECT type, key FROM groups WHERE id = ?').get(r.data.groupId);
   assert.deepEqual({ ...g }, { type: 'country', key: 'VN' });
   assert.equal(db.prepare('SELECT user_id, body FROM messages WHERE id = ?').get(r.data.message.id).user_id, u.id);
+  const gl = db.prepare("SELECT m.id FROM messages m JOIN groups g ON g.id = m.group_id WHERE g.type = 'global' AND m.user_id = ? AND m.body = ?").all(u.id, 'Xin chào cả nhà! Mình ở Hà Nội, fan LingOrm được 2 năm');
+  assert.equal(gl.length, 1, 'bài giới thiệu cũng nằm ở nhóm Toàn cầu');
   assert.equal((await call('GET', '/me', null, u.token)).data.user.introPending, false);
   assert.equal((await call('POST', '/me/intro', { body: 'Gửi lần nữa nhé mọi người' }, u.token)).status, 409, 'chỉ một lần');
   const v = await signup('introskip', 1);
