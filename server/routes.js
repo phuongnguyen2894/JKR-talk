@@ -1533,7 +1533,9 @@ api.post('/messages/:id/translate', wrap(async (req, res) => {
   if (hit) return res.json({ text: hit.body, same: !!hit.same, lang });
   if (!aiReady()) throw bad('Tính năng dịch chưa được bật');
   let out = null;
+  const t0 = Date.now();
   try { out = await translateText(text, lang); } catch (e) { console.error('[dịch tin] lỗi:', e.message); }
+  if (Date.now() - t0 > 3000) console.error(`[dịch tin] chậm: ${Date.now() - t0}ms`);
   if (!out) throw new HttpError(503, 'Chưa dịch được lúc này, hãy thử lại sau');
   db.prepare('INSERT OR REPLACE INTO msg_tr (message_id, lang, src, body, same, updated_at) VALUES (?,?,?,?,?,?)').run(msg.id, lang, text, out.text, out.same ? 1 : 0, now());
   res.json({ text: out.text, same: out.same, lang });

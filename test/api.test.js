@@ -47,6 +47,7 @@ const groqMock = http.createServer((req, res) => {
     let out = 'OK';
     if (prompt.includes('INPUT: ')) {
       const input = JSON.parse(prompt.slice(prompt.indexOf('INPUT: ') + 7));
+      if (typeof input.text === 'string') return res.end(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ translation: `[${(prompt.match(/into ([A-Za-z]+)/) || [])[1]}] ${input.text}`, same: false }) } }] })); // dịch một tin nhắn theo yêu cầu
       const tr = {};
       for (const l of ['vi', 'en', 'th', 'zh', 'es', 'pt']) tr[l] = { title: `{groq-${l}} ${input.title}`, body: `{groq-${l}} ${input.body}` };
       out = JSON.stringify({ source: 'vi', translations: tr });
@@ -3063,4 +3064,25 @@ test('lời chào tự động: người xem thấy theo ngôn ngữ của mình
   assert.match(pe, /^🎉 Welcome wlcmen to the group /);
   assert.ok(!/nhóm/.test(pe) && pe.includes(province.name), pe);
   assert.match(await bodyOf(country, vi.token, 'wlcmvi'), /^🎉 Chào mừng wlcmvi đến với JKR talks!/);
+});
+
+test('dịch tin nhắn theo yêu cầu: có khoá Groq thì dùng Groq trước (nhanh), không gọi Gemini', async () => {
+  const keepG = process.env.GEMINI_API_KEY, keepR = process.env.GROQ_API_KEY;
+  process.env.GEMINI_API_KEY = 'AIzaFAKEtranslate2'; process.env.GROQ_API_KEY = 'gsk_FAKEtranslate0000000000';
+  try {
+    const a = await signup('trg_a', 1), b = await signup('trg_b', 1);
+    const gl = (await call('GET', '/groups/mine', null, a.token)).data.groups.find((x) => x.type === 'global');
+    const m = await call('POST', `/groups/${gl.id}/messages`, { body: 'hôm nay vui quá' }, a.token);
+    const gem0 = gemCalls, groq0 = groqKeys.length;
+    const t0 = Date.now();
+    const r = await call('POST', `/messages/${m.data.message.id}/translate`, { lang: 'en' }, b.token);
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(r.data.text, '[English] hôm nay vui quá');
+    assert.ok(groqKeys.length > groq0, 'đã gọi Groq');
+    assert.equal(gemCalls, gem0, 'không gọi Gemini khi Groq trả lời được');
+    assert.ok(Date.now() - t0 < 5000);
+  } finally {
+    if (keepG === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = keepG;
+    if (keepR === undefined) delete process.env.GROQ_API_KEY; else process.env.GROQ_API_KEY = keepR;
+  }
 });

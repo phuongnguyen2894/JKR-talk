@@ -228,14 +228,15 @@ function pinBarHtml() {
     ${C.group.canPin ? `<button type="button" class="icon-btn pin-x" data-act="unpin" aria-label="${tr('ch.unpin')}">${icon('x', 16)}</button>` : ''}</div>`;
 }
 const redrawPin = () => { const el = $('#pinbar'); if (el) el.innerHTML = pinBarHtml(); };
-// Dịch tin nhắn sang ngôn ngữ đang dùng: bản dịch THAY chữ của tin (không hiện cạnh bản gốc); có dòng nhỏ "Đã dịch tự động · Xem bản gốc",
-// bấm Dịch lần nữa hoặc "Xem bản gốc" để trở lại chữ gốc
+// Dịch tin nhắn sang ngôn ngữ đang dùng: bản dịch THAY chữ của tin, không có dòng chú thích trong khung chat.
+// Khi tin đang hiện bản dịch, mục "Dịch" trong menu "⋯" đổi thành "Xem bản gốc"; bấm để trở lại chữ gốc (và mục menu lại là "Dịch").
 const trOrig = new WeakMap(); // phần tử chữ của tin -> HTML gốc
+const trItem = (row) => row.querySelector('[data-act="tr-msg"]');
 function untranslateMsg(row) {
   const anchor = row.querySelector('.bubble, .text');
   if (anchor && trOrig.has(anchor)) { anchor.innerHTML = trOrig.get(anchor); trOrig.delete(anchor); }
-  row.querySelector('.msg-tr')?.remove();
   anchor?.classList.remove('tr-loading');
+  const item = trItem(row); if (item) item.textContent = tr('ch.translate');
 }
 actions['tr-msg'] = async (el) => {
   const row = el.closest('.msg');
@@ -243,7 +244,7 @@ actions['tr-msg'] = async (el) => {
   if (!row) return;
   const anchor = row.querySelector('.bubble, .text');
   if (!anchor) return;
-  if (trOrig.has(anchor)) return untranslateMsg(row); // đang hiện bản dịch: bấm lại để về bản gốc
+  if (trOrig.has(anchor)) return untranslateMsg(row); // đang hiện bản dịch: "Xem bản gốc"
   if (anchor.classList.contains('tr-loading')) return;
   anchor.classList.add('tr-loading'); anchor.setAttribute('aria-busy', 'true');
   try {
@@ -251,13 +252,7 @@ actions['tr-msg'] = async (el) => {
     if (r.same) { toast(tr('ch.trSame')); return; }
     trOrig.set(anchor, anchor.innerHTML);
     anchor.innerHTML = linkify(r.text, []);
-    const note = document.createElement('div');
-    note.className = 'msg-tr tiny muted'; note.setAttribute('role', 'note');
-    note.innerHTML = `${icon('globe', 13)}<span>${tr('news.autoTr')}</span>`;
-    const back = document.createElement('button'); back.type = 'button'; back.className = 'link-btn'; back.textContent = tr('news.viewOrig');
-    back.onclick = () => untranslateMsg(row);
-    note.append(back);
-    anchor.insertAdjacentElement('afterend', note);
+    const item = trItem(row); if (item) item.textContent = tr('news.viewOrig');
   } catch (e) { fail(e); }
   finally { anchor.classList.remove('tr-loading'); anchor.removeAttribute('aria-busy'); }
 };

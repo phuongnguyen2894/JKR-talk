@@ -182,16 +182,16 @@ export function warmKeys() {
 }
 export const aiReady = () => aiConfig('gemini').keys.length > 0 || aiConfig('groq').keys.length > 0;
 // Gemini trước; mọi khoá Gemini lỗi (hoặc chưa có) thì dùng Groq
-let geminiBusyUntil = 0; // Gemini vừa quá tải / hết khoá: yêu cầu cần nhanh (dịch theo yêu cầu) đi Groq trước trong 2 phút
 async function llmGenerate(prompt, opts = {}) {
   let err = null;
   const hasGroq = aiConfig('groq').keys.length > 0;
-  const order = opts.fast && hasGroq && geminiBusyUntil > Date.now() ? ['groq', 'gemini'] : ['gemini', 'groq'];
+  const order = opts.fast && hasGroq ? ['groq', 'gemini'] : ['gemini', 'groq']; // cần nhanh (dịch theo yêu cầu): Groq trả lời dưới 1 giây, Gemini miễn phí hay quá tải và có lúc chậm cả chục giây
   for (const p of order) {
     if (!aiConfig(p).keys.length) continue;
     try { const t = await aiGenerate(p, prompt, opts); if (t) return t; } catch (e) {
       err = e;
-      if (p === 'gemini') { if (opts.fast) geminiBusyUntil = Date.now() + 120_000; if (hasGroq) console.error('[dịch] Gemini lỗi, chuyển sang Groq:', e.message); }
+      if (p === 'gemini' && hasGroq && !opts.fast) console.error('[dịch] Gemini lỗi, chuyển sang Groq:', e.message);
+      if (opts.fast) console.error(`[dịch] ${p} lỗi, thử nhà cung cấp khác:`, e.message);
     }
   }
   if (err) throw err;
