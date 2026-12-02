@@ -16,5 +16,8 @@
     "express": "^4.21.2",
     "web-push": "^4.0.0",
     "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
   }
 }

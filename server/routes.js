@@ -82,7 +82,8 @@ const superOnly = (req, _res, next) => {
 // Công khai: địa lý, đăng ký, đăng nhập
 // ============================================================================
 const withSubs = (c) => (c.code === COUNTRY.code ? c : { ...c, subdivisions: subdivisionsOf(c.code) }); // nước khác kèm danh sách tỉnh/thành
-api.get('/geo', (_req, res) => res.json({ country: COUNTRY, regions: REGIONS, provinces: PROVINCES, countries: COUNTRIES.map(withSubs) }));
+// dữ liệu địa lý chỉ đổi khi deploy: cho trình duyệt lưu 1 giờ (bỏ X-App-Version để bản lưu cũ không làm hiện nhầm thanh "Có bản mới")
+api.get('/geo', (_req, res) => { res.removeHeader('X-App-Version'); res.set('Cache-Control', 'private, max-age=3600'); res.json({ country: COUNTRY, regions: REGIONS, provinces: PROVINCES, countries: COUNTRIES.map(withSubs) }); });
 
 // ---- Chào mừng thành viên mới: giao diện riêng của từng nhóm, không đăng vào khung chat chung ----
 db.exec(`CREATE TABLE IF NOT EXISTS welcomes (

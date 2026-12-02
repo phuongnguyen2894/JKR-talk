@@ -75,7 +75,12 @@ app.get('/t/:id', (req, res) => {
 </head><body style="font-family:system-ui,sans-serif;padding:24px"><p>Đang mở chủ đề <b>${htmlEsc(g.name)}</b>… <a href="${target}">Bấm vào đây nếu chưa tự chuyển</a>.</p></body></html>`);
 });
 app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '365d', immutable: true, index: false }));
-app.use(express.static(path.join(__dirname, '..', 'public'), { setHeaders: (res, f) => { if (/.(js|html|css)$/.test(f)) res.setHeader('Cache-Control', 'no-cache'); } }));
+// Bản chạy thật (production) dùng dist/ (đã gộp + nén bằng tools/build.mjs); khi phát triển, khi test thì dùng thẳng public/
+const DIST = path.join(__dirname, '..', 'dist');
+const WEB_ROOT = (process.env.NODE_ENV === 'production' || process.env.USE_DIST === '1') && fs.existsSync(path.join(DIST, 'index.html')) ? DIST : path.join(__dirname, '..', 'public');
+// assets/ có mã băm trong tên file: nội dung không bao giờ đổi nên cho trình duyệt lưu 1 năm, không cần hỏi lại máy chủ
+app.use('/assets', express.static(path.join(WEB_ROOT, 'assets'), { maxAge: '365d', immutable: true, index: false, fallthrough: false }));
+app.use(express.static(WEB_ROOT, { setHeaders: (res, f) => { if (/.(js|html|css|webmanifest)$/.test(f)) res.setHeader('Cache-Control', 'no-cache'); } }));
 
 const server = http.createServer(app);
 
