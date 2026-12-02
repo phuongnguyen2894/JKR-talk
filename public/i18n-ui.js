@@ -90,6 +90,7 @@ export const UI = {
   "ch.enabled": ["đang bật", "enabled", "เปิดอยู่", "已启用", "activado", "ativado"],
   "ch.capLoadFail": ["Không tải được danh sách chủ đề", "Could not load the topic list", "โหลดรายการหัวข้อไม่สำเร็จ", "无法加载主题列表", "No se pudo cargar la lista de temas", "Não foi possível carregar a lista de temas"],
   "ch.tagsSaved": ["Đã lưu hashtag", "Hashtags saved", "บันทึกแฮชแท็กแล้ว", "话题标签已保存", "Hashtags guardados", "Hashtags salvas"],
+  "ch.tagsSavedPurged": ["Đã lưu hashtag và xóa {n} link của hashtag đã gỡ", "Hashtags saved; removed {n} links of the removed hashtag", "บันทึกแฮชแท็กแล้ว และลบ {n} ลิงก์ของแฮชแท็กที่ถูกเอาออก", "话题标签已保存，并删除了已移除标签的 {n} 条链接", "Hashtags guardados; se eliminaron {n} enlaces del hashtag quitado", "Hashtags salvas; {n} links do hashtag removido foram apagados"],
   "ch.gotoPinned": ["Đi tới tin đã ghim", "Go to pinned message", "ไปที่ข้อความที่ปักหมุด", "前往置顶消息", "Ir al mensaje fijado", "Ir para a mensagem fixada"],
   "ch.unpin": ["Bỏ ghim", "Unpin", "เลิกปักหมุด", "取消置顶", "Desfijar", "Desafixar"],
   "ch.pin": ["Ghim lên đầu nhóm", "Pin to top of group", "ปักหมุดไว้บนสุดของกลุ่ม", "置顶到群组顶部", "Fijar arriba del grupo", "Fixar no topo do grupo"],

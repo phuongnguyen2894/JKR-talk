@@ -183,16 +183,22 @@ actions['news-new'] = async () => {
     <p class="small muted">${S.me.role === 'admin' ? tr('pg.newsAdminNote') : tr('pg.newsUserNote')}</p>
     <div class="btns"><button type="button" class="btn" data-close>${tr('c.cancel')}</button><button class="btn primary">${tr('tp.post')}</button></div></form>`);
   $('[data-close]', m).onclick = closeModal;
+  let busy = false; // chặn bấm Đăng hai lần trong lúc đang tải ảnh
   $('#nf').onsubmit = async (e) => {
     e.preventDefault();
+    if (busy) return;
+    busy = true;
+    const btn = $('#nf button:not([data-close])'); btn.disabled = true;
     try {
+      // đọc hết giá trị trước khi chờ (sau khi chờ, hộp có thể đã đóng)
       const files = [...$('#ni').files];
+      const payload = { title: $('#nt').value, body: $('#nb').value, pinned: !!$('#np')?.checked };
       if (files.length > 4) throw new Error(tr('pg.max4'));
       const imageUrls = [];
       for (const f of files) imageUrls.push((await api('POST', '/upload', { dataUrl: await imageToDataUrl(f) })).url);
-      await api('POST', S.me.role === 'admin' ? '/admin/news' : '/news', { title: $('#nt').value, body: $('#nb').value, imageUrls, pinned: !!$('#np')?.checked });
+      await api('POST', S.me.role === 'admin' ? '/admin/news' : '/news', { ...payload, imageUrls });
       closeModal(); renderNews($('#view'));
-    } catch (er) { fail(er); }
+    } catch (er) { fail(er); busy = false; btn.disabled = false; }
   };
 };
 actions['news-edit'] = async (el) => {
@@ -206,8 +212,12 @@ actions['news-edit'] = async (el) => {
     <div class="btns"><button type="button" class="btn" data-close>${tr('c.cancel')}</button><button class="btn primary">${tr('ch.save')}</button></div></form>`);
   $('#net').value = d.title; $('#neb').value = d.body;
   $('[data-close]', m).onclick = closeModal;
+  let busy = false;
   $('#nef').onsubmit = async (e) => {
     e.preventDefault();
+    if (busy) return;
+    busy = true;
+    const btn = $('#nef button:not([data-close])'); btn.disabled = true;
     try {
       const patch = { title: $('#net').value, body: $('#neb').value };
       const kept = cur.filter((_, i) => !$(`[data-rm="${i}"]`)?.checked);
@@ -217,7 +227,7 @@ actions['news-edit'] = async (el) => {
       patch.imageUrls = kept;
       await api('PATCH', `/admin/news/${d.id}`, patch);
       closeModal(); renderNews($('#view'));
-    } catch (er) { fail(er); }
+    } catch (er) { fail(er); busy = false; btn.disabled = false; }
   };
 };
 actions['news-pin'] = async (el) => { try { await api('PATCH', `/admin/news/${el.dataset.id}`, { pinned: el.dataset.pinned !== '1' }); renderNews($('#view')); } catch (e) { fail(e); } };

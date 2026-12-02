@@ -204,9 +204,17 @@ actions['tags-edit'] = () => {
         const keep = Object.fromEntries(readTagsIn().filter((t) => byTag[t]).map((t) => [t, byTag[t]]));
         if (JSON.stringify(keep) !== byTag0) await api('PUT', '/admin/trend/caption-topic', { byTag: keep });
       }
-      const old = C.tags.join('\n'); for (const c of $$('#arlist input', m)) { if (c.checked) arOff.delete(c.dataset.tag.toLowerCase()); else arOff.add(c.dataset.tag.toLowerCase()); }
+      for (const c of $$('#arlist input', m)) { if (c.checked) arOff.delete(c.dataset.tag.toLowerCase()); else arOff.add(c.dataset.tag.toLowerCase()); }
       const autoRemove = Object.fromEntries(readTagsIn().map((t) => [t, !arOff.has(t.toLowerCase())]));
-      const saved = await api('PUT', '/admin/trend/tags', { tags, autoRemove }); C.tags = saved.tags; C.tagOff = saved.off || []; closeModal(); toast(tr('ch.tagsSaved')); if (C.tags.join('\n') !== old && (C.tags.length > 1 || C.tag)) switchTag(pickTag(C.tags) || ''); else { const el = $('#tagbar'); if (el) el.innerHTML = tagBarHtml(); } } catch (er) { fail(er); }
+      const saved = await api('PUT', '/admin/trend/tags', { tags, autoRemove }); closeModal(); toast(saved.purged ? tr('ch.tagsSavedPurged', { n: saved.purged }) : tr('ch.tagsSaved'));
+      // Máy chủ báo đổi hashtag qua realtime trước khi trả lời: lúc đó chat có thể đang tải lại (C = null), khi ấy sự kiện realtime đã lo phần vẽ lại
+      if (C?.group?.type === 'trend') {
+        C.tagOff = saved.off || [];
+        if (C.tags.join('\n') !== saved.tags.join('\n')) { C.tags = saved.tags; if (saved.tags.length > 1 || C.tag) switchTag(pickTag(saved.tags) || ''); else { const el = $('#tagbar'); if (el) el.innerHTML = tagBarHtml(); } }
+        else if (saved.purged) switchTag(C.tag || '');
+        else { const el = $('#tagbar'); if (el) el.innerHTML = tagBarHtml(); }
+      }
+    } catch (er) { fail(er); }
   };
 };
 

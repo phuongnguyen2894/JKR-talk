@@ -27,10 +27,11 @@ actions['report-bug'] = () => {
     try {
       let screenshotUrl;
       const f = $('#bs').files[0];
+      const report = { title: $('#bt').value, description: $('#bd').value, page: `${location.hash || '#/'} (${innerWidth}x${innerHeight})` }; // đọc trước khi chờ tải ảnh
       if (f) {
         screenshotUrl = (await api('POST', '/upload', { dataUrl: await imageToDataUrl(f) })).url;
       }
-      await api('POST', '/bugs', { title: $('#bt').value, description: $('#bd').value, screenshotUrl, page: `${location.hash || '#/'} (${innerWidth}x${innerHeight})` });
+      await api('POST', '/bugs', { ...report, screenshotUrl });
       closeModal();
       toast(tr('bg.sent'));
     } catch (er) { btn.disabled = false; fail(er); }

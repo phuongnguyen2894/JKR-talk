@@ -2695,10 +2695,24 @@ test('Đẩy trend nhiều hashtag: mỗi hashtag một chat con; link chỉ đ�
   const src = await call('POST', `/groups/${vn.id}/messages`, { body: 'Xem nè https://x.com/tc/status/906 #TagB' }, u.token);
   const fw = await call('POST', `/messages/${src.data.message.id}/forward`, { groupId: trend.id }, u.token);
   assert.equal(fw.status, 201); assert.equal(fw.data.message.tag, 'TagB');
-  // gỡ TagB: tin của TagB về chat đầu, không mất
-  await call('PUT', '/admin/trend/tags', { tags: ['TagA', 'TagC'] }, adm.token);
-  assert.ok((await list('TagA')).includes('https://x.com/tc/status/902'));
+  // tin cũ chưa gắn chat nhưng bài X có hashtag sẽ bị gỡ (và không có hashtag còn lại): cũng bị xóa
+  const old = db.prepare("INSERT INTO messages (group_id, user_id, body, preview, created_at) VALUES (?,?,?,?,?)").run(trend.id, u.id, 'https://x.com/tc/status/907', JSON.stringify({ description: 'Tối nay #TagB nhé' }), Date.now()).lastInsertRowid;
+  const keepOld = db.prepare("INSERT INTO messages (group_id, user_id, body, preview, created_at) VALUES (?,?,?,?,?)").run(trend.id, u.id, 'https://x.com/tc/status/908', JSON.stringify({ description: '#TagB và #TagA cùng nhau' }), Date.now()).lastInsertRowid;
+  const pend = await post(low.token, 'https://x.com/tc/status/909', 'TagB');
+  assert.equal(pend.status, 202);
+  // gỡ TagB: xóa mọi link của TagB (không trừ xu), bài chờ duyệt của TagB bị từ chối, link của TagA còn nguyên
+  const coinsBefore = db.prepare('SELECT coins FROM users WHERE id = ?').get(u.id).coins;
+  const del = await call('PUT', '/admin/trend/tags', { tags: ['TagA', 'TagC'] }, adm.token);
+  assert.equal(del.status, 200); assert.equal(del.data.purged, 5, JSON.stringify(del.data));
+  const left = await list('TagA');
+  for (const id of [902, 903, 905, 906, 907]) assert.ok(!left.includes(`https://x.com/tc/status/${id}`) && !left.includes(`https://x.com/tc/status/${id} #TagB`), `link ${id} đã bị xóa`);
+  assert.ok(left.includes('https://x.com/tc/status/901') && left.includes('https://x.com/tc/status/904') && left.includes('https://x.com/tc/status/900'), 'link của TagA và tin cũ không liên quan còn nguyên');
+  assert.equal(db.prepare('SELECT deleted FROM messages WHERE id = ?').get(old).deleted, 1);
+  assert.equal(db.prepare('SELECT deleted FROM messages WHERE id = ?').get(keepOld).deleted, 0, 'bài X có cả hashtag còn lại thì giữ');
+  assert.equal(db.prepare('SELECT status FROM trend_submissions WHERE id = ?').get(pend.data.submission.id).status, 'rejected');
+  assert.equal(db.prepare('SELECT coins FROM users WHERE id = ?').get(u.id).coins, coinsBefore, 'không trừ xu');
   assert.deepEqual(await list('TagC'), []);
+  assert.equal((await call('PUT', '/admin/trend/tags', { tags: ['TagA', 'TagC'] }, adm.token)).data.purged, 0, 'không gỡ gì thì không xóa gì');
   await call('PUT', '/admin/trend/tags', { tags: [] }, adm.token);
 });
 
@@ -2722,10 +2736,11 @@ test('caption theo hashtag: mỗi chat hashtag dùng chủ đề caption riêng 
   assert.equal((await call('PUT', '/admin/trend/caption-topic', { byTag: { TAG1: 'T3' } }, adm.token)).status, 200);
   assert.ok((await capsOf(p1)).every((t) => /^Caption T3 /.test(t)), 'đổi chủ đề thì caption của link cũ tạo lại');
   assert.equal((await call('GET', '/admin/trend/caption-topic', null, adm.token)).data.byTag.TAG1, 'T3');
-  // một hashtag: quay về chủ đề chung
-  await call('PUT', '/admin/trend/tags', { tags: [] }, adm.token);
+  // còn một hashtag (gỡ TAG1: link của TAG1 bị xóa, link tag2 còn): quay về chủ đề chung
+  await call('PUT', '/admin/trend/tags', { tags: ['tag2'] }, adm.token);
   await call('PUT', '/admin/trend/caption-topic', { byTag: {}, label: '' }, adm.token);
   assert.ok((await capsOf(p2)).every((t) => /^Caption T1 /.test(t)));
+  await call('PUT', '/admin/trend/tags', { tags: [] }, adm.token);
 });
 
 test('Đẩy trend: bài X thiếu hashtag của chat thì tự xóa (quy tắc khớp)', async () => {
