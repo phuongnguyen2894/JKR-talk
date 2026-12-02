@@ -691,3 +691,6 @@ input.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2
 .combo-list li { padding: 10px 12px; border-radius: 8px; cursor: pointer; }
 .combo-list li.on, .combo-list li:hover { background: var(--soft); color: var(--soft-ink); }
 .combo-empty { color: var(--muted); cursor: default !important; }
+
+.msg-tr { margin-top: 4px; padding: 6px 10px; border-left: 3px solid var(--accent); background: var(--soft); border-radius: 0 8px 8px 0; max-width: 100%; overflow-wrap: anywhere; }
+.msg-tr-body { color: var(--text); font-size: 14px; white-space: pre-wrap; }

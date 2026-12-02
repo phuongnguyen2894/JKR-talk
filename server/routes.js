@@ -14,7 +14,7 @@ import {
 } from './lib.js';
 
 import { firstUrl, buildPreview, xPostText } from './preview.js';
-import { scheduleTranslate, newsTexts, isLang, pingAi, sweepUntranslated, effectiveModel, autoModelInfo, scheduleMsgTranslate, msgTexts, scheduleTopicTranslate, topicTexts } from './translate.js';
+import { scheduleTranslate, newsTexts, isLang, pingAi, sweepUntranslated, effectiveModel, autoModelInfo, scheduleMsgTranslate, msgTexts, scheduleTopicTranslate, topicTexts, translateText, aiReady } from './translate.js';
 import { aiConfig, saveAi, clearAiKey, aiUpdatedAt, AI_DEFAULT_MODEL, maskKey } from './secrets.js';
 import { track, statsReport, linkVisitor, VID_RE, liveSnapshot } from './stats.js';
 import { mountMuayThai } from './muaythai.js';
@@ -1511,6 +1511,26 @@ function reactTo(req, res, key) {
 api.post('/messages/:id/heart', wrap((req, res) => reactTo(req, res, 'heart'))); // tim tím: react mặc định
 api.post('/messages/:id/react', wrap((req, res) => reactTo(req, res, String(req.body.emoji || ''))));
 // Ai đã react: theo từng emoji
+// Dịch một tin nhắn sang ngôn ngữ của người xem (theo yêu cầu, lưu lại để lần sau không gọi AI nữa)
+api.post('/messages/:id/translate', wrap(async (req, res) => {
+  rateLimit(`mtr:${req.user.id}`, 30, 60_000);
+  const msg = db.prepare('SELECT * FROM messages WHERE id = ?').get(int(req.params.id));
+  if (!msg || msg.deleted) throw notFound('Tin nhắn không tồn tại');
+  const g = getGroup(msg.group_id);
+  if (!['hot', 'trend', 'country', 'region', 'province', 'topic', 'global'].includes(g.type)) requireMember(msg.group_id, req.user.id);
+  if (isBlockedEither(req.user.id, msg.user_id)) throw forbidden();
+  const text = (msg.body || '').trim();
+  if (!text) throw bad('Tin nhắn này không có chữ để dịch');
+  const lang = isLang(req.body.lang) ? req.body.lang : isLang(req.user.language) ? req.user.language : 'vi';
+  const hit = db.prepare('SELECT body, same FROM msg_tr WHERE message_id = ? AND lang = ? AND src = ?').get(msg.id, lang, text);
+  if (hit) return res.json({ text: hit.body, same: !!hit.same, lang });
+  if (!aiReady()) throw bad('Tính năng dịch chưa được bật');
+  let out = null;
+  try { out = await translateText(text, lang); } catch (e) { console.error('[dịch tin] lỗi:', e.message); }
+  if (!out) throw new HttpError(503, 'Chưa dịch được lúc này, hãy thử lại sau');
+  db.prepare('INSERT OR REPLACE INTO msg_tr (message_id, lang, src, body, same, updated_at) VALUES (?,?,?,?,?,?)').run(msg.id, lang, text, out.text, out.same ? 1 : 0, now());
+  res.json({ text: out.text, same: out.same, lang });
+}));
 api.get('/messages/:id/reactions', wrap((req, res) => {
   const msg = db.prepare('SELECT * FROM messages WHERE id = ?').get(int(req.params.id));
   if (!msg || msg.deleted) throw notFound('Tin nhắn không tồn tại');

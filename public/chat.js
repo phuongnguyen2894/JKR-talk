@@ -2,7 +2,7 @@ import { $, $$, esc, S, api, go, icon, locText, avatar, groupAvatar, fmtTime, fm
 import { maybeAskPush } from './push.js';
 import { rememberRx, reactsHtml, composerPanelHtml, wireEmojiSuggest, reactIcon } from './emoji.js';
 import { nameCls } from './frames.js';
-import { t as tr } from './i18n.js';
+import { t as tr, getLang } from './i18n.js';
 
 const PUBLIC = ['country', 'region', 'province', 'topic'];
 const EMOJI = ['😀','😂','🥹','😍','🥰','😭','😘','🤣','👍','🙏','👏','🔥','💜','💚','💙','💖','✨','🎉','😎','🤗','😅','🥺','😢','😡','🤔','🙌','💪','🌸','⭐','🎬','📺','🍿'];
@@ -228,6 +228,28 @@ function pinBarHtml() {
     ${C.group.canPin ? `<button type="button" class="icon-btn pin-x" data-act="unpin" aria-label="${tr('ch.unpin')}">${icon('x', 16)}</button>` : ''}</div>`;
 }
 const redrawPin = () => { const el = $('#pinbar'); if (el) el.innerHTML = pinBarHtml(); };
+// Dịch tin nhắn sang ngôn ngữ đang dùng; hiện dưới tin, bấm lần nữa để ẩn
+actions['tr-msg'] = async (el) => {
+  const row = el.closest('.msg');
+  closeMsgMenu();
+  if (!row) return;
+  const old = row.querySelector('.msg-tr');
+  if (old) { old.remove(); return; }
+  const anchor = row.querySelector('.bubble, .text');
+  if (!anchor) return;
+  const box = document.createElement('div');
+  box.className = 'msg-tr tiny muted'; box.setAttribute('role', 'note');
+  box.textContent = tr('ch.translating');
+  anchor.insertAdjacentElement('afterend', box);
+  try {
+    const r = await api('POST', `/messages/${el.dataset.id}/translate`, { lang: getLang() });
+    box.textContent = '';
+    const body = document.createElement('div'); body.className = 'msg-tr-body'; body.textContent = r.same ? tr('ch.trSame') : r.text;
+    const hide = document.createElement('button'); hide.type = 'button'; hide.className = 'link-btn'; hide.textContent = tr('ch.hideTr');
+    hide.onclick = () => box.remove();
+    box.append(body, hide);
+  } catch (e) { box.remove(); fail(e); }
+};
 actions['pin-msg'] = async (el) => {
   const id = Number(el.dataset.id);
   try {
@@ -418,6 +440,7 @@ function msgHtml(m) {
       <button type="button" class="link-btn more" data-act="msg-more" aria-haspopup="menu" aria-expanded="false" aria-label="${tr('ch.moreActions')}">⋯</button>
       <div class="msg-menu" role="menu" hidden>
         ${canReply ? `<button type="button" role="menuitem" data-act="reply" data-id="${m.id}">${tr('ch.reply')}</button>` : ''}
+        ${m.body ? `<button type="button" role="menuitem" data-act="tr-msg" data-id="${m.id}">${tr('ch.translate')}</button>` : ''}
         <button type="button" role="menuitem" data-act="fwd-msg" data-id="${m.id}">${tr('ch.forward')}</button>
         <button type="button" role="menuitem" data-act="react-who" data-id="${m.id}">${tr('ch.whoReacted')}</button>
         ${C.group.canPin ? `<button type="button" role="menuitem" data-act="pin-msg" data-id="${m.id}">${C.group.pinned?.id === m.id ? tr('ch.unpin') : tr('ch.pin')}</button>` : ''}
