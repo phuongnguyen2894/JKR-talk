@@ -1,5 +1,15 @@
 // Khóa giao diện: không phóng to/thu nhỏ, không kéo ngang (iOS Safari bỏ qua user-scalable=no nên cần chặn bằng JS)
 (() => {
+  // màn hình chờ: sau 12 giây mà app chưa vẽ xong (mạng chậm / tải lỗi) thì hiện nút Tải lại
+  setTimeout(() => {
+    const s = document.getElementById('splash-slow');
+    if (!s || !document.querySelector('.splash')) return;
+    let l = ''; try { l = localStorage.getItem('jkr_lang') || ''; } catch { /* bỏ qua */ }
+    l = l || (navigator.language || 'vi').slice(0, 2);
+    const T = { vi: ['Mạng đang chậm…', 'Tải lại'], en: ['Slow connection…', 'Reload'], th: ['เครือข่ายช้า…', 'โหลดใหม่'], zh: ['网络较慢…', '重新加载'], es: ['Conexión lenta…', 'Recargar'], pt: ['Conexão lenta…', 'Recarregar'] }[l] || ['Slow connection…', 'Reload'];
+    s.firstChild.textContent = T[0] + ' '; s.lastChild.textContent = T[1];
+    s.hidden = false;
+  }, 12000);
   const stop = (e) => e.preventDefault();
   // iOS: cử chỉ chụm hai ngón
   ['gesturestart', 'gesturechange', 'gestureend'].forEach((t) => document.addEventListener(t, stop, { passive: false }));
