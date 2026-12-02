@@ -1529,9 +1529,9 @@ api.get('/trend/tags', wrap(async (_req, res) => {
   res.json({ tags, max: TAG_MAX, off: readNoAutoRemove().filter((t) => tags.includes(t)), labels: tags.length > 1 ? await tagLabels(tags) : {} });
 }));
 // Gỡ hashtag: xóa luôn các link đã đăng cho hashtag đó (không trừ xu: link được đăng đúng lúc đó, chỉ là hashtag hết dùng).
-// Gồm tin của chat hashtag đó, và tin cũ chưa gắn chat mà bài X có hashtag đó (nhưng không có hashtag nào còn lại).
+// Gồm mọi tin đang gắn một hashtag không còn trong danh sách (kể cả tin của hashtag đã gỡ từ trước), và tin cũ chưa gắn chat
+// mà bài X có hashtag vừa gỡ (nhưng không có hashtag nào còn lại).
 function purgeRemovedTags(removed, remaining) {
-  if (!removed.length) return 0;
   const gid = trendGroupId();
   const low = (s) => String(s).toLowerCase();
   const has = (text, tag) => new RegExp('[#＃]' + tag + '(?![\\p{L}\\p{N}_])', 'iu').test(text); // hashtag chỉ gồm chữ, số, gạch dưới nên không cần thoát ký tự
@@ -1540,7 +1540,7 @@ function purgeRemovedTags(removed, remaining) {
   for (const m of rows) {
     let text = m.body;
     try { const p = m.preview && m.preview !== '0' ? JSON.parse(m.preview) : null; if (p?.description) text += ' ' + p.description; } catch { /* bỏ qua */ }
-    const own = m.tag && removed.some((t) => low(t) === low(m.tag));
+    const own = m.tag && !remaining.some((t) => low(t) === low(m.tag));
     const orphan = !m.tag && removed.some((t) => has(text, t)) && !remaining.some((t) => has(text, t));
     if (own || orphan) gone.push(m);
   }
@@ -1550,9 +1550,15 @@ function purgeRemovedTags(removed, remaining) {
     hub.sendMany(ids, { type: 'message_deleted', groupId: gid, messageId: m.id });
   }
   for (const s of db.prepare("SELECT id, tag FROM trend_submissions WHERE status = 'pending' AND tag IS NOT NULL").all()) {
-    if (removed.some((t) => low(t) === low(s.tag))) db.prepare("UPDATE trend_submissions SET status = 'rejected', note = ?, decided_at = ? WHERE id = ?").run(`Hashtag #${s.tag} đã được gỡ`, now(), s.id);
+    if (!remaining.some((t) => low(t) === low(s.tag))) db.prepare("UPDATE trend_submissions SET status = 'rejected', note = ?, decided_at = ? WHERE id = ?").run(`Hashtag #${s.tag} đã được gỡ`, now(), s.id);
   }
   return gone.length;
+}
+// Một lần khi khởi động: dọn tin của các hashtag đã gỡ từ trước khi có tính năng xóa khi gỡ hashtag
+if (!db.prepare("SELECT 1 FROM app_kv WHERE key = 'orphan_tag_purged'").get()) {
+  const tagsNow = readTags();
+  if (tagsNow.length) { const n = purgeRemovedTags([], tagsNow); if (n) console.log(`[trend] đã xóa ${n} link của hashtag đã gỡ từ trước`); }
+  db.prepare("INSERT OR REPLACE INTO app_kv (key, value) VALUES ('orphan_tag_purged', '1')").run();
 }
 api.put('/admin/trend/tags', adminOnly, wrap((req, res) => {
   rateLimit(`ttags:${req.user.id}`, 30, 60_000);

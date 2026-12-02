@@ -8,6 +8,7 @@ process.env.PORT = '3998';
 process.env.AUTO_VERIFY = '1';
 process.env.PUSH_DRY_RUN = '1';
 process.env.HOT_MIN_HEARTS = '1'; // các test cũ chỉ cần 1 tim; ngưỡng thật (38) được kiểm tra riêng ở cuối
+process.env.FXTWITTER_BASE = 'https://fx.invalid'; // test không gọi mạng thật để lấy bài X (kết quả không phụ thuộc tốc độ mạng)
 process.env.REGISTER_RATE_LIMIT = '1000';
 process.env.LOGIN_RATE_LIMIT = '1000';
 process.env.TREND_REVIEW = '1'; // các test cũ kiểm tra luồng duyệt bài Đẩy trend; mặc định thật là tự duyệt (test riêng ở cuối)
@@ -2712,6 +2713,10 @@ test('Đẩy trend nhiều hashtag: mỗi hashtag một chat con; link chỉ đ�
   assert.equal(db.prepare('SELECT status FROM trend_submissions WHERE id = ?').get(pend.data.submission.id).status, 'rejected');
   assert.equal(db.prepare('SELECT coins FROM users WHERE id = ?').get(u.id).coins, coinsBefore, 'không trừ xu');
   assert.deepEqual(await list('TagC'), []);
+  // tin mồ côi (hashtag đã gỡ từ trước, còn sót trong dữ liệu) cũng bị dọn ở lần lưu tiếp theo
+  const orphanId = db.prepare("INSERT INTO messages (group_id, user_id, body, tag, created_at) VALUES (?,?,?,?,?)").run(trend.id, u.id, 'https://x.com/tc/status/910', 'TagGoneEarlier', Date.now()).lastInsertRowid;
+  assert.equal((await call('PUT', '/admin/trend/tags', { tags: ['TagA', 'TagC'] }, adm.token)).data.purged, 1, 'dọn tin mồ côi');
+  assert.equal(db.prepare('SELECT deleted FROM messages WHERE id = ?').get(orphanId).deleted, 1);
   assert.equal((await call('PUT', '/admin/trend/tags', { tags: ['TagA', 'TagC'] }, adm.token)).data.purged, 0, 'không gỡ gì thì không xóa gì');
   await call('PUT', '/admin/trend/tags', { tags: [] }, adm.token);
 });
@@ -2720,7 +2725,7 @@ test('caption theo hashtag: mỗi chat hashtag dùng chủ đề caption riêng 
   const adm = (await call('POST', '/auth/login', { email: 'admin@jkr.local', password: 'admin12345' })).data;
   const tg = (await call('GET', '/groups/mine', null, adm.token)).data.groups.find((g) => g.type === 'trend');
   const ask = (ids) => call('GET', `/trend/captions?ids=${ids.join(',')}`, null, adm.token);
-  const capsOf = async (id) => { for (let i = 0; i < 60; i++) { const r = await ask([id]); if (r.data.captions[id]) return r.data.captions[id].texts; await new Promise((x) => setTimeout(x, 100)); } return null; };
+  const capsOf = async (id) => { for (let i = 0; i < 40; i++) { const r = await ask([id]); if (r.data.captions?.[id]) return r.data.captions[id].texts; await new Promise((x) => setTimeout(x, 250)); } return null; }; // hỏi thưa (máy chủ giới hạn 60 lượt/phút mỗi người)
   await call('PUT', '/admin/trend/caption-topic', { label: 'T1' }, adm.token);
   await call('PUT', '/admin/trend/tags', { tags: ['TAG1', 'tag2'] }, adm.token);
   const cfg = (await call('GET', '/admin/trend/caption-topic', null, adm.token)).data;

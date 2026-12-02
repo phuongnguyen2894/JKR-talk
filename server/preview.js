@@ -114,7 +114,7 @@ async function xPreview(u) {
   const m = /^\/([A-Za-z0-9_]{1,15})\/status\/(\d+)/.exec(u.pathname);
   if (!m) return null;
   try {
-    const r = await get(`https://api.fxtwitter.com/${m[1]}/status/${m[2]}`, { maxBytes: MAX_HTML, accept: 'application/json' });
+    const r = await get(`${process.env.FXTWITTER_BASE || 'https://api.fxtwitter.com'}/${m[1]}/status/${m[2]}`, { maxBytes: MAX_HTML, accept: 'application/json' });
     const t = JSON.parse(r.buf.toString('utf8')).tweet;
     if (!t) return null;
     const photo = t.media?.mosaic?.formats?.jpeg || t.media?.photos?.[0]?.url || t.media?.videos?.[0]?.thumbnail_url || t.media?.all?.[0]?.thumbnail_url || '';
