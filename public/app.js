@@ -29,7 +29,7 @@ function buildShell() {
     <nav class="tabs-bar" id="tabs" aria-label="${t('nav.navAria')}"></nav></div>`;
 }
 
-const GROUP_ICON = { country: 'flag', region: 'grid', province: 'pin', private: 'lock', dm: 'chat', topic: 'chat' };
+const GROUP_ICON = { global: 'globe', country: 'flag', region: 'grid', province: 'pin', private: 'lock', dm: 'chat', topic: 'chat' };
 function renderSide() {
   const side = $('#side');
   if (!side || !S.me) return;
@@ -55,6 +55,7 @@ function renderSide() {
   };
   const nav = (hash, name, label, ic, badge) => `<a class="nav-item" href="${hash}" ${r.name === name ? 'aria-current="page"' : ''}>${icon(ic)}<span class="name">${label}</span>${badge ? `<span class="badge">${badge}</span>` : ''}</a>`;
   side.innerHTML = `<div class="brand"><span class="logo">JK</span>JKR talks</div><h1 class="mob-title">${t('nav.yourGroups')}</h1>
+    ${S.groups.filter((g) => g.type === 'global').map(item).join('')}
     ${sec(t('nav.country'), 'country')}${sec(t('nav.region'), 'region')}${sec(t('nav.province'), 'province')}
     <div class="sec">${t('nav.topics')}</div>${topicItems(item, activeId)}
     ${nav('#/topics', 'topics', t('nav.allTopics'), 'search')}

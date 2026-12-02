@@ -177,6 +177,7 @@ const E = {
   'Không tìm thấy bản tin của bạn': ['Your news post was not found', 'ไม่พบข่าวของคุณ', '未找到你的资讯', 'No se encontró tu noticia', 'Sua notícia não foi encontrada'],
   'Không tìm thấy bài chờ duyệt': ['Pending post not found', 'ไม่พบโพสต์ที่รออนุมัติ', '未找到待审核的帖子', 'No se encontró la publicación pendiente', 'Publicação pendente não encontrada'],
   'Không thể rời nhóm Đẩy trend': ['You cannot leave Boost trend', 'ออกจากกลุ่มดันเทรนด์ไม่ได้', '无法退出推热门', 'No puedes salir de Impulsar tendencia', 'Você não pode sair de Impulsionar trend'],
+  'Không thể rời nhóm Toàn cầu': ['You cannot leave the Global group', 'ออกจากกลุ่มทั่วโลกไม่ได้', '无法退出全球群组', 'No puedes salir del grupo Global', 'Você não pode sair do grupo Global'],
   'Không thể rời nhóm quốc gia': ['You cannot leave the country group', 'ออกจากกลุ่มประเทศไม่ได้', '无法退出国家群组', 'No puedes salir del grupo del país', 'Você não pode sair do grupo do país'],
   'Không thể rời cuộc trò chuyện 1-1': ['You cannot leave a one-to-one chat', 'ออกจากแชท 1 ต่อ 1 ไม่ได้', '无法退出一对一聊天', 'No puedes salir de un chat individual', 'Você não pode sair de uma conversa individual'],
   'Không thể kết bạn với admin hệ thống': ['You cannot add a system admin as a friend', 'เพิ่มผู้ดูแลระบบเป็นเพื่อนไม่ได้', '无法添加系统管理员为好友', 'No puedes agregar a un admin del sistema como amigo', 'Você não pode adicionar um admin do sistema como amigo'],

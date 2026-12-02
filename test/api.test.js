@@ -112,13 +112,13 @@ test('đăng ký: email trùng bị từ chối, auto-join đúng 3 group', asyn
   const dup = await call('POST', '/auth/register', { email: 'mai@t.com', password: 'password1', acceptCommunity: true, displayName: 'x2', provinceId: 1 });
   assert.equal(dup.status, 400);
   const g = await call('GET', '/groups/mine', null, mai.token);
-  assert.deepEqual(g.data.groups.filter((x) => x.type !== 'trend').map((x) => x.name), ['Việt Nam', 'Miền Nam', 'TP. Hồ Chí Minh']);
+  assert.deepEqual(g.data.groups.filter((x) => x.type !== 'trend' && x.type !== 'global').map((x) => x.name).sort(), ['Miền Nam', 'TP. Hồ Chí Minh', 'Việt Nam']);
 });
 test('đăng ký: chọn Đà Nẵng -> Việt Nam, Miền Trung, Đà Nẵng', async () => {
   const geo = await call('GET', '/geo');
   linh = await signup('linh', geo.data.provinces.find((p) => p.name === 'Đà Nẵng').id);
   const g = await call('GET', '/groups/mine', null, linh.token);
-  assert.deepEqual(g.data.groups.filter((x) => x.type !== 'trend').map((x) => x.name), ['Việt Nam', 'Miền Trung', 'Đà Nẵng']);
+  assert.deepEqual(g.data.groups.filter((x) => x.type !== 'trend' && x.type !== 'global').map((x) => x.name), ['Việt Nam', 'Miền Trung', 'Đà Nẵng']);
 });
 test('đăng ký mới: lời chào tự động nằm ở mục Chào mừng, không đăng vào khung chat chung', async () => {
   const vn = (await call('GET', '/groups/mine', null, mai.token)).data.groups.find((x) => x.type === 'country');
@@ -2950,4 +2950,16 @@ test('Nút "Dịch tất cả bài chưa dịch": xếp hàng mọi bài chưa d
   assert.equal((await call('POST', '/admin/gemini/sweep', {}, adm.token)).data.queued, 0, 'bài đang chờ không xếp lại');
   for (let i = 0; i < 200 && !db.prepare('SELECT 1 FROM news_i18n WHERE news_id = ?').get(old); i++) await new Promise((res) => setTimeout(res, 100));
   assert.ok(db.prepare('SELECT 1 FROM news_i18n WHERE news_id = ?').get(old), 'bài cũ hơn 60 ngày cũng được dịch');
+});
+
+test('nhóm Toàn cầu: mọi người đều là thành viên, nhắn được, không rời được', async () => {
+  const u = await signup('toancau', 1);
+  const g = await call('GET', '/groups/mine', null, u.token);
+  const gl = g.data.groups.find((x) => x.type === 'global');
+  assert.ok(gl);
+  assert.equal(gl.name, 'Toàn cầu');
+  const m = await call('POST', `/groups/${gl.id}/messages`, { body: 'xin chào mọi người' }, u.token);
+  assert.equal(m.status, 201);
+  const lv = await call('POST', `/groups/${gl.id}/leave`, {}, u.token);
+  assert.equal(lv.status, 400);
 });

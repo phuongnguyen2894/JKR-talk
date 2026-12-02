@@ -73,6 +73,7 @@ export const groupHidden = () => false;
 // Tên nhóm quốc gia theo ngôn ngữ người xem
 export function groupNameFor(g, lang) {
   if (g.type === 'trend') return trendNameFor(lang);
+  if (g.type === 'global') return ({ vi: 'Toàn cầu', en: 'Global', th: 'ทั่วโลก', zh: '全球', es: 'Global', pt: 'Global' })[lang] || g.name;
   if (g.type === 'region') return regionNameFor(String(g.key || '').split(':').pop(), lang, g.name);
   if (g.type === 'country') return countryByCode(g.key)?.names[lang] || g.name;
   if (g.type === 'province') {

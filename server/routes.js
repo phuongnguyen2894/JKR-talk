@@ -3,7 +3,7 @@ import { langOf, trErr, nt } from './i18n.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { db, now, tx, homeGroupIds, homeGroupsOf, nameKey, trendGroupId, hotGroupId } from './db.js';
+import { db, now, tx, homeGroupIds, homeGroupsOf, nameKey, trendGroupId, hotGroupId, globalGroupId } from './db.js';
 import { COUNTRY, COUNTRIES, REGIONS, PROVINCES, provinceById, countryByCode, isIntlCountry } from './geo.js';
 import { subdivisionsOf, subdivisionOf } from './geo_sea.js';
 import {
@@ -179,6 +179,7 @@ api.post(
       const uid = Number(r.lastInsertRowid);
       for (const gid of homeGroupsOf({ country: countryCode, province_id: intl ? 0 : province.id, subdivision: sd?.code })) addMember(gid, uid); // auto-join: Việt Nam đủ 3 group; nước khác: nhóm quốc gia + tỉnh/thành (tạo nhóm khi có người đầu tiên chọn)
       addMember(trendGroupId(), uid); // và nhóm Đẩy trend
+      addMember(globalGroupId(), uid); // và nhóm Toàn cầu
       return uid;
     });
     for (const gid of homeGroupsOf({ country: countryCode, province_id: intl ? 0 : province.id, subdivision: sd?.code })) welcomeUser(id, getGroup(gid)); // lời chào tự động ở mục Chào mừng của 3 nhóm
@@ -1209,6 +1210,7 @@ api.post(
     if (g.type === 'dm') throw bad('Không thể rời cuộc trò chuyện 1-1');
     if (g.type === 'trend') throw bad('Không thể rời nhóm Đẩy trend');
     if (g.type === 'country') throw bad('Không thể rời nhóm quốc gia');
+    if (g.type === 'global') throw bad('Không thể rời nhóm Toàn cầu');
     if (g.type === 'private') return leavePrivate(g, req.user.id, res);
     removeMember(g.id, req.user.id);
     res.json({ ok: true });
@@ -2427,6 +2429,7 @@ api.post('/admin/admins', superOnly, wrap((req, res) => {
   if (t.role === 'admin') throw bad('Người này đã là Admin');
   db.prepare("UPDATE users SET role = 'admin', is_super = 0 WHERE id = ?").run(uid);
   addMember(trendGroupId(), uid);
+  addMember(globalGroupId(), uid);
   log(req.user.id, 'grant_admin', { target: uid });
   notify(uid, 'mod', ['adminOn']);
   res.json({ ok: true });

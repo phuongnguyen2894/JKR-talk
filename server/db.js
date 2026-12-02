@@ -194,6 +194,9 @@ seedGeoGroups();
 export const hotGroupId = () => ensureGroup('hot', 'HOT', 'Chủ đề hot', '🌟');
 export const trendGroupId = () => ensureGroup('trend', 'TREND', 'Đẩy trend', '🔥');
 db.prepare("INSERT OR IGNORE INTO members (group_id, user_id, role, joined_at) SELECT ?, id, 'member', ? FROM users WHERE status != 'deleted'").run(trendGroupId(), now());
+// Nhóm "Toàn cầu": mọi người dùng đều là thành viên, không rời được (thêm lại mỗi lần khởi động cho ai còn thiếu)
+export const globalGroupId = () => ensureGroup('global', 'GLOBAL', 'Toàn cầu', '🌍');
+db.prepare("INSERT OR IGNORE INTO members (group_id, user_id, role, joined_at) SELECT ?, id, 'member', ? FROM users WHERE status != 'deleted'").run(globalGroupId(), now());
 
 // 3 group (quốc gia, khu vực, tỉnh/thành) ứng với một tỉnh
 export function homeGroupIds(province) {
