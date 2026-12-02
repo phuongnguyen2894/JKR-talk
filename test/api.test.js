@@ -2963,3 +2963,36 @@ test('nhóm Toàn cầu: mọi người đều là thành viên, nhắn được
   const lv = await call('POST', `/groups/${gl.id}/leave`, {}, u.token);
   assert.equal(lv.status, 400);
 });
+
+test('chủ đề: bản dịch tên/mô tả, tin chưa đọc và tin mới nhất trên thẻ', async () => {
+  const { db } = await import('../server/db.js');
+  const tr = await import('../server/translate.js');
+  const a = await signup('tpa', 1), b = await signup('tpb', 1);
+  const gen = await call('POST', '/topics', { name: 'Phim mới', description: 'Bàn về phim' }, admin.token);
+  assert.equal(gen.status, 201);
+  const id = gen.data.topic.id;
+  // bản dịch giả: chỉ dùng được khi chữ gốc còn khớp
+  const ins = db.prepare('INSERT OR REPLACE INTO topic_i18n (group_id, lang, name, description, src_name, src_desc, updated_at) VALUES (?,?,?,?,?,?,?)');
+  ins.run(id, 'en', 'New movie', 'About the movie', 'Phim mới', 'Bàn về phim', Date.now());
+  db.prepare("UPDATE users SET language = 'en' WHERE id = ?").run(a.id);
+  let r = await call('GET', '/topics', null, a.token);
+  let t = r.data.topics.find((x) => x.id === id);
+  assert.equal(t.name, 'New movie'); assert.equal(t.nameOrig, 'Phim mới'); assert.equal(t.translated, true);
+  assert.equal(tr.topicTexts({ id, name: 'Phim mới', description: 'Bàn về phim' }, 'vi').tr, false);
+  // sửa chữ gốc: bản dịch cũ không dùng nữa
+  await call('PATCH', `/topics/${id}`, { name: 'Phim hay', description: 'Bàn về phim' }, admin.token);
+  r = await call('GET', '/topics', null, a.token);
+  assert.equal(r.data.topics.find((x) => x.id === id).name, 'Phim hay');
+  // chưa đọc + tin mới nhất
+  await call('POST', `/groups/${id}/join`, {}, a.token);
+  await call('POST', `/groups/${id}/join`, {}, b.token);
+  const rk = db.prepare('UPDATE members SET rules_ack = 1 WHERE group_id = ?'); rk.run(id);
+  const m = await call('POST', `/groups/${id}/messages`, { body: 'phim này hay quá' }, b.token);
+  assert.equal(m.status, 201);
+  r = await call('GET', '/topics', null, a.token);
+  t = r.data.topics.find((x) => x.id === id);
+  assert.equal(t.unread, 1);
+  assert.equal(t.lastMsg.text, 'phim này hay quá');
+  r = await call('GET', '/topics', null, b.token);
+  assert.equal(r.data.topics.find((x) => x.id === id).unread, 0);
+});

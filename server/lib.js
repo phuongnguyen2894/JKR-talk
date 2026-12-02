@@ -5,6 +5,7 @@ import { db, now } from './db.js';
 import { provinceById, provinceNameFor, regionByCode, COUNTRY, COUNTRIES, countryByCode, isIntlCountry } from './geo.js';
 import { subdivisionOf, subdivisionName } from './geo_sea.js';
 import { nt, regionNameFor, trendNameFor } from './i18n.js';
+import { topicTexts } from './translate.js';
 
 export class HttpError extends Error {
   constructor(status, message) {
@@ -73,6 +74,7 @@ export const groupHidden = () => false;
 // Tên nhóm quốc gia theo ngôn ngữ người xem
 export function groupNameFor(g, lang) {
   if (g.type === 'trend') return trendNameFor(lang);
+  if (g.type === 'topic') return topicTexts(g, lang).name;
   if (g.type === 'global') return ({ vi: 'Toàn cầu', en: 'Global', th: 'ทั่วโลก', zh: '全球', es: 'Global', pt: 'Global' })[lang] || g.name;
   if (g.type === 'region') return regionNameFor(String(g.key || '').split(':').pop(), lang, g.name);
   if (g.type === 'country') return countryByCode(g.key)?.names[lang] || g.name;

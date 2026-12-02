@@ -14,7 +14,7 @@ import {
 } from './lib.js';
 
 import { firstUrl, buildPreview, xPostText } from './preview.js';
-import { scheduleTranslate, newsTexts, isLang, pingAi, sweepUntranslated, effectiveModel, autoModelInfo, scheduleMsgTranslate, msgTexts } from './translate.js';
+import { scheduleTranslate, newsTexts, isLang, pingAi, sweepUntranslated, effectiveModel, autoModelInfo, scheduleMsgTranslate, msgTexts, scheduleTopicTranslate, topicTexts } from './translate.js';
 import { aiConfig, saveAi, clearAiKey, aiUpdatedAt, AI_DEFAULT_MODEL, maskKey } from './secrets.js';
 import { track, statsReport, linkVisitor, VID_RE, liveSnapshot } from './stats.js';
 import { mountMuayThai } from './muaythai.js';
@@ -245,7 +245,7 @@ api.get('/public/hot', guestLimit, wrap(async (_req, res) => {
   const pinned = hotPosts().map((m) => guestMsg(m, { hearts: messageDto(m, null).hearts, groupName: 'Chủ đề nóng' }));
   res.json({ pinned, items: rows.map((m) => ({ ...guestMsg(m, { hearts: m.hc, groupName: getGroup(m.group_id).name }), interactions: m.score })) });
 }));
-api.get('/public/topic-board', guestLimit, wrap((req, res) => res.json({ topics: topicBoard(boardTab(req)).map(({ joined, creatorName, ...t }) => t) })));
+api.get('/public/topic-board', guestLimit, wrap((req, res) => res.json({ topics: topicBoard(boardTab(req), null, langOf(req)).map(({ joined, creatorName, ...t }) => t) })));
 // Khách (chưa đăng nhập) gửi lượt xem và thời gian hoạt động, nhận diện bằng mã ẩn danh ngẫu nhiên trên trình duyệt
 api.post('/public/track', wrap((req, res) => {
   const vid = String(req.body.vid || '');
@@ -818,7 +818,7 @@ function groupDto(g, uid, member) {
     id: g.id, type: g.type, name: groupNameFor(g, getUser(uid)?.language), short: g.short, lang: g.lang, avatarUrl: g.avatar_url,
     memberLimit: g.member_limit, createdBy: g.created_by,
   };
-  if (g.type === 'topic') { dto.description = g.description || ''; dto.highlighted = !!g.highlighted; }
+  if (g.type === 'topic') { dto.description = topicTexts(g, getUser(uid)?.language).description; dto.highlighted = !!g.highlighted; }
   if (member) {
     dto.role = member.role;
     dto.mutedUntil = member.notif_muted_until;
@@ -860,7 +860,7 @@ api.get(
     }
     out.sort((a, b) => order[a.type] - order[b.type] || a.name.localeCompare(b.name, 'vi'));
     // chủ đề nổi bật: hiện cho mọi người ở đầu mục Chủ đề thảo luận, kể cả khi chưa tham gia
-    const highlights = db.prepare("SELECT id, name FROM groups WHERE type = 'topic' AND highlighted IS NOT NULL ORDER BY highlighted DESC").all();
+    const highlights = db.prepare("SELECT * FROM groups WHERE type = 'topic' AND highlighted IS NOT NULL ORDER BY highlighted DESC").all().map((h) => ({ id: h.id, name: topicTexts(h, req.user.language).name }));
     // chủ đề nổi bật chưa tham gia: đếm tin mới từ mốc đã xem (lần đầu thấy thì lấy mốc là tin mới nhất, không báo tin cũ)
     for (const h of highlights) {
       if (out.some((g) => g.id === h.id)) continue;
@@ -959,11 +959,23 @@ api.get(
 // ---- Chủ đề thảo luận: Admin / Mod tạo, mọi người vào bàn luận như một nhóm chat ----
 const canCreateTopic = (uid) => isSystemAdmin(uid) || (getUser(uid)?.lvl || 0) >= 4 ||
   !!db.prepare("SELECT 1 FROM members m JOIN groups g ON g.id = m.group_id WHERE m.user_id = ? AND m.role = 'mod' AND g.type IN ('country','region','province','topic')").get(uid);
+// Tin mới nhất của chủ đề để xem trước trên thẻ (bỏ tin của người đã chặn / bị chặn)
+function lastMsgOf(gid, uid) {
+  for (const x of db.prepare("SELECT m.user_id, m.body, m.image_url, m.images, m.created_at, u.display_name FROM messages m JOIN users u ON u.id = m.user_id WHERE m.group_id = ? AND m.deleted = 0 ORDER BY m.id DESC LIMIT 8").all(gid)) {
+    if (uid && isBlockedEither(uid, x.user_id)) continue;
+    const text = (x.body || '').replace(/\s+/g, ' ').trim().slice(0, 90);
+    return { user: x.display_name, text: text || ((x.image_url || x.images) ? '📷' : ''), at: x.created_at };
+  }
+  return null;
+}
 function topicDto(g, uid) {
   const m = getMember(g.id, uid);
   const last = db.prepare('SELECT MAX(created_at) t FROM messages WHERE group_id = ? AND deleted = 0').get(g.id).t;
+  const tt = topicTexts(g, getUser(uid)?.language);
   return {
-    id: g.id, name: g.name, description: g.description || '', createdAt: g.created_at, lastAt: last || g.created_at,
+    id: g.id, name: tt.name, description: tt.description, nameOrig: tt.nameOrig, descOrig: tt.descOrig, translated: tt.tr, createdAt: g.created_at, lastAt: last || g.created_at,
+    unread: m ? Math.min(db.prepare('SELECT COUNT(*) c FROM messages WHERE group_id = ? AND id > ? AND user_id != ? AND deleted = 0').get(g.id, m.last_read_id || 0, uid).c, 99) : 0,
+    lastMsg: lastMsgOf(g.id, uid),
     memberCount: db.prepare('SELECT COUNT(*) c FROM members WHERE group_id = ?').get(g.id).c,
     creator: g.created_by ? publicUser(getUser(g.created_by)) : null, joined: !!m,
     canManage: g.created_by === uid || isSystemAdmin(uid),
@@ -981,19 +993,22 @@ api.get('/topics', wrap((req, res) => {
 
 // Bảng "Chủ đề nóng": tab Mới (theo thời điểm được duyệt) và tab Nổi bật (Admin đặt, hoặc sôi nổi trong 24 giờ qua)
 const HOT_TOPIC_MIN_MSGS = 5, HOT_TOPIC_MIN_USERS = 2; // "nhiều thảo luận": ít nhất 5 tin từ 2 người khác nhau trong 24 giờ
-function topicBoard(tab, uid = null) {
+function topicBoard(tab, uid = null, lang = null) {
   const since = now() - 86400_000;
   const stat = db.prepare('SELECT COUNT(*) n, COUNT(DISTINCT user_id) u, MAX(created_at) t FROM messages WHERE group_id = ? AND deleted = 0 AND created_at > ?');
   const last = db.prepare('SELECT MAX(created_at) t FROM messages WHERE group_id = ? AND deleted = 0');
   const mem = db.prepare('SELECT COUNT(*) c FROM members WHERE group_id = ?');
   let items = db.prepare("SELECT * FROM groups WHERE type = 'topic'").all().map((g) => {
     const s = stat.get(g.id, since);
+    const tt = topicTexts(g, lang);
+    const mb = uid ? getMember(g.id, uid) : null;
     return {
-      id: g.id, name: g.name, description: g.description || '', approvedAt: g.approved_at || g.created_at,
+      id: g.id, name: tt.name, description: tt.description, translated: tt.tr, approvedAt: g.approved_at || g.created_at,
       lastAt: last.get(g.id).t || g.created_at, memberCount: mem.get(g.id).c, msgs24h: s.n, users24h: s.u,
       highlighted: !!g.highlighted, hlAt: g.highlighted || 0,
       creatorName: g.created_by ? getUser(g.created_by)?.display_name || null : null,
-      joined: uid ? !!getMember(g.id, uid) : false,
+      joined: !!mb,
+      ...(uid ? { unread: mb ? Math.min(db.prepare('SELECT COUNT(*) c FROM messages WHERE group_id = ? AND id > ? AND user_id != ? AND deleted = 0').get(g.id, mb.last_read_id || 0, uid).c, 99) : 0, lastMsg: lastMsgOf(g.id, uid) } : {}),
     };
   });
   if (tab === 'hot') {
@@ -1004,7 +1019,7 @@ function topicBoard(tab, uid = null) {
 }
 const boardTab = (req) => (req.query.tab === 'hot' ? 'hot' : 'new');
 api.get('/topic-board', wrap((req, res) => res.json({
-  topics: topicBoard(boardTab(req), req.user.id), needsApproval: !canCreateTopic(req.user.id),
+  topics: topicBoard(boardTab(req), req.user.id, langOf(req)), needsApproval: !canCreateTopic(req.user.id),
   mine: db.prepare("SELECT * FROM groups WHERE type = 'topic_pending' AND created_by = ? ORDER BY id DESC").all(req.user.id).map(pendingDto),
 })));
 
@@ -1024,6 +1039,7 @@ api.post('/topics/pending/:id/approve', adminOnly, wrap((req, res) => {
   });
   log(req.user.id, 'approve_topic', { group: g.id, name: g.name });
   if (g.created_by) award(g.created_by, 'topic', 30, { ref: String(g.id) });
+  scheduleTopicTranslate(g.id);
   tellHotNew(g.created_by);
   if (g.created_by) notify(g.created_by, 'moderation', ['topicOk', { g: g.name }], { url: `/#/chat/${g.id}`, tag: `topic-ok-${g.id}` });
   res.json({ ok: true });
@@ -1084,6 +1100,7 @@ api.post('/topics', wrap((req, res) => {
   });
   log(req.user.id, 'create_topic', { group: id, name });
   award(req.user.id, 'topic', 30, { ref: String(id) });
+  scheduleTopicTranslate(id);
   tellHotNew(req.user.id);
   res.status(201).json({ topic: topicDto(getGroup(id), req.user.id) });
 }));
@@ -1095,6 +1112,7 @@ api.patch('/topics/:id', wrap((req, res) => {
   const description = req.body.description !== undefined ? str(req.body.description, 300) : g.description || '';
   if (name.length < 2) throw bad('Tên chủ đề cần ít nhất 2 ký tự');
   db.prepare('UPDATE groups SET name = ?, description = ? WHERE id = ?').run(name, description || null, g.id);
+  if (name !== g.name || description !== (g.description || '')) scheduleTopicTranslate(g.id); // sửa chữ: dịch lại
   res.json({ topic: topicDto(getGroup(g.id), req.user.id) });
 }));
 api.delete('/topics/:id', wrap((req, res) => {

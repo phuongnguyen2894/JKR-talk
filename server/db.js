@@ -240,6 +240,12 @@ try { db.exec('ALTER TABLE groups ADD COLUMN highlighted INTEGER'); } catch { /*
 try { db.exec('ALTER TABLE groups ADD COLUMN approved_at INTEGER'); } catch { /* đã có cột */ }
 db.exec("UPDATE groups SET approved_at = created_at WHERE type = 'topic' AND approved_at IS NULL");
 try { db.exec('ALTER TABLE groups ADD COLUMN pinned_message_id INTEGER'); } catch { /* đã có cột */ } // tin được ghim lên đầu nhóm
+// Bản dịch tự động của tên và mô tả chủ đề; src_name/src_desc là chữ gốc lúc dịch (đổi chữ gốc thì bản dịch cũ không dùng nữa)
+db.exec(`CREATE TABLE IF NOT EXISTS topic_i18n (
+  group_id INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
+  lang TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '',
+  src_name TEXT NOT NULL DEFAULT '', src_desc TEXT NOT NULL DEFAULT '', updated_at INTEGER NOT NULL,
+  PRIMARY KEY (group_id, lang))`);
 // Bình luận cho bản tin (kind='news') và tin nhắn ở Chủ đề nóng (kind='msg')
 db.exec(`CREATE TABLE IF NOT EXISTS comments (
   id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, target_id INTEGER NOT NULL,

@@ -18,22 +18,38 @@ export const pendingMineHtml = (mine = []) => mine.length ? `<section class="car
   ${mine.map((t) => `<div class="row wrap" style="gap:8px"><span class="pill warn">${tr('tp.pending')}</span><b class="grow">${esc(t.name)}</b><span class="tiny muted">${ago(t.createdAt)}</span><button class="btn sm" data-act="topic-withdraw" data-id="${t.id}">${tr('ch.withdraw')}</button></div>`).join('')}
   <p class="tiny muted" style="margin:0">${tr('tp.pendingNote')}</p></section>` : '';
 
+// Số tin chưa đọc và tin mới nhất: dùng chung cho trang Chủ đề và bảng Chủ đề nóng
+export const topicUnread = (t) => (t.unread ? `<span class="badge topic-unread" aria-label="${tr('nav.unread', { n: t.unread })}">${t.unread}</span>` : '');
+export const topicLast = (t) => (t.lastMsg && t.lastMsg.text ? `<span class="small topic-last"><b>${esc(t.lastMsg.user)}:</b> ${esc(t.lastMsg.text)} <span class="tiny muted">${ago(t.lastMsg.at)}</span></span>` : '');
+
+// chủ đề đã dịch tự động: bấm để xem bản gốc (nhớ trong lúc đang mở app)
+const showOrig = new Set();
+let data = null;
+actions['topic-orig'] = (el) => {
+  const id = Number(el.dataset.id);
+  if (showOrig.has(id)) showOrig.delete(id); else showOrig.add(id);
+  if ($('#topics-page') && data) drawTopics($('#view'));
+};
 export async function renderTopics(view) {
-  const { topics, mine, needsApproval, canHighlight } = await api('GET', '/topics');
+  data = await api('GET', '/topics');
+  drawTopics(view);
+}
+function drawTopics(view) {
+  const { topics, mine, needsApproval, canHighlight } = data;
   view.innerHTML = `<div class="page" id="topics-page"><div class="page-inner">
     <div class="row between wrap"><h1>${tr('nav.topics')}</h1>${createTopicHtml(needsApproval, S.me.role === 'admin')}</div>
     <p class="small muted">${tr('tp.intro')}</p>
     ${pendingMineHtml(mine)}
     <div class="list">${topics.map((t) => {
-      const r = roleOf(t.creator);
+      const r = roleOf(t.creator), orig = showOrig.has(t.id), nm = orig ? t.nameOrig : t.name, ds = orig ? t.descOrig : t.description;
       return `<article class="card col topic-card${t.highlighted ? ' hl' : ''}">
       <a class="topic-link" href="#/chat/${t.id}">
         <span class="topic-ic" aria-hidden="true">${icon(t.highlighted ? 'star' : 'chat', 20)}</span>
-        <span class="grow">${t.highlighted ? `<span class="hl-pill">★ ${tr('ch.featured')}</span>` : ''}<b class="topic-name">${esc(t.name)}</b>${t.joined ? ` <span class="pill">${tr('hot.joined')}</span>` : ''}
-          ${t.description ? `<span class="small muted topic-desc">${esc(t.description)}</span>` : ''}
+        <span class="grow">${t.highlighted ? `<span class="hl-pill">★ ${tr('ch.featured')}</span>` : ''}<b class="topic-name">${esc(nm)}</b>${t.joined ? ` <span class="pill">${tr('hot.joined')}</span>` : ''}${topicUnread(t)}
+          ${ds ? `<span class="small muted topic-desc">${esc(ds)}</span>` : ''}${topicLast(t)}
           <span class="tiny muted">${tr('ch.members', { n: t.memberCount })} · ${tr('hot.active', { t: ago(t.lastAt) })}${t.creator ? ` · ${tr('hot.by', { n: `<span class="${roleClass(r).trim()}">${esc(t.creator.displayName)}</span>` })}` : ''}</span></span>
       </a>
-      <div class="row wrap" style="gap:6px"><button class="btn sm" data-act="share-topic" data-id="${t.id}" data-name="${esc(t.name)}">${icon('share', 15)} ${tr('tp.share')}</button>${canHighlight ? `<button class="btn sm" data-act="topic-hl" data-id="${t.id}" data-on="${t.highlighted ? 0 : 1}">${t.highlighted ? tr('tp.unfeature') : `★ ${tr('tp.feature')}`}</button>` : ''}${t.canManage ? `<button class="btn sm" data-act="topic-edit" data-id="${t.id}" data-name="${esc(t.name)}" data-desc="${esc(t.description)}">${tr('ch.edit')}</button><button class="btn sm danger" data-act="topic-del" data-id="${t.id}" data-name="${esc(t.name)}">${tr('ch.closeTopic')}</button>` : ''}</div>
+      <div class="row wrap" style="gap:6px">${t.translated ? `<button type="button" class="btn sm" data-act="topic-orig" data-id="${t.id}">${icon('globe', 15)} ${orig ? tr('news.viewTr') : tr('news.viewOrig')}</button>` : ''}<button class="btn sm" data-act="share-topic" data-id="${t.id}" data-name="${esc(t.name)}">${icon('share', 15)} ${tr('tp.share')}</button>${canHighlight ? `<button class="btn sm" data-act="topic-hl" data-id="${t.id}" data-on="${t.highlighted ? 0 : 1}">${t.highlighted ? tr('tp.unfeature') : `★ ${tr('tp.feature')}`}</button>` : ''}${t.canManage ? `<button class="btn sm" data-act="topic-edit" data-id="${t.id}" data-name="${esc(t.nameOrig)}" data-desc="${esc(t.descOrig)}">${tr('ch.edit')}</button><button class="btn sm danger" data-act="topic-del" data-id="${t.id}" data-name="${esc(t.name)}">${tr('ch.closeTopic')}</button>` : ''}</div>
     </article>`;
     }).join('') || `<p class="muted">${tr('hot.noTopics')}</p>`}</div>
   </div></div>`;

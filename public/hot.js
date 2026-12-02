@@ -1,6 +1,6 @@
 import { previewHtml } from './chat.js';
 import { commentBlock } from './comments.js';
-import { ago, createTopicHtml, pendingMineHtml } from './topics.js';
+import { ago, createTopicHtml, pendingMineHtml, topicUnread, topicLast } from './topics.js';
 import { nameCls } from './frames.js';
 import { t as tr } from './i18n.js';
 import { $, $$, esc, S, api, icon, avatar, fmtDateTime, linkify, roleOf, avatarR, roleClass, roleSr, actions, toast, fail, confirmBox } from './core.js';
@@ -25,8 +25,8 @@ export function boardCard(t, tab, guest = false) {
     <a class="topic-link" href="#/${guest ? 'g' : 'chat'}/${t.id}">
       <span class="topic-ic" aria-hidden="true">${icon(t.highlighted ? 'star' : tab === 'hot' ? 'flame' : 'chat', 20)}</span>
       <span class="grow">${t.highlighted ? `<span class="hl-pill">★ ${tr('ch.featured')}</span>` : tab === 'new' ? `<span class="pill">${tr('hot.newApproved', { t: esc(ago(t.approvedAt)) })}</span>` : `<span class="pill warn">${tr('hot.buzzing')}</span>`}
-        <b class="topic-name">${esc(t.name)}</b>${t.joined ? ` <span class="pill">${tr('hot.joined')}</span>` : ''}
-        ${t.description ? `<span class="small muted topic-desc">${esc(t.description)}</span>` : ''}
+        <b class="topic-name">${esc(t.name)}</b>${t.joined ? ` <span class="pill">${tr('hot.joined')}</span>` : ''}${topicUnread(t)}
+        ${t.description ? `<span class="small muted topic-desc">${esc(t.description)}</span>` : ''}${topicLast(t)}
         <span class="tiny muted">${tr('ch.members', { n: t.memberCount })} · ${busy}${t.creatorName ? ` · ${tr('hot.by', { n: esc(t.creatorName) })}` : ''}</span></span>
     </a>${!guest && S.me?.role === 'admin' ? `<div class="row" style="justify-content:flex-end"><button class="btn sm danger" data-act="topic-del" data-id="${t.id}" data-name="${esc(t.name)}">${tr('ch.closeTopic')}</button></div>` : ''}</article>`;
 }
