@@ -209,6 +209,18 @@ export const ES_PT = {
   "País",
   "País"
  ],
+ "auth.selectCountry": [
+  "Selecciona un país",
+  "Selecione o país"
+ ],
+ "auth.noCountry": [
+  "No se encontró ningún país",
+  "Nenhum país encontrado"
+ ],
+ "auth.pickCountryErr": [
+  "Selecciona tu país",
+  "Selecione o seu país"
+ ],
  "auth.intlHint": [
   "Te unirás al grupo del país {c}.",
   "Você entrará no grupo do país {c}."

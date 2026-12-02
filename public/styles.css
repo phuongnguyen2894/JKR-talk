@@ -685,3 +685,9 @@ input.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2
 @media (prefers-reduced-motion: reduce) { .splash-spin { animation-duration: 2s; } }
 .topic-last { display: block; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .topic-unread { align-self: flex-start; }
+
+.combo { position: relative; }
+.combo-list { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 4px); max-height: 260px; overflow-y: auto; margin: 0; padding: 4px; list-style: none; background: var(--surface); border: 1px solid var(--field); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+.combo-list li { padding: 10px 12px; border-radius: 8px; cursor: pointer; }
+.combo-list li.on, .combo-list li:hover { background: var(--soft); color: var(--soft-ink); }
+.combo-empty { color: var(--muted); cursor: default !important; }

@@ -7,7 +7,7 @@ import { adminEmoji } from './emoji.js';
 import { adminGame } from './mtadmin.js';
 import { renderStats } from './stats.js';
 import { commentBlock } from './comments.js';
-import { $, $$, esc, S, api, go, icon, locText, subLabel, countryOptions, avatar, groupAvatar, fmtTime, fmtDate, fmtDateTime, toast, fail, openModal, closeModal, ask, confirmBox, refreshGroups, refreshCounters, actions, setToken, provinceName, imageToDataUrl, linkify, newsGallery, lightbox, lvBadge } from './core.js';
+import { $, $$, esc, S, api, go, icon, locText, subLabel, countryOptions, countryPickerHtml, initCountryPicker, avatar, groupAvatar, fmtTime, fmtDate, fmtDateTime, toast, fail, openModal, closeModal, ask, confirmBox, refreshGroups, refreshCounters, actions, setToken, provinceName, imageToDataUrl, linkify, newsGallery, lightbox, lvBadge } from './core.js';
 
 // ===========================================================================
 // Đăng nhập / đăng ký (render vào #root, ngoài shell)
@@ -25,7 +25,7 @@ export function renderLogin(root, query) {
       <button class="btn primary block" style="min-height:52px;font-size:16px;border-radius:14px">${t('auth.login')}</button>
     </form>
     <p class="small muted">${t('auth.noAccount')} <a href="#/register" style="color:var(--accent);font-weight:600">${t('auth.signup')}</a></p>
-    <p class="small muted"><a href="#/explore" style="color:var(--accent);font-weight:600">${t('auth.preview')}</a></p></div></div>`;
+    </div></div>`;
   restoreForm();
   $('#lf').onsubmit = async (e) => {
     e.preventDefault();
@@ -50,7 +50,7 @@ export async function renderRegister(root) {
       <div class="field"><label for="dn">${t('auth.displayName')}</label><input class="input" id="dn" required minlength="2" maxlength="30" autocomplete="nickname" placeholder="${t('auth.dnPh')}"></div>
       <div class="field"><label for="pw">${t('auth.password')}</label><input class="input" id="pw" type="password" required minlength="8" autocomplete="new-password" placeholder="${t('set.pwHint')}"></div>
       <div class="field"><label for="pw2">${t('auth.confirmPw')}</label><input class="input" id="pw2" type="password" required minlength="8" autocomplete="new-password" placeholder="${t('auth.pw2Ph')}"></div>
-      ${(S.geo.countries || []).length > 1 ? `<div class="field"><label for="country">${t('auth.country')}</label><select class="input" id="country">${countryOptions(S.geo.countries)}</select></div>` : ''}
+      ${(S.geo.countries || []).length > 1 ? `${countryPickerHtml('country', t('auth.country'))}` : ''}
       <div class="field" id="subfield" hidden><label for="subdiv">${t('auth.city')}</label><select class="input" id="subdiv"></select></div>
       <div class="geo-card" id="geocard">
         <div style="font-weight:700">${t('auth.where')}</div>
@@ -73,7 +73,7 @@ export async function renderRegister(root) {
   };
   $('#accept').onchange = (e) => { $('#regbtn').disabled = !e.target.checked; };
   const pickCountry = (keepSub) => {
-    const cc = $('#country')?.value || 'VN';
+    const cc = $('#country') ? $('#country').value : 'VN';
     const c = (S.geo.countries || []).find((x) => x.code === cc);
     const subs = cc === 'VN' ? [] : (c?.subdivisions || []);
     $('#geocard').hidden = cc !== 'VN';
@@ -81,13 +81,13 @@ export async function renderRegister(root) {
     if (!keepSub) $('#subdiv').innerHTML = subs.map((s) => `<option value="${s.code}">${esc(subLabel(s))}</option>`).join('');
     $('#subdiv').required = subs.length > 0;
     $('#cnote')?.remove();
-    if (cc !== 'VN') {
+    if (cc && cc !== 'VN') {
       const cname = c.names[getLang()] || c.name, sp = subs.find((s) => s.code === $('#subdiv').value);
       $('#subfield').insertAdjacentHTML('afterend', `<div class="small muted" id="cnote">${esc(sp ? t('auth.intlHint2', { c: cname, p: subLabel(sp) }) : t('auth.intlHint', { c: cname }))}</div>`);
     }
     $('#city').required = cc === 'VN';
   };
-  if ($('#country')) $('#country').onchange = () => pickCountry(false);
+  if ($('#country')) { initCountryPicker('country', S.geo.countries); $('#country').onchange = () => pickCountry(false); }
   $('#subdiv').onchange = () => pickCountry(true);
   $('#region').onchange = fillCities;
   $('#city').onchange = hint;
@@ -97,6 +97,7 @@ export async function renderRegister(root) {
   $('#rf').onsubmit = async (e) => {
     e.preventDefault();
     if ($('#pw').value !== $('#pw2').value) { $('#err').innerHTML = `<div class="error" role="alert">${t('auth.pwMismatch')}</div>`; $('#pw2').focus(); return; }
+    if ($('#country') && !$('#country').value) { $('#err').innerHTML = `<div class="error" role="alert">${t('auth.pickCountryErr')}</div>`; $('#country-q').focus(); return; }
     try {
       const r = await api('POST', '/auth/register', { email: $('#email').value, displayName: $('#dn').value, password: $('#pw').value, passwordConfirm: $('#pw2').value, acceptCommunity: $('#accept').checked, provinceId: Number($('#city').value), country: $('#country')?.value || 'VN', subdivision: $('#subfield').hidden ? undefined : $('#subdiv').value, language: getLang() });
       setToken(r.token);

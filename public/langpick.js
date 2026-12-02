@@ -9,7 +9,7 @@ export const langBar = () => `<div class="lang-bar" role="group" aria-label="${e
 export function applyLang(code, { remember = true } = {}) {
   if (!isLang(code)) return;
   const keep = {};
-  for (const id of ['email', 'dn', 'pw', 'pw2', 'region', 'city']) { const el = document.getElementById(id); if (el && el.value !== '') keep[id] = el.value; }
+  for (const id of ['email', 'dn', 'pw', 'pw2', 'country', 'subdiv', 'region', 'city']) { const el = document.getElementById(id); if (el && el.value !== '') keep[id] = el.value; }
   const acc = document.getElementById('accept')?.checked;
   setLang(code, remember);
   S.pendingForm = keep; S.pendingAccept = acc;
@@ -18,7 +18,7 @@ export function applyLang(code, { remember = true } = {}) {
 }
 export function restoreForm() {
   const keep = S.pendingForm; if (!keep) return;
-  for (const [id, v] of Object.entries(keep)) { const el = document.getElementById(id); if (el) { el.value = v; if (id === 'region') el.dispatchEvent(new Event('change')); } }
+  for (const [id, v] of Object.entries(keep)) { const el = document.getElementById(id); if (el) { el.value = v; if (id === 'region' || id === 'country') el.dispatchEvent(new Event('change')); } }
   if (keep.city) { const c = document.getElementById('city'); if (c) { c.value = keep.city; c.dispatchEvent(new Event('change')); } }
   if (S.pendingAccept) { const a = document.getElementById('accept'); if (a) { a.checked = true; a.dispatchEvent(new Event('change')); } }
   S.pendingForm = null; S.pendingAccept = undefined;

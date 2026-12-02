@@ -117,6 +117,49 @@ export const countryOptions = (list, selected) => {
   const sea = list.filter((c) => c.sea), rest = list.filter((c) => !c.sea).sort((a, b) => col.compare(nm(a), nm(b)));
   return rest.length ? `<optgroup label="${esc(t('geo.sea'))}">${sea.map(opt).join('')}</optgroup><optgroup label="${esc(t('geo.world'))}">${rest.map(opt).join('')}</optgroup>` : sea.map(opt).join('');
 };
+// Ô chọn quốc gia có tìm kiếm (gõ tên theo bất kỳ ngôn ngữ nào, không cần dấu). Giá trị nằm ở <input type="hidden" id="{id}">; đổi giá trị thì hidden bắn sự kiện "change".
+const fold = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').toLowerCase().trim();
+export const countryPickerHtml = (id, label) => `<div class="field"><label for="${id}-q">${esc(label)}</label><div class="combo" id="${id}-box">
+  <input class="input" id="${id}-q" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="${id}-list" autocomplete="off" spellcheck="false" placeholder="${esc(t('auth.selectCountry'))}">
+  <input type="hidden" id="${id}" value=""><ul class="combo-list" id="${id}-list" role="listbox" hidden></ul></div></div>`;
+export function initCountryPicker(id, list) {
+  const q = document.getElementById(`${id}-q`), hid = document.getElementById(id), ul = document.getElementById(`${id}-list`);
+  if (!q || !hid || !ul) return;
+  const L = getLang(), nm = (c) => c.names?.[L] || c.name;
+  const col = new Intl.Collator(LOCALE[L] || 'vi');
+  const sorted = [...list.filter((c) => c.sea), ...list.filter((c) => !c.sea).sort((a, b) => col.compare(nm(a), nm(b)))];
+  let shown = [], active = -1;
+  const label = () => { const c = list.find((x) => x.code === hid.value); q.value = c ? nm(c) : ''; };
+  const mark = () => {
+    ul.querySelectorAll('[role=option]').forEach((li, i) => { li.classList.toggle('on', i === active); li.setAttribute('aria-selected', String(i === active)); });
+    const cur = ul.querySelector('.on');
+    if (cur) { q.setAttribute('aria-activedescendant', cur.id); cur.scrollIntoView({ block: 'nearest' }); } else q.removeAttribute('aria-activedescendant');
+  };
+  const render = (term) => {
+    const f = fold(term);
+    shown = sorted.filter((c) => !f || fold(nm(c)).includes(f) || fold(c.name).includes(f) || Object.values(c.names || {}).some((n) => fold(n).includes(f)) || c.code.toLowerCase() === f);
+    active = shown.length ? Math.max(0, shown.findIndex((c) => c.code === hid.value)) : -1;
+    ul.innerHTML = shown.map((c, i) => `<li role="option" id="${id}-o${i}" data-code="${c.code}">${esc(nm(c))}</li>`).join('') || `<li class="combo-empty">${esc(t('auth.noCountry'))}</li>`;
+    mark();
+  };
+  const open = (term = '') => { render(term); ul.hidden = false; q.setAttribute('aria-expanded', 'true'); };
+  const close = () => { ul.hidden = true; q.setAttribute('aria-expanded', 'false'); q.removeAttribute('aria-activedescendant'); };
+  const pick = (code) => { hid.value = code; label(); close(); hid.dispatchEvent(new Event('change')); };
+  q.addEventListener('focus', () => { q.select(); open(''); });
+  q.addEventListener('click', () => { if (ul.hidden) open(''); });
+  q.addEventListener('input', () => open(q.value));
+  q.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (ul.hidden) open(q.value); else if (shown.length) { active = (active + (e.key === 'ArrowDown' ? 1 : -1) + shown.length) % shown.length; mark(); }
+    } else if (e.key === 'Enter') { if (!ul.hidden) { e.preventDefault(); if (shown[active]) pick(shown[active].code); } }
+    else if (e.key === 'Escape') { if (!ul.hidden) { e.stopPropagation(); close(); label(); } }
+  });
+  ul.addEventListener('mousedown', (e) => e.preventDefault()); // giữ focus ở ô gõ để bấm chọn không bị blur trước
+  ul.addEventListener('click', (e) => { const li = e.target.closest('[data-code]'); if (li) pick(li.dataset.code); });
+  q.addEventListener('blur', () => { close(); label(); });
+  hid.addEventListener('change', label); // giá trị được gán từ bên ngoài (khôi phục form sau khi đổi ngôn ngữ)
+}
 // Tên tỉnh/thành của nước ngoài Việt Nam theo ngôn ngữ (Thái Lan có tên tiếng Thái cho người dùng ไทย)
 export const subLabel = (s) => (getLang() === 'th' && s.th ? s.th : s.name);
 
