@@ -211,7 +211,11 @@ api.post(
 // ============================================================================
 const GUEST_TYPES = ['trend', 'country', 'region', 'province', 'topic'];
 const GUEST_MSG_LIMIT = 30;
-const guestLimit = (req, _res, next) => { rateLimit(`guest:${req.ip}`, 120, 60_000); next(); };
+// Phải đăng nhập mới xem được nội dung (từ 2026-12-02). Đặt GUEST_BROWSE=1 để mở lại chế độ khách xem nhóm công khai, Chủ đề nóng, Bản tin.
+const guestLimit = (req, _res, next) => {
+  if (process.env.GUEST_BROWSE !== '1') return next(new HttpError(401, 'Vui lòng đăng nhập'));
+  rateLimit(`guest:${req.ip}`, 120, 60_000); next();
+};
 // tin cho khách: chỉ tên + ảnh đại diện người đăng, không có id/online/vị trí
 function guestMsg(m, extra = {}) {
   const d = messageDto(m, null);

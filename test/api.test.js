@@ -9,6 +9,7 @@ process.env.AUTO_VERIFY = '1';
 process.env.PUSH_DRY_RUN = '1';
 process.env.HOT_MIN_HEARTS = '1'; // các test cũ chỉ cần 1 tim; ngưỡng thật (38) được kiểm tra riêng ở cuối
 process.env.FXTWITTER_BASE = 'https://fx.invalid'; // test không gọi mạng thật để lấy bài X (kết quả không phụ thuộc tốc độ mạng)
+process.env.GUEST_BROWSE = '1'; // các test cũ kiểm tra chế độ khách; test riêng bên dưới tắt nó để kiểm tra yêu cầu đăng nhập
 process.env.REGISTER_RATE_LIMIT = '1000';
 process.env.LOGIN_RATE_LIMIT = '1000';
 process.env.TREND_REVIEW = '1'; // các test cũ kiểm tra luồng duyệt bài Đẩy trend; mặc định thật là tự duyệt (test riêng ở cuối)
@@ -2998,4 +2999,15 @@ test('chủ đề: bản dịch tên/mô tả, tin chưa đọc và tin mới nh
   assert.equal(t.lastMsg.text, 'phim này hay quá');
   r = await call('GET', '/topics', null, b.token);
   assert.equal(r.data.topics.find((x) => x.id === id).unread, 0);
+});
+
+test('phải đăng nhập mới xem được nội dung: khách bị từ chối (401), đăng nhập thì vẫn xem bình thường', async () => {
+  process.env.GUEST_BROWSE = '0';
+  try {
+    for (const p of ['/public/groups', '/public/hot', '/public/news', '/public/topic-board?tab=hot', '/public/trend-tags', '/public/emoji']) {
+      assert.equal((await call('GET', p)).status, 401, p);
+    }
+    const u = await signup('canlogin', 1);
+    assert.equal((await call('GET', '/groups/mine', null, u.token)).status, 200);
+  } finally { process.env.GUEST_BROWSE = '1'; }
 });

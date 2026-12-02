@@ -10,7 +10,6 @@ import { renderHot } from './hot.js';
 import { renderMuayThai } from './muaythai.js';
 import { renderGames } from './games.js';
 import { renderPets } from './pets.js';
-import { routeGuest } from './guest.js';
 import { renderWelcome } from './welcome.js';
 import { renderTopics } from './topics.js';
 import { registerSW, syncPush, unsubscribeThisDevice } from './push.js';
@@ -105,8 +104,7 @@ async function route() {
   if (!S.token || !S.me) {
     if (r.name === 'register') return renderRegister(root);
     if (r.name === 'login') return renderLogin(root, r.query);
-    if (await routeGuest(root, r)) return; // khách: xem nhóm công khai, Chủ đề nóng, Bản tin
-    return go('#/login');
+    return go('#/login'); // chưa đăng nhập: chỉ thấy trang đăng nhập / đăng ký
   }
   if (r.name === 'explore' || r.name === 'g') return go(r.name === 'g' && r.arg ? `#/chat/${r.arg}` : '#/chat');
   if ($('#app.guest')) root.innerHTML = '';
