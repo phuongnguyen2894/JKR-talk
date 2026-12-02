@@ -228,27 +228,38 @@ function pinBarHtml() {
     ${C.group.canPin ? `<button type="button" class="icon-btn pin-x" data-act="unpin" aria-label="${tr('ch.unpin')}">${icon('x', 16)}</button>` : ''}</div>`;
 }
 const redrawPin = () => { const el = $('#pinbar'); if (el) el.innerHTML = pinBarHtml(); };
-// Dịch tin nhắn sang ngôn ngữ đang dùng; hiện dưới tin, bấm lần nữa để ẩn
+// Dịch tin nhắn sang ngôn ngữ đang dùng: bản dịch THAY chữ của tin (không hiện cạnh bản gốc); có dòng nhỏ "Đã dịch tự động · Xem bản gốc",
+// bấm Dịch lần nữa hoặc "Xem bản gốc" để trở lại chữ gốc
+const trOrig = new WeakMap(); // phần tử chữ của tin -> HTML gốc
+function untranslateMsg(row) {
+  const anchor = row.querySelector('.bubble, .text');
+  if (anchor && trOrig.has(anchor)) { anchor.innerHTML = trOrig.get(anchor); trOrig.delete(anchor); }
+  row.querySelector('.msg-tr')?.remove();
+  anchor?.classList.remove('tr-loading');
+}
 actions['tr-msg'] = async (el) => {
   const row = el.closest('.msg');
   closeMsgMenu();
   if (!row) return;
-  const old = row.querySelector('.msg-tr');
-  if (old) { old.remove(); return; }
   const anchor = row.querySelector('.bubble, .text');
   if (!anchor) return;
-  const box = document.createElement('div');
-  box.className = 'msg-tr tiny muted'; box.setAttribute('role', 'note');
-  box.textContent = tr('ch.translating');
-  anchor.insertAdjacentElement('afterend', box);
+  if (trOrig.has(anchor)) return untranslateMsg(row); // đang hiện bản dịch: bấm lại để về bản gốc
+  if (anchor.classList.contains('tr-loading')) return;
+  anchor.classList.add('tr-loading'); anchor.setAttribute('aria-busy', 'true');
   try {
     const r = await api('POST', `/messages/${el.dataset.id}/translate`, { lang: getLang() });
-    box.textContent = '';
-    const body = document.createElement('div'); body.className = 'msg-tr-body'; body.textContent = r.same ? tr('ch.trSame') : r.text;
-    const hide = document.createElement('button'); hide.type = 'button'; hide.className = 'link-btn'; hide.textContent = tr('ch.hideTr');
-    hide.onclick = () => box.remove();
-    box.append(body, hide);
-  } catch (e) { box.remove(); fail(e); }
+    if (r.same) { toast(tr('ch.trSame')); return; }
+    trOrig.set(anchor, anchor.innerHTML);
+    anchor.innerHTML = linkify(r.text, []);
+    const note = document.createElement('div');
+    note.className = 'msg-tr tiny muted'; note.setAttribute('role', 'note');
+    note.innerHTML = `${icon('globe', 13)}<span>${tr('news.autoTr')}</span>`;
+    const back = document.createElement('button'); back.type = 'button'; back.className = 'link-btn'; back.textContent = tr('news.viewOrig');
+    back.onclick = () => untranslateMsg(row);
+    note.append(back);
+    anchor.insertAdjacentElement('afterend', note);
+  } catch (e) { fail(e); }
+  finally { anchor.classList.remove('tr-loading'); anchor.removeAttribute('aria-busy'); }
 };
 actions['pin-msg'] = async (el) => {
   const id = Number(el.dataset.id);
