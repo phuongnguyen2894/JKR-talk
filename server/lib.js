@@ -136,6 +136,7 @@ export function selfUser(u) {
     coins: u.coins || 0,
     balance: Math.max(0, (u.coins || 0) - (u.coins_spent || 0) + (u.game_net || 0)),
     homeChangedAt: u.home_changed_at,
+    introPending: !u.intro_state && !u.is_super && (u.created_at || 0) > Date.now() - 7 * 86400_000, // mới đăng ký (7 ngày), chưa giới thiệu bản thân
   };
 }
 

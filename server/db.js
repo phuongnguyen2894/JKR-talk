@@ -298,6 +298,8 @@ try {
   db.exec('ALTER TABLE users ADD COLUMN share_location INTEGER NOT NULL DEFAULT 1');
   db.exec("INSERT INTO notifications (user_id, type, text, created_at) SELECT id, 'system', 'Bạn bè giờ có thể thấy tỉnh/thành và quốc gia của bạn. Muốn ẩn thì tắt trong Cài đặt tài khoản > Quyền riêng tư.', " + Date.now() + " FROM users WHERE status = 'active' AND role != 'admin'");
 } catch { /* đã có cột */ }
+// intro_state: lời giới thiệu bản thân sau khi đăng ký (NULL = chưa, 'sent' = đã gửi vào nhóm quốc gia, 'skipped' = bỏ qua)
+try { db.exec('ALTER TABLE users ADD COLUMN intro_state TEXT'); } catch { /* đã có cột */ }
 for (const c of ['coins_spent INTEGER NOT NULL DEFAULT 0', 'frame TEXT', 'name_color TEXT']) { try { db.exec(`ALTER TABLE users ADD COLUMN ${c}`); } catch { /* đã có cột */ } }
 db.exec(`
 CREATE TABLE IF NOT EXISTS user_items (

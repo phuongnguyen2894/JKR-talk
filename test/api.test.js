@@ -2903,6 +2903,24 @@ test('Chủ đề nóng: bài Admin được dịch tự động, người xem t
   assert.equal(vi.tr, undefined, 'đúng ngôn ngữ gốc thì không có bản dịch');
 });
 
+test('Giới thiệu bản thân sau khi đăng ký: gửi một lần vào nhóm quốc gia, trả về nhóm để chuyển tới', async () => {
+  const { db } = await import('../server/db.js');
+  const u = await signup('introme', 1);
+  const me = await call('GET', '/me', null, u.token);
+  assert.equal(me.data.user.introPending, true);
+  assert.equal((await call('POST', '/me/intro', { body: 'hi' }, u.token)).status, 400, 'quá ngắn');
+  const r = await call('POST', '/me/intro', { body: 'Xin chào cả nhà! Mình ở Hà Nội, fan LingOrm được 2 năm' }, u.token);
+  assert.equal(r.status, 201, JSON.stringify(r.data));
+  const g = db.prepare('SELECT type, key FROM groups WHERE id = ?').get(r.data.groupId);
+  assert.deepEqual({ ...g }, { type: 'country', key: 'VN' });
+  assert.equal(db.prepare('SELECT user_id, body FROM messages WHERE id = ?').get(r.data.message.id).user_id, u.id);
+  assert.equal((await call('GET', '/me', null, u.token)).data.user.introPending, false);
+  assert.equal((await call('POST', '/me/intro', { body: 'Gửi lần nữa nhé mọi người' }, u.token)).status, 409, 'chỉ một lần');
+  const v = await signup('introskip', 1);
+  assert.equal((await call('POST', '/me/intro', { skip: true }, v.token)).status, 200);
+  assert.equal((await call('GET', '/me', null, v.token)).data.user.introPending, false);
+});
+
 test('Nút "Dịch tất cả bài chưa dịch": xếp hàng mọi bài chưa dịch (kể cả bài cũ hơn 60 ngày), không xếp trùng', async () => {
   const adm = (await call('POST', '/auth/login', { email: 'admin@jkr.local', password: 'admin12345' })).data;
   const { db } = await import('../server/db.js');

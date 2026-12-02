@@ -15,7 +15,7 @@ import { renderWelcome } from './welcome.js';
 import { renderTopics } from './topics.js';
 import { registerSW, syncPush, unsubscribeThisDevice } from './push.js';
 import { renderBugs } from './bugs.js';
-import { initLang, setLang, t } from './i18n.js';
+import { initLang, setLang, t, getLang } from './i18n.js';
 import { renderLogin, renderRegister, renderDiscover, renderNews, renderSettings, renderAdmin, renderTools } from './pages.js';
 
 const root = $('#root');
@@ -228,14 +228,46 @@ async function boot() {
     }
     if (shared && S.me?.role === 'admin') await sendShared(shared); // chia sẻ một chạm: tạm chỉ Admin
     root.innerHTML = '';
-    route();
-    showLevelUp(meRes.levelUp);
+    await route();
+    if (S.me.introPending) showIntro(); else showLevelUp(meRes.levelUp);
     startTracking(); // người dùng đã đăng ký (hoặc vừa đăng nhập từ trình duyệt từng là khách)
   } catch (e) {
     if (S.token) { setToken(null); S.me = null; }
     startTracking();
     route();
   }
+}
+// Sau khi đăng ký: gợi ý viết lời giới thiệu bản thân, gửi vào nhóm quốc gia rồi đưa người dùng tới nhóm đó.
+// Đóng hộp (bấm ra ngoài / Esc) thì lần mở app sau hỏi lại; bấm Bỏ qua thì không hỏi nữa.
+function showIntro() {
+  const loc = S.me.location || {};
+  const city = loc.provinceNames?.[getLang()] || loc.province || loc.countryNames?.[getLang()] || loc.country || '___';
+  const g = S.groups.find((x) => x.type === 'country');
+  const m = openModal(`<form id="introf" class="col"><h2>${t('in.title')}</h2>
+    ${g ? `<p class="small">${t('in.lead', { g: esc(g.name) })}</p>` : ''}
+    <div class="small muted">${t('in.tips')}<ul style="margin:4px 0 0;padding-left:20px"><li>📍 ${t('in.tipCity')}</li><li>💜 ${t('in.tipFan')}</li><li>✨ ${t('in.tipMore')}</li></ul></div>
+    <div class="field"><label for="intro-in">${t('in.label')}</label><textarea class="input" id="intro-in" rows="5" maxlength="1000">${esc(t('in.tpl', { u: S.me.displayName, c: city }))}</textarea></div>
+    <div id="intro-err"></div>
+    <div class="btns"><button type="button" class="btn" id="intro-skip">${t('in.skip')}</button><button type="submit" class="btn primary">${t('in.send')}</button></div></form>`);
+  const ta = $('#intro-in', m);
+  // con trỏ đặt sẵn ở chỗ trống đầu tiên
+  const pick = () => { const i = ta.value.indexOf('___'); ta.focus(); if (i >= 0) ta.setSelectionRange(i, i + 3); return i >= 0; };
+  pick();
+  $('#intro-skip', m).onclick = async () => {
+    try { await api('POST', '/me/intro', { skip: true }); S.me.introPending = false; closeModal(); } catch (e) { fail(e); }
+  };
+  $('#introf', m).onsubmit = async (e) => {
+    e.preventDefault();
+    if (pick()) { $('#intro-err', m).innerHTML = `<div class="error" role="alert">${t('in.blank')}</div>`; return; }
+    const btn = $('button[type=submit]', m); btn.disabled = true;
+    try {
+      const r = await api('POST', '/me/intro', { body: ta.value });
+      S.me.introPending = false;
+      closeModal();
+      toast(t('in.sent'));
+      go(`#/chat/${r.groupId}`);
+    } catch (er) { btn.disabled = false; $('#intro-err', m).innerHTML = `<div class="error" role="alert">${esc(er.message)}</div>`; }
+  };
 }
 async function logout(silent) {
   if (!silent) await unsubscribeThisDevice().catch(() => {}); // thiết bị này thôi nhận thông báo của tài khoản cũ

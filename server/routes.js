@@ -375,6 +375,26 @@ api.post('/me/appearance', wrap((req, res) => {
   if (r.error) throw bad(r.error);
   res.json({ user: selfUser(getUser(req.user.id)) });
 }));
+// Giới thiệu bản thân sau khi đăng ký: gửi một lần vào nhóm quốc gia của người dùng (hoặc bỏ qua)
+api.post('/me/intro', wrap((req, res) => {
+  const u = getUser(req.user.id);
+  if (u.intro_state) throw new HttpError(409, 'Bạn đã giới thiệu bản thân rồi');
+  if (req.body.skip === true) {
+    db.prepare("UPDATE users SET intro_state = 'skipped' WHERE id = ?").run(u.id);
+    return res.json({ ok: true });
+  }
+  const body = str(req.body.body, 1000);
+  if (body.length < 5) throw bad('Hãy viết vài dòng giới thiệu bản thân');
+  const g = db.prepare("SELECT * FROM groups WHERE type = 'country' AND key = ?").get(u.country || COUNTRY.code);
+  if (!g || !getMember(g.id, u.id)) throw bad('Không tìm thấy nhóm quốc gia của bạn');
+  const r = db.prepare('INSERT INTO messages (group_id, user_id, body, created_at) VALUES (?,?,?,?)').run(g.id, u.id, body, now());
+  db.prepare("UPDATE users SET intro_state = 'sent' WHERE id = ?").run(u.id);
+  const dto = messageDto(db.prepare('SELECT * FROM messages WHERE id = ?').get(r.lastInsertRowid), u.id);
+  hub.sendMany(memberIds(g.id), { type: 'message', message: dto });
+  res.status(201).json({ groupId: g.id, message: dto });
+  touchDaily(u.id);
+  onMessage(req.user, g, dto, null);
+}));
 api.post('/me/level-seen', wrap((req, res) => {
   db.prepare('UPDATE users SET lvl_seen = lvl WHERE id = ?').run(req.user.id);
   res.json({ ok: true });
