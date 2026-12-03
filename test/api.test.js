@@ -3284,3 +3284,18 @@ test('dịch tin nhắn theo yêu cầu: có khoá Groq thì dùng Groq trước
     if (keepR === undefined) delete process.env.GROQ_API_KEY; else process.env.GROQ_API_KEY = keepR;
   }
 });
+
+test('Admin hệ thống xóa được tin của người khác trong nhóm Toàn cầu và Đẩy trend; người thường thì không', async () => {
+  const { globalGroupId, trendGroupId } = await import('../server/db.js');
+  const adm = (await call('POST', '/auth/login', { email: 'admin@jkr.local', password: 'admin12345' })).data;
+  const a = await signup('delA', 1), b = await signup('delB', 1);
+  for (const gid of [globalGroupId(), trendGroupId()]) {
+    const r = await call('POST', `/groups/${gid}/messages`, { body: 'tin cần xóa https://x.com/a/status/1' }, a.token);
+    let msg = r.data.message;
+    if (r.data.pending) msg = (await call('POST', `/trend/submissions/${r.data.submission.id}/approve`, {}, adm.token)).data; // Đẩy trend: Admin duyệt trước
+    const mid = msg?.id || msg?.messageId;
+    assert.ok(mid, JSON.stringify(r.data));
+    assert.equal((await call('DELETE', `/messages/${mid}`, { reason: 'x' }, b.token)).status, 403);
+    assert.equal((await call('DELETE', `/messages/${mid}`, { reason: 'Spam' }, adm.token)).status, 200);
+  }
+});

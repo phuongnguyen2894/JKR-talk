@@ -413,7 +413,8 @@ const mentionsOf = (m) => (m.mentionAll ? [...(m.mentions || []), EVERYONE] : m.
 
 // ---- hiển thị tin nhắn ---------------------------------------------------------
 const mine = (m) => m.user.id === S.me.id;
-const canDelete = (m) => !m.deleted && (mine(m) || canModerate(C.group));
+// Admin hệ thống xóa được tin của người khác ở mọi nhóm trừ nhóm riêng và tin nhắn riêng (cả Toàn cầu, Đẩy trend), giống máy chủ
+const canDelete = (m) => !m.deleted && (mine(m) || canModerate(C.group) || (S.me.role === 'admin' && !['private', 'dm'].includes(C.group.type)));
 
 const safeHref = (u) => (/^https?:\/\//i.test(u) ? u : '#');
 export function previewHtml(p) {
