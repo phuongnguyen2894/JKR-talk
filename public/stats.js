@@ -102,6 +102,20 @@ export async function renderStats(body, d = days) {
       <div class="stat-grid">${tile(fmt(lv.online.total), 'Người đang online', 'khách và người dùng đã đăng ký')}${tile(fmt(lv.online.users), 'Đã đăng ký')}${tile(fmt(lv.online.guests), 'Khách')}</div>
       ${livePages.length ? `<div class="h2" style="margin:8px 0 0">Số người đang xem từng trang</div><div class="stat-table" role="table" aria-label="Số người đang xem từng trang">${livePages.map(([p, n]) => `<div class="stat-row" role="row"><span role="cell">${esc(PAGE_NAMES[p] || p)}</span><b role="cell">${fmt(n)}</b></div>`).join('')}</div>` : '<p class="small muted">Chưa có ai đang xem trang nào.</p>'}
       <p class="tiny muted">Tính người xem trong 45 giây gần nhất (đóng tab hoặc ẩn tab thì rời khỏi số này). "Đã đăng ký" gồm cả người đang mở app ở chế độ nền. Số này không lưu lại và tự làm mới khi bạn tải lại trang Thống kê.</p></section>` : '';
+  const cv = raw.conversion;
+  const convBlock = cv ? `<section class="card col"><div class="h2" style="margin:0">Chuyển đổi: khách tạo tài khoản</div>
+      <div class="stat-grid">
+        ${tile(fpct(cv.summary.rate), `Tỉ lệ chuyển đổi (${days} ngày)`, `${fmt(cv.summary.registered)} / ${fmt(cv.summary.guests - cv.summary.loggedIn)} khách đã tạo tài khoản`)}
+        ${tile(fpct(cv.summary.today), 'Tỉ lệ chuyển đổi hôm nay', `${fmt(cv.summary.todayRegistered)} / ${fmt(cv.summary.todayGuests)} khách mới hôm nay`)}
+        ${tile(fmt(cv.summary.guests), 'Khách mới', `lần đầu vào app trong ${days} ngày`)}
+        ${tile(fmt(cv.summary.loggedIn), 'Khách đăng nhập tài khoản cũ', 'không tính vào chuyển đổi')}
+      </div>
+      <div class="h2" style="margin:8px 0 0">Tỉ lệ chuyển đổi theo ngày khách vào lần đầu</div>${bars(cv.series, 'rate', { label: 'Tỉ lệ chuyển đổi mỗi ngày', fmtVal: fpct })}
+      <details><summary class="small">Số liệu theo ngày</summary><div class="stat-table" role="table" aria-label="Chuyển đổi theo ngày">
+        <div class="stat-row head" role="row"><span role="columnheader">Ngày</span><span role="columnheader">Khách</span><span role="columnheader">Đăng ký</span><span role="columnheader">Tỉ lệ</span></div>
+        ${[...cv.series].reverse().filter((x) => x.guests).map((x) => `<div class="stat-row" role="row"><span role="cell">${dm(x.day)}</span><b role="cell">${fmt(x.guests)}</b><span role="cell">${fmt(x.registered)}</span><span role="cell">${fpct(x.rate)}</span></div>`).join('') || '<p class="small muted" style="margin:0">Chưa có dữ liệu.</p>'}
+      </div></details>
+      <p class="tiny muted" style="margin:0">Tính theo người: một người dùng nhiều trình duyệt (ví dụ Safari và app trên màn hình chính iPhone) chỉ tính một lần khi đã đăng nhập. Khách được tính vào ngày đầu tiên vào app; "đăng ký" là tạo tài khoản từ ngày đó trở đi, kể cả những ngày sau. Khách chưa đăng ký mà dùng nhiều trình duyệt có thể bị đếm nhiều lần.</p></section>` : '';
   const rt = raw.retention;
   const rp = (v, cnt) => (v == null ? '<span class="muted">—</span>' : `${fpct(v)}${cnt != null ? ` <span class="tiny muted">(${cnt})</span>` : ''}`);
   const retBlock = rt ? `<section class="card col"><div class="h2" style="margin:0">Tỉ lệ quay lại sau khi tạo tài khoản</div>
@@ -116,7 +130,7 @@ export async function renderStats(body, d = days) {
         ${rt.cohorts.map((c) => `<div class="stat-row d5" role="row"><span role="cell">${dm(c.day)}</span><b role="cell">${fmt(c.accounts)}</b><span role="cell">${rp(c.d1)}</span><span role="cell">${rp(c.w7)}</span><span role="cell">${rp(c.w30)}</span></div>`).join('') || '<p class="small muted" style="margin:0">Chưa có tài khoản mới trong khoảng này.</p>'}
       </div>
       <p class="tiny muted" style="margin:0">Tính các tài khoản tạo trong ${days} ngày qua (từ ${esc(dm(rt.since))}). "Quay lại" = có mở app vào một ngày sau ngày tạo tài khoản (giờ Việt Nam). D1 là đúng ngày hôm sau; "7 ngày" và "30 ngày" là có quay lại ít nhất một lần trong khoảng đó. Dấu — là chưa đủ ngày để tính.</p></section>` : '';
-  body.innerHTML = `${liveBlock}${signupBlock}${retBlock}${comparison}
+  body.innerHTML = `${liveBlock}${signupBlock}${convBlock}${retBlock}${comparison}
     <div class="pillnav" role="group" aria-label="Xem số liệu của">${Object.entries(SEG_NAMES).map(([k, n]) => `<button data-seg="${k}" aria-pressed="${seg === k}">${n}</button>`).join('')}</div>
     <div class="pillnav" role="group" aria-label="Khoảng thời gian">${[7, 30, 90].map((n) => `<button data-sd="${n}" aria-pressed="${days === n}">${n} ngày</button>`).join('')}</div>
     <div class="stat-grid">

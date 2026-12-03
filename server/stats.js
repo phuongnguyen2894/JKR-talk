@@ -186,8 +186,34 @@ export function statsReport(days = 30) {
       d1: rate(c.d1, c.d1n), d1Count: c.d1, w7: rate(c.w7, c.w7n), w7Count: c.w7, w30: rate(c.w30, c.w30n), w30Count: c.w30, any: rate(c.any, c.anyn), anyCount: c.any,
     })),
   };
+  // Chuyển đổi: khách (theo người: các mã khách cùng nối vào một tài khoản tính là một người) lần đầu vào app trong khoảng xem,
+  // bao nhiêu người tạo tài khoản (tài khoản tạo từ ngày lần đầu làm khách trở đi). Khách đăng nhập tài khoản cũ tính riêng.
+  const userCreated = new Map(db.prepare('SELECT id, created_at FROM users').all().map((u) => [u.id, dayOf(u.created_at)]));
+  const persons = new Map();
+  for (const r of db.prepare("SELECT actor, MIN(day) d FROM stat_actors WHERE kind = 'g' GROUP BY actor").all()) {
+    const uid = links.has(r.actor) ? Number(links.get(r.actor)) : null;
+    const key = uid ? `u${uid}` : `g${r.actor}`;
+    const cur = persons.get(key);
+    if (!cur || r.d < cur.d) persons.set(key, { d: r.d, uid });
+  }
+  const convBy = {};
+  const conv = { guests: 0, registered: 0, loggedIn: 0 };
+  for (const p of persons.values()) {
+    if (p.d < from || p.d > today) continue;
+    const b = (convBy[p.d] ||= { guests: 0, registered: 0, loggedIn: 0 });
+    b.guests++; conv.guests++;
+    if (p.uid) {
+      const c = userCreated.get(p.uid);
+      if (c && c >= p.d) { b.registered++; conv.registered++; } else { b.loggedIn++; conv.loggedIn++; }
+    }
+  }
+  const convRate = (b) => { const n = b.guests - b.loggedIn; return n > 0 ? Math.round((b.registered / n) * 1000) / 10 : 0; };
+  const conversion = {
+    summary: { ...conv, rate: convRate(conv), today: convBy[today] ? convRate(convBy[today]) : 0, todayGuests: convBy[today]?.guests || 0, todayRegistered: convBy[today]?.registered || 0 },
+    series: list.map((d) => ({ day: d, guests: convBy[d]?.guests || 0, registered: convBy[d]?.registered || 0, loggedIn: convBy[d]?.loggedIn || 0, rate: convBy[d] ? convRate(convBy[d]) : 0 })),
+  };
   return {
-    days, from, today: list[list.length - 1], totalUsers, trackedSince, segments, signups: signupStats, retention,
+    days, from, today: list[list.length - 1], totalUsers, trackedSince, segments, signups: signupStats, retention, conversion,
     // giữ các trường cũ (số liệu tổng hợp) để bản giao diện cũ đang mở chưa tải lại vẫn hiển thị được
     ...segments.all, summary: { ...segments.all.summary, totalUsers, trackedSince },
   };

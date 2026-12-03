@@ -1924,6 +1924,15 @@ test('thống kê: ghi lượt xem và thời gian của người dùng và khá
     const today = rt.cohorts.find((x) => x.day === dayOf());
     assert.ok(!today || today.d1 === null, 'tài khoản tạo hôm nay chưa tính D1');
   }
+  // chuyển đổi: hôm nay khách G1, G2 chưa đăng ký; GC đăng nhập thành C (C tạo hôm nay → đăng ký mới)
+  {
+    const cv = (await call('GET', '/admin/stats?days=7', null, adm.token)).data.conversion;
+    const t = cv.series[cv.series.length - 1];
+    assert.equal(t.guests, 3);
+    assert.equal(t.registered, 1);
+    assert.equal(t.rate, 33.3);
+    assert.equal(cv.summary.today, 33.3);
+  }
 });
 
 test('Đẩy trend: người dùng dưới cấp 3 gửi bài chờ admin duyệt; cấp 3 trở lên đăng thẳng', async () => {
