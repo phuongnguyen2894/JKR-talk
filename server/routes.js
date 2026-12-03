@@ -1702,39 +1702,36 @@ api.delete('/admin/emoji/:id', adminOnly, wrap((req, res) => {
   res.json({ ok: true });
 }));
 
-// ---- Lời chào khi mở app: Admin cấu hình lời chúc (từ Ling, Orm hoặc cả hai) kèm ảnh; mỗi lần mở app hiện ngẫu nhiên một lời -------
+// ---- Lời chào khi mở app: Admin cấu hình lời chúc ; ảnh lấy từ kho ảnh chung; mỗi lần hiện chọn ngẫu nhiên một lời và một ảnh -------
 db.exec(`CREATE TABLE IF NOT EXISTS greetings (
   id INTEGER PRIMARY KEY AUTOINCREMENT, who TEXT NOT NULL DEFAULT 'both', occasion TEXT NOT NULL DEFAULT 'any', text TEXT NOT NULL, texts TEXT,
   image_url TEXT, active INTEGER NOT NULL DEFAULT 1, created_by INTEGER, created_at INTEGER NOT NULL)`);
-const GREETING_WHO = ['ling', 'orm', 'both'];
+db.exec(`CREATE TABLE IF NOT EXISTS greeting_images (id INTEGER PRIMARY KEY AUTOINCREMENT, url TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL)`);
 const GREETING_OCC = ['any', 'morning', 'noon', 'afternoon', 'evening', 'weekend'];
-const greetingDto = (g) => ({ id: g.id, who: g.who, occasion: g.occasion, text: g.text, imageUrl: g.image_url || null, active: !!g.active, langs: Object.keys(JSON.parse(g.texts || '{}')).length + 1, createdAt: g.created_at });
+const greetingDto = (g) => ({ id: g.id, occasion: g.occasion, text: g.text, active: !!g.active, langs: Object.keys(JSON.parse(g.texts || '{}')).length, createdAt: g.created_at });
 function greetingFields(b, cur = {}) {
-  const who = b.who === undefined ? cur.who || 'both' : String(b.who);
-  if (!GREETING_WHO.includes(who)) throw bad('Người gửi lời chào không hợp lệ');
   const occasion = b.occasion === undefined ? cur.occasion || 'any' : String(b.occasion);
   if (!GREETING_OCC.includes(occasion)) throw bad('Dịp không hợp lệ');
   const text = b.text === undefined ? cur.text || '' : str(b.text, 400);
   if (text.length < 2) throw bad('Hãy viết lời chào (ít nhất 2 ký tự)');
-  const image = b.imageUrl === undefined ? cur.image_url || null : b.imageUrl ? checkUploadUrl(b.imageUrl) : null;
-  return { who, occasion, text, image };
+  return { occasion, text };
 }
 // dịch sẵn sang các ngôn ngữ còn lại lúc lưu (nền), để lúc mở app không phải chờ
 async function translateGreeting(id) {
   const g = db.prepare('SELECT * FROM greetings WHERE id = ?').get(id);
   if (!g || !aiReady()) return;
   const texts = {};
-  for (const lang of ['en', 'th', 'zh', 'es', 'pt']) {
+  for (const lang of ['vi', 'en', 'th', 'zh', 'es', 'pt']) { // cả tiếng Việt: lời có thể được viết bằng ngôn ngữ nào cũng được
     try { const r = await translateText(g.text, lang); if (r?.text) texts[lang] = r.text; } catch (e) { console.error('[dịch lời chào]', lang, e.message); }
   }
   db.prepare('UPDATE greetings SET texts = ? WHERE id = ? AND text = ?').run(JSON.stringify(texts), id, g.text);
 }
 api.get('/admin/greetings', adminOnly, wrap((_req, res) => {
-  res.json({ greetings: db.prepare('SELECT * FROM greetings ORDER BY id DESC').all().map(greetingDto), ai: aiReady() });
+  res.json({ greetings: db.prepare('SELECT * FROM greetings ORDER BY id DESC').all().map(greetingDto), images: db.prepare('SELECT id, url, active FROM greeting_images ORDER BY id DESC').all().map((i) => ({ id: i.id, url: i.url, active: !!i.active })), ai: aiReady() });
 }));
 api.post('/admin/greetings', adminOnly, wrap((req, res) => {
   const f = greetingFields(req.body || {});
-  const r = db.prepare('INSERT INTO greetings (who, occasion, text, image_url, active, created_by, created_at) VALUES (?,?,?,?,?,?,?)').run(f.who, f.occasion, f.text, f.image, req.body.active === false ? 0 : 1, req.user.id, now());
+  const r = db.prepare('INSERT INTO greetings (occasion, text, active, created_by, created_at) VALUES (?,?,?,?,?)').run(f.occasion, f.text, req.body.active === false ? 0 : 1, req.user.id, now());
   log(req.user.id, 'add_greeting', { reason: f.text.slice(0, 60) });
   translateGreeting(Number(r.lastInsertRowid)).catch(() => {});
   res.status(201).json({ greeting: greetingDto(db.prepare('SELECT * FROM greetings WHERE id = ?').get(r.lastInsertRowid)) });
@@ -1745,7 +1742,7 @@ api.patch('/admin/greetings/:id', adminOnly, wrap((req, res) => {
   const f = greetingFields(req.body || {}, g);
   const active = req.body.active === undefined ? g.active : req.body.active ? 1 : 0;
   const changed = f.text !== g.text;
-  db.prepare('UPDATE greetings SET who = ?, occasion = ?, text = ?, image_url = ?, active = ?, texts = ? WHERE id = ?').run(f.who, f.occasion, f.text, f.image, active, changed ? null : g.texts, g.id);
+  db.prepare('UPDATE greetings SET occasion = ?, text = ?, active = ?, texts = ? WHERE id = ?').run(f.occasion, f.text, active, changed ? null : g.texts, g.id);
   if (changed) translateGreeting(g.id).catch(() => {});
   res.json({ greeting: greetingDto(db.prepare('SELECT * FROM greetings WHERE id = ?').get(g.id)) });
 }));
@@ -1755,18 +1752,31 @@ api.delete('/admin/greetings/:id', adminOnly, wrap((req, res) => {
   db.prepare('DELETE FROM greetings WHERE id = ?').run(g.id);
   res.json({ ok: true });
 }));
+// Kho ảnh chung của lời chào
+api.post('/admin/greeting-images', adminOnly, wrap((req, res) => {
+  const url = checkUploadUrl(req.body?.imageUrl);
+  if (db.prepare('SELECT COUNT(*) c FROM greeting_images').get().c >= 100) throw bad('Kho ảnh tối đa 100 ảnh');
+  const r = db.prepare('INSERT INTO greeting_images (url, active, created_at) VALUES (?,1,?)').run(url, now());
+  res.status(201).json({ image: { id: Number(r.lastInsertRowid), url, active: true } });
+}));
+api.patch('/admin/greeting-images/:id', adminOnly, wrap((req, res) => {
+  db.prepare('UPDATE greeting_images SET active = ? WHERE id = ?').run(req.body?.active ? 1 : 0, int(req.params.id));
+  res.json({ ok: true });
+}));
+api.delete('/admin/greeting-images/:id', adminOnly, wrap((req, res) => {
+  db.prepare('DELETE FROM greeting_images WHERE id = ?').run(int(req.params.id));
+  res.json({ ok: true });
+}));
 // Admin: nhờ AI soạn bản nháp (không lưu, Admin duyệt rồi mới thêm)
 api.post('/admin/greetings/draft', adminOnly, wrap(async (req, res) => {
   rateLimit(`gdraft:${req.user.id}`, 10, 60_000);
   if (!aiReady()) throw new HttpError(503, 'Chưa cấu hình khoá AI');
-  const who = GREETING_WHO.includes(req.body.who) ? req.body.who : 'both';
   const occ = GREETING_OCC.includes(req.body.occasion) ? req.body.occasion : 'any';
   const tone = str(req.body.tone, 40) || 'dễ thương';
   const n = Math.min(Math.max(int(req.body.count) || 10, 1), 15);
-  const whoTxt = { ling: 'Ling', orm: 'Orm', both: 'Ling và Orm (cặp đôi LingOrm)' }[who];
   const occTxt = { any: 'bất kỳ lúc nào trong ngày', morning: 'buổi sáng', noon: 'buổi trưa', afternoon: 'buổi chiều', evening: 'buổi tối', weekend: 'cuối tuần' }[occ];
   const prompt = [
-    `Viết ${n} lời chào ngắn bằng tiếng Việt gửi tới fan của LingOrm khi họ mở app, như thể lời chúc dành cho fan từ ${whoTxt}.`,
+    `Viết ${n} lời chào ngắn bằng tiếng Việt gửi tới fan của LingOrm khi họ mở app, như thể lời chúc dành cho fan từ Ling và Orm (cặp đôi LingOrm).`,
     `Thời điểm: ${occTxt}. Giọng điệu: ${tone}.`,
     'Mỗi lời 1 đến 2 câu, tối đa 140 ký tự, thân thiện, tích cực, không hứa hẹn gặp mặt hay thông tin thật về đời tư, không nhắc tên người dùng, không dùng emoji, không lặp ý.',
     'Chỉ trả về JSON: {"greetings":["...","..."]}',
@@ -1798,8 +1808,10 @@ api.get('/greeting', wrap((req, res) => {
   const g = pool[Math.floor(Math.random() * pool.length)];
   const lang = isLang(req.user.language) ? req.user.language : 'vi';
   let text = g.text;
-  if (lang !== 'vi') { try { text = JSON.parse(g.texts || '{}')[lang] || g.text; } catch { /* dùng bản gốc */ } }
-  res.json({ greeting: { id: g.id, who: g.who, text, imageUrl: g.image_url || null } });
+  try { text = JSON.parse(g.texts || '{}')[lang] || g.text; } catch { /* dùng bản gốc */ } // đúng ngôn ngữ người dùng cài đặt; chưa dịch xong thì dùng chữ gốc
+  const imgs = db.prepare('SELECT url FROM greeting_images WHERE active = 1').all(); // ảnh ngẫu nhiên từ kho chung mỗi lần hiện
+  const img = imgs.length ? imgs[Math.floor(Math.random() * imgs.length)].url : null;
+  res.json({ greeting: { id: g.id, text, imageUrl: img } });
 }));
 
 // Chủ đề nóng: 38 tin nhắn nhận được nhiều tim nhất trong 24 giờ qua, ở các group công khai
