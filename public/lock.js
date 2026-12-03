@@ -1,3 +1,5 @@
+// phông chữ tải sau khi trang đã hiện màn hình chờ (không chặn lần vẽ đầu tiên)
+(function () { var f = document.getElementById("gfont"); if (f) document.addEventListener("DOMContentLoaded", function () { f.media = "all"; }); })();
 // Khóa giao diện: không phóng to/thu nhỏ, không kéo ngang (iOS Safari bỏ qua user-scalable=no nên cần chặn bằng JS)
 (() => {
   // màn hình chờ: sau 12 giây mà app chưa vẽ xong (mạng chậm / tải lỗi) thì hiện nút Tải lại

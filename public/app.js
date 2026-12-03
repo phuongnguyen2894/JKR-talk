@@ -159,7 +159,7 @@ let ws, wsTimer, wsTries = 0;
 function connectWs() {
   clearTimeout(wsTimer);
   if (!S.token) return;
-  ws?.close();
+  if (ws) { ws.onclose = null; ws.close(); } // đóng kết nối cũ mà không kích hoạt nối lại lần nữa
   ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?token=${encodeURIComponent(S.token)}`);
   ws.onopen = () => { if (wsTries) { refreshGroups().catch(() => {}); } wsTries = 0; };
   ws.onmessage = (e) => {
@@ -225,14 +225,16 @@ async function boot() {
     // và mỗi phút một lần khi đang mở
     if (!S._unreadSync) {
       S._unreadSync = true;
-      let lastSync = Date.now();
+      let lastSync = Date.now(), hiddenAt = 0;
       const sync = () => {
         if (document.hidden || !S.token || !S.me || Date.now() - lastSync < 5000) return;
         lastSync = Date.now();
+        // app nằm ở nền lâu: kết nối realtime thường đã chết dù trông vẫn mở (nhất là trên iPhone) → nối lại
+        if (!ws || ws.readyState > 1 || (hiddenAt && Date.now() - hiddenAt > 20000)) connectWs();
+        hiddenAt = 0;
         refreshGroups().catch(() => {});
-        if (!ws || ws.readyState > 1) connectWs();
       };
-      document.addEventListener('visibilitychange', sync);
+      document.addEventListener('visibilitychange', () => { if (document.hidden) hiddenAt = Date.now(); else sync(); });
       window.addEventListener('focus', sync);
       window.addEventListener('pageshow', sync);
       setInterval(sync, 60000);

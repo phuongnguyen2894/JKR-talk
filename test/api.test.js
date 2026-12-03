@@ -2968,6 +2968,16 @@ test('Tài khoản Ward tự thả tim tím vào bài giới thiệu mới (cả
   db.prepare("UPDATE users SET display_name = 'wardacct' WHERE id = ?").run(w.id);
 });
 
+test('Bài giới thiệu mới trong nhóm Toàn cầu tính là tin chưa đọc của người khác', async () => {
+  const a = await signup('unreadA', 1);
+  const gl = (await call('GET', '/groups/mine', null, a.token)).data.groups.find((g) => g.type === 'global');
+  await call('POST', `/groups/${gl.id}/read`, null, a.token);
+  assert.equal((await call('GET', '/groups/mine', null, a.token)).data.groups.find((g) => g.type === 'global').unread, 0);
+  const b = await signup('unreadB', 1);
+  assert.equal((await call('POST', '/me/intro', { body: 'Oi, pessoal! Eu sou Lais e moro em Brasil' }, b.token)).status, 201);
+  assert.equal((await call('GET', '/groups/mine', null, a.token)).data.groups.find((g) => g.type === 'global').unread, 1);
+});
+
 test('Lời chào khi mở app: Admin cấu hình, người dùng nhận đúng dịp và đúng ngôn ngữ', async () => {
   const adm = (await call('POST', '/auth/login', { email: 'admin@jkr.local', password: 'admin12345' })).data;
   const { db } = await import('../server/db.js');
