@@ -1402,6 +1402,7 @@ const postMessage = wrap((req, res) => {
     const imageUrls = [...new Set(rawImgs.map(checkUploadUrl))];
     const imageUrl = imageUrls[0] || null;
     if (!body && !imageUrl) throw bad('Tin nhắn trống');
+    if (g.type === 'trend' && !firstUrl(body) && !isSystemAdmin(req.user.id)) throw bad('Đẩy trend chỉ nhận tin có link bài đăng. Muốn trò chuyện, hãy nhắn ở nhóm khác'); // Đẩy trend: tin chỉ có chữ/ảnh, không có link thì không nhận
     const needsApproval = g.type === 'trend' && !canPostTrend(req.user.id); // dưới cấp Tím Mộng Mơ: bài chờ admin duyệt
     if (g.type === 'trend' && duplicateTrendLink(body)) throw new HttpError(409, `Link này đã có trong Đẩy trend. Tin trong Đẩy trend chỉ tồn tại ${TREND_LINK_HOURS} giờ, hết hạn mới gửi lại được.`);
     if (PUBLIC_TYPES.includes(g.type) && !m.rules_ack) throw forbidden('Bạn cần xác nhận đã đọc quy tắc cộng đồng trước khi chat');
@@ -1485,6 +1486,7 @@ api.post(
     const gid = int(req.body.groupId);
     autoJoinTopic(gid, req.user.id);
     const { g, m } = requireMember(gid, req.user.id);
+    if (g.type === 'trend' && !firstUrl(`${src.body || ''} ${src.preview || ''}`) && !isSystemAdmin(req.user.id)) throw bad('Đẩy trend chỉ nhận tin có link bài đăng. Muốn trò chuyện, hãy nhắn ở nhóm khác');
     if (g.type === 'trend' && !canPostTrend(req.user.id)) throw forbidden('Chỉ admin, mod và người dùng từ cấp Tím Mộng Mơ mới được đăng trong Đẩy trend');
     if (g.type === 'trend' && duplicateTrendLink(src.body)) throw new HttpError(409, `Link này đã có trong Đẩy trend. Link chỉ tồn tại ${TREND_LINK_HOURS} giờ, hết hạn mới gửi lại được.`);
     if (PUBLIC_TYPES.includes(g.type) && !m.rules_ack) throw forbidden('Bạn cần xác nhận đã đọc quy tắc cộng đồng trước khi chat');
@@ -2412,6 +2414,20 @@ function lockUser(actor, uid, days, reason) {
   db.prepare('DELETE FROM sessions WHERE user_id = ?').run(uid);
   hub.send(uid, { type: 'locked' });
   log(actor, days ? 'lock_temp' : 'lock_perm', { target: uid, reason });
+}
+
+// Một lần: xóa các tin chỉ có chữ/ảnh (không có link) đang có trong Đẩy trend, trừ tin của Admin hệ thống
+if (!db.prepare("SELECT 1 FROM app_settings WHERE key = 'mig_trend_nolink'").get()) {
+  try {
+    tx(() => {
+      const ids = db.prepare("SELECT m.id, m.body, m.preview FROM messages m JOIN users u ON u.id = m.user_id WHERE m.group_id = ? AND m.deleted = 0 AND u.role != 'admin'").all(trendGroupId())
+        .filter((m) => !firstUrl(`${m.body || ''} ${m.preview || ''}`)).map((m) => m.id);
+      const del = db.prepare('UPDATE messages SET deleted = 1 WHERE id = ?');
+      for (const id of ids) del.run(id);
+      db.prepare("INSERT INTO app_settings (key, value) VALUES ('mig_trend_nolink', ?)").run(String(ids.length));
+      if (ids.length) console.log(`[Đẩy trend] đã xóa ${ids.length} tin không có link`);
+    });
+  } catch (e) { console.error('[Đẩy trend]', e.message); }
 }
 
 // ============================================================================

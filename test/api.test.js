@@ -405,7 +405,11 @@ test('Đẩy trend: ai cũng vào sẵn và đọc được, chỉ admin/mod đ�
   assert.equal(trend.type, 'trend');
   assert.equal(trend.name, 'Đẩy trend');
   assert.equal(trend.canPost, false);
-  assert.equal((await call('POST', `/groups/${trend.id}/messages`, { body: 'spam' }, nguoi.token)).status, 202); // chờ admin duyệt, chưa hiện trong nhóm
+  // tin chỉ có chữ (không có link) không được nhận, kể cả với mod; Admin hệ thống thì được
+  const noLink = await call('POST', `/groups/${trend.id}/messages`, { body: 'spam' }, nguoi.token);
+  assert.equal(noLink.status, 400);
+  assert.match(noLink.data.error, /link/);
+  assert.equal((await call('POST', `/groups/${trend.id}/messages`, { body: 'xem https://x.com/a/status/9' }, nguoi.token)).status, 202); // chờ admin duyệt, chưa hiện trong nhóm
   assert.equal((await call('POST', `/groups/${trend.id}/leave`, {}, nguoi.token)).status, 400);
   const p = await call('POST', `/groups/${trend.id}/messages`, { body: 'Mọi người cùng đẩy trend nhé' }, admin.token);
   assert.equal(p.status, 201);
@@ -415,7 +419,8 @@ test('Đẩy trend: ai cũng vào sẵn và đọc được, chỉ admin/mod đ�
   assert.equal((await call('POST', '/admin/mods', { groupId: vn.id, userId: modx.id }, admin.token)).status, 200);
   const khoaTrend = (await call('GET', '/groups/mine', null, modx.token)).data.groups[0];
   assert.equal(khoaTrend.canPost, true);
-  assert.equal((await call('POST', `/groups/${trend.id}/messages`, { body: 'mod đăng' }, modx.token)).status, 201);
+  assert.equal((await call('POST', `/groups/${trend.id}/messages`, { body: 'mod đăng' }, modx.token)).status, 400);
+  assert.equal((await call('POST', `/groups/${trend.id}/messages`, { body: 'mod đăng https://x.com/b/status/10' }, modx.token)).status, 201);
   // người thường đọc và thả tim được
   const hist = (await call('GET', `/groups/${trend.id}/messages`, null, nguoi.token)).data.messages;
   assert.equal(hist.length, 2);

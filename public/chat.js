@@ -295,7 +295,7 @@ function composerHtml() {
     ${C.emoji ? composerPanelHtml() : ''}
     <form id="msgform" autocomplete="off">
       <input type="file" id="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden>
-      <button type="button" class="icon-btn" data-act="pick-image" aria-label="${tr('ch.sendImg')}">${icon('image', 22)}</button>
+      ${g.type === 'trend' ? '' : `<button type="button" class="icon-btn" data-act="pick-image" aria-label="${tr('ch.sendImg')}">${icon('image', 22)}</button>`}
       <button type="button" class="icon-btn" data-act="emoji-toggle" aria-label="${tr('ch.pickEmoji')}" aria-expanded="${C.emoji}">${icon('smile', 22)}</button>
       <label for="msg" class="sr-only">${tr('ch.message')}</label>
       <input class="input" id="msg" type="text" maxlength="2000" placeholder="${tr('ch.msgTo', { g: esc(C.tag ? '#' + C.tag : g.name) })}">
