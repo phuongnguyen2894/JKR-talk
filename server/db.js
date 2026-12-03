@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
-import { COUNTRY, COUNTRIES, REGIONS, PROVINCES } from './geo.js';
+import { COUNTRY, COUNTRIES, REGIONS, PROVINCES, CONTINENTS, continentOf, continentKey } from './geo.js';
 import { subdivisionOf } from './geo_sea.js';
 
 const dbFile = process.env.DB_FILE || path.join(process.cwd(), 'data', 'jkr.db');
@@ -198,6 +198,21 @@ db.prepare("INSERT OR IGNORE INTO members (group_id, user_id, role, joined_at, l
 export const globalGroupId = () => ensureGroup('global', 'GLOBAL', 'Toàn cầu', '🌍');
 db.prepare("INSERT OR IGNORE INTO members (group_id, user_id, role, joined_at, last_read_id) SELECT ?, id, 'member', ?, (SELECT COALESCE(MAX(id), 0) FROM messages WHERE group_id = ?) FROM users WHERE status != 'deleted'").run(globalGroupId(), now(), globalGroupId()); // tin trước khi vào nhóm không tính là chưa đọc
 
+// Nhóm châu lục: thêm mọi người dùng còn thiếu vào nhóm châu lục của nước họ (mỗi lần khởi động)
+export function syncContinentMembers() {
+  const add = db.prepare("INSERT OR IGNORE INTO members (group_id, user_id, role, joined_at, last_read_id) VALUES (?, ?, 'member', ?, (SELECT COALESCE(MAX(id), 0) FROM messages WHERE group_id = ?))");
+  let n = 0;
+  db.exec('BEGIN');
+  try {
+    for (const u of db.prepare("SELECT id, country FROM users WHERE status != 'deleted'").all()) {
+      const gid = continentGroupId(u.country || COUNTRY.code);
+      if (gid) n += Number(add.run(gid, u.id, now(), gid).changes);
+    }
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+  return n;
+}
+
 // 3 group (quốc gia, khu vực, tỉnh/thành) ứng với một tỉnh
 export function homeGroupIds(province) {
   return [
@@ -207,9 +222,18 @@ export function homeGroupIds(province) {
   ];
 }
 
-// Các nhóm "nhà" của một người: Việt Nam = 3 nhóm (quốc gia, vùng, tỉnh/thành)
+// Nhóm châu lục của một nước (tạo khi có người đầu tiên ở châu lục đó)
+export function continentGroupId(countryCode) {
+  const k = continentOf(countryCode || COUNTRY.code);
+  return k ? ensureGroup('continent', continentKey(k), CONTINENTS[k].vi, k) : null;
+}
+// Các nhóm "nhà" của một người: nhóm châu lục + Việt Nam 3 nhóm (quốc gia, vùng, tỉnh/thành)
 // Nước khác: nhóm quốc gia + nhóm tỉnh/thành (nếu đã chọn). Các nhóm này CHỈ được tạo khi có người chọn nơi đó (ensureGroup tạo theo yêu cầu).
 export function homeGroupsOf(u) {
+  const cont = continentGroupId(u.country || COUNTRY.code);
+  return [...(cont ? [cont] : []), ...homeGroupsNoContinent(u)];
+}
+function homeGroupsNoContinent(u) {
   const code = u.country || COUNTRY.code;
   if (code !== COUNTRY.code) {
     const c = COUNTRIES.find((x) => x.code === code);
@@ -372,3 +396,6 @@ if (hasTable('daily_users')) {
     DROP TABLE daily_users; DROP TABLE daily_pages; DROP TABLE hourly_users;
   `);
 }
+
+// thêm người dùng cũ vào nhóm châu lục (sau khi mọi bảng đã sẵn sàng)
+try { const n = syncContinentMembers(); if (n) console.log(`[châu lục] đã thêm ${n} thành viên`); } catch (e) { console.error('[châu lục]', e.message); }

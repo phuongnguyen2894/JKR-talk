@@ -32,7 +32,7 @@ function buildShell() {
 }
 
 const cap = (n) => (n >= 99 ? '99+' : n); // máy chủ đếm tối đa 99
-const GROUP_ICON = { global: 'globe', country: 'flag', region: 'grid', province: 'pin', private: 'lock', dm: 'chat', topic: 'chat' };
+const GROUP_ICON = { global: 'globe', continent: 'globe', country: 'flag', region: 'grid', province: 'pin', private: 'lock', dm: 'chat', topic: 'chat' };
 function renderSide() {
   const side = $('#side');
   if (!side || !S.me) return;
@@ -59,6 +59,7 @@ function renderSide() {
   const nav = (hash, name, label, ic, badge) => `<a class="nav-item" href="${hash}" ${r.name === name ? 'aria-current="page"' : ''}>${icon(ic)}<span class="name">${label}</span>${badge ? `<span class="badge">${cap(badge)}</span>` : ''}</a>`;
   side.innerHTML = `<div class="brand"><span class="logo">JK</span>JKR talks</div><h1 class="mob-title">${t('nav.yourGroups')}</h1>${pushBannerHtml()}
     ${S.groups.filter((g) => g.type === 'global').map(item).join('')}
+    ${sec(t('nav.continent'), 'continent')}
     ${sec(t('nav.country'), 'country')}${sec(t('nav.region'), 'region')}${sec(t('nav.province'), 'province')}
     <div class="sec">${t('nav.topics')}</div>${topicItems(item, activeId)}
     ${nav('#/topics', 'topics', t('nav.allTopics'), 'search')}

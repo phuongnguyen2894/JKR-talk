@@ -888,7 +888,7 @@ api.get(
          FROM members m JOIN groups g ON g.id = m.group_id WHERE m.user_id = ?`
       )
       .all(req.user.id);
-    const order = { trend: -1, country: 0, region: 1, province: 2, topic: 3, private: 4, dm: 5 };
+    const order = { trend: -1, global: -0.8, continent: -0.5, country: 0, region: 1, province: 2, topic: 3, private: 4, dm: 5 };
     const out = [];
     for (const r of rows) {
       const g = getGroup(r.gid);
@@ -1270,6 +1270,7 @@ api.post(
     if (g.type === 'trend') throw bad('Không thể rời nhóm Đẩy trend');
     if (g.type === 'country') throw bad('Không thể rời nhóm quốc gia');
     if (g.type === 'global') throw bad('Không thể rời nhóm Toàn cầu');
+    if (g.type === 'continent') throw bad('Không thể rời nhóm châu lục');
     if (g.type === 'private') return leavePrivate(g, req.user.id, res);
     removeMember(g.id, req.user.id);
     res.json({ ok: true });
@@ -1559,7 +1560,7 @@ api.post('/messages/:id/translate', wrap(async (req, res) => {
   const msg = db.prepare('SELECT * FROM messages WHERE id = ?').get(int(req.params.id));
   if (!msg || msg.deleted) throw notFound('Tin nhắn không tồn tại');
   const g = getGroup(msg.group_id);
-  if (!['hot', 'trend', 'country', 'region', 'province', 'topic', 'global'].includes(g.type)) requireMember(msg.group_id, req.user.id);
+  if (!['hot', 'trend', 'country', 'region', 'province', 'topic', 'global', 'continent'].includes(g.type)) requireMember(msg.group_id, req.user.id);
   if (isBlockedEither(req.user.id, msg.user_id)) throw forbidden();
   const text = (msg.body || '').trim();
   if (!text) throw bad('Tin nhắn này không có chữ để dịch');

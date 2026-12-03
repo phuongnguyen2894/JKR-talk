@@ -604,6 +604,7 @@ export const UI = {
   "lt.st.grown": ["Cây lớn", "Grown tree", "ต้นไม้ใหญ่", "大树", "Árbol grande", "Árvore crescida"],
   "lt.st.bloom": ["Ra hoa", "In bloom", "ออกดอก", "开花", "En flor", "Florida"],
   "lt.st.fruit": ["Kết trái", "Bearing fruit", "ออกผล", "结果", "Con frutos", "Com frutos"],
+  "nav.continent": ["Châu lục", "Continent", "ทวีป", "大洲", "Continente", "Continente"],
   "gm.beta": ["Thử nghiệm", "Beta", "ทดลอง", "测试", "Beta", "Beta"],
   "gm.challenges": ["{n} lời thách đấu đang chờ", "{n} challenges waiting", "คำท้าที่รออยู่ {n} รายการ", "{n} 个挑战待回复", "{n} retos en espera", "{n} desafios aguardando"],
   "gm.play": ["Chơi", "Play", "เล่น", "开始", "Jugar", "Jogar"],

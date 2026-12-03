@@ -119,13 +119,14 @@ test('đăng ký: email trùng bị từ chối, auto-join đúng 3 group', asyn
   const dup = await call('POST', '/auth/register', { email: 'mai@t.com', password: 'password1', acceptCommunity: true, displayName: 'x2', provinceId: 1 });
   assert.equal(dup.status, 400);
   const g = await call('GET', '/groups/mine', null, mai.token);
-  assert.deepEqual(g.data.groups.filter((x) => x.type !== 'trend' && x.type !== 'global').map((x) => x.name).sort(), ['Miền Nam', 'TP. Hồ Chí Minh', 'Việt Nam']);
+  assert.deepEqual(g.data.groups.filter((x) => !['trend', 'global', 'continent'].includes(x.type)).map((x) => x.name).sort(), ['Miền Nam', 'TP. Hồ Chí Minh', 'Việt Nam']);
+  assert.deepEqual(g.data.groups.filter((x) => x.type === 'continent').map((x) => x.name), ['Châu Á'], 'tự vào nhóm châu lục');
 });
 test('đăng ký: chọn Đà Nẵng -> Việt Nam, Miền Trung, Đà Nẵng', async () => {
   const geo = await call('GET', '/geo');
   linh = await signup('linh', geo.data.provinces.find((p) => p.name === 'Đà Nẵng').id);
   const g = await call('GET', '/groups/mine', null, linh.token);
-  assert.deepEqual(g.data.groups.filter((x) => x.type !== 'trend' && x.type !== 'global').map((x) => x.name), ['Việt Nam', 'Miền Trung', 'Đà Nẵng']);
+  assert.deepEqual(g.data.groups.filter((x) => !['trend', 'global', 'continent'].includes(x.type)).map((x) => x.name), ['Việt Nam', 'Miền Trung', 'Đà Nẵng']);
 });
 test('đăng ký mới: lời chào tự động nằm ở mục Chào mừng, không đăng vào khung chat chung', async () => {
   const vn = (await call('GET', '/groups/mine', null, mai.token)).data.groups.find((x) => x.type === 'country');
@@ -3346,4 +3347,30 @@ test('Cây Tình Yêu: chỉ Admin (thử nghiệm), thả tim mỗi ngày 1 l�
   assert.equal(skip.bestStreak, 3);
   assert.deepEqual([0, 1, 2, 3, 6, 7, 13, 14, 20, 21, 99].map(stageOf), [0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5]);
   db.prepare('DELETE FROM love_tree').run();
+});
+
+test('nhóm châu lục: tự vào theo nước đã chọn, tên theo ngôn ngữ, không rời được, đổi nước thì đổi nhóm châu lục; người cũ được thêm khi khởi động', async () => {
+  const { db, syncContinentMembers } = await import('../server/db.js');
+  const { continentOf } = await import('../server/geo.js');
+  assert.deepEqual(['VN', 'TH', 'FR', 'RU', 'BR', 'MX', 'US', 'AU', 'NG', 'TR'].map(continentOf), ['AS', 'AS', 'EU', 'EU', 'SA', 'NA', 'NA', 'OC', 'AF', 'AS']);
+  const r = await call('POST', '/auth/register', { email: 'cont-br@test.com', password: 'password1', acceptCommunity: true, displayName: 'Cont BR', country: 'BR', language: 'pt' });
+  const tok = r.data.token;
+  const cont = (await call('GET', '/groups/mine', null, tok)).data.groups.filter((g) => g.type === 'continent');
+  assert.deepEqual(cont.map((g) => g.name), ['América do Sul'], 'tên theo ngôn ngữ người dùng');
+  assert.equal((await call('POST', `/groups/${cont[0].id}/leave`, {}, tok)).status, 400);
+  // nhắn được trong nhóm châu lục, không cần xác nhận quy tắc
+  assert.ok((await call('POST', `/groups/${cont[0].id}/messages`, { body: 'Olá América do Sul' }, tok)).data.message);
+  // đổi sang Pháp, rời nhà cũ: sang nhóm Châu Âu
+  const uid = r.data.user.id;
+  db.prepare('UPDATE users SET home_changed_at = NULL WHERE id = ?').run(uid);
+  assert.equal((await call('POST', '/me/home', { country: 'FR', leaveOld: true }, tok)).status, 200);
+  const after = (await call('GET', '/groups/mine', null, tok)).data.groups.filter((g) => g.type === 'continent').map((g) => g.name);
+  assert.deepEqual(after, ['Europa']);
+  // người dùng cũ chưa ở nhóm châu lục: khởi động lại thì được thêm, tin cũ không tính là chưa đọc
+  const sa = db.prepare("SELECT id FROM groups WHERE key = 'CONT:SA'").get().id;
+  const old = await signup('contOld', 1);
+  db.prepare("UPDATE users SET country = 'AR' WHERE id = ?").run(old.id);
+  assert.ok(syncContinentMembers() >= 1);
+  const m = db.prepare('SELECT last_read_id FROM members WHERE group_id = ? AND user_id = ?').get(sa, old.id);
+  assert.equal(m.last_read_id, db.prepare('SELECT MAX(id) id FROM messages WHERE group_id = ?').get(sa).id);
 });

@@ -117,3 +117,25 @@ export const COUNTRIES = CODES.map((code) => {
 }).filter(Boolean).sort((a, b) => (SEA_CODES.indexOf(a.code) + 1 || 999) - (SEA_CODES.indexOf(b.code) + 1 || 999) || a.names.en.localeCompare(b.names.en, 'en'));
 export const countryByCode = (code) => COUNTRIES.find((c) => c.code === code);
 export const isIntlCountry = (code) => !!countryByCode(code) && code !== COUNTRY.code;
+
+// ---- Châu lục: mỗi nước thuộc một châu lục; người dùng tự vào nhóm châu lục của nước mình ----
+const CONTINENT_CODES = {
+  AS: 'AE AF AM AZ BD BH BN BT CC CN CX GE HK ID IL IN IO IQ IR JO JP KG KH KP KR KW KZ LA LB LK MM MN MO MV MY NP OM PH PK PS QA SA SG SY TH TJ TL TM TR TW UZ VN YE',
+  EU: 'AD AL AT AX BA BE BG BY CH CY CZ DE DK EE ES FI FO FR GB GG GI GR HR HU IE IM IS IT JE LI LT LU LV MC MD ME MK MT NL NO PL PT RO RS RU SE SI SJ SK SM UA VA XK',
+  AF: 'AO BF BI BJ BW CD CF CG CI CM CV DJ DZ EG EH ER ET GA GH GM GN GQ GW KE KM LR LS LY MA MG ML MR MU MW MZ NA NE NG RE RW SC SD SH SL SN SO SS ST SZ TD TG TN TZ UG YT ZA ZM ZW',
+  NA: 'AG AI AW BB BL BM BQ BS BZ CA CR CU CW DM DO GD GL GP GT HN HT JM KN KY LC MF MQ MS MX NI PA PM PR SV SX TC TT US VC VG VI',
+  SA: 'AR BO BR CL CO EC FK GF GY PE PY SR UY VE',
+  OC: 'AS AU CK FJ FM GU KI MH MP NC NF NR NU NZ PF PG PN PW SB TK TO TV VU WF WS',
+};
+export const CONTINENTS = {
+  AS: { vi: 'Châu Á', en: 'Asia', th: 'เอเชีย', zh: '亚洲', es: 'Asia', pt: 'Ásia' },
+  EU: { vi: 'Châu Âu', en: 'Europe', th: 'ยุโรป', zh: '欧洲', es: 'Europa', pt: 'Europa' },
+  AF: { vi: 'Châu Phi', en: 'Africa', th: 'แอฟริกา', zh: '非洲', es: 'África', pt: 'África' },
+  NA: { vi: 'Bắc Mỹ', en: 'North America', th: 'อเมริกาเหนือ', zh: '北美洲', es: 'América del Norte', pt: 'América do Norte' },
+  SA: { vi: 'Nam Mỹ', en: 'South America', th: 'อเมริกาใต้', zh: '南美洲', es: 'América del Sur', pt: 'América do Sul' },
+  OC: { vi: 'Châu Đại Dương', en: 'Oceania', th: 'โอเชียเนีย', zh: '大洋洲', es: 'Oceanía', pt: 'Oceania' },
+};
+const CONTINENT_OF = {};
+for (const [k, list] of Object.entries(CONTINENT_CODES)) for (const c of list.split(' ')) CONTINENT_OF[c] = k;
+export const continentOf = (countryCode) => CONTINENT_OF[countryCode] || null;
+export const continentKey = (k) => `CONT:${k}`; // khoá nhóm trong bảng groups

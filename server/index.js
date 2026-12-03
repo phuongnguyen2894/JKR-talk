@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { db, now, homeGroupIds, nameKey, trendGroupId, globalGroupId } from './db.js';
+import { db, now, homeGroupIds, nameKey, trendGroupId, globalGroupId, continentGroupId } from './db.js';
 import { provinceById } from './geo.js';
 import { api, UPLOAD_DIR } from './routes.js';
 import { startRetention } from './retention.js';
@@ -25,7 +25,7 @@ function seedAdmin() {
   const r = db
     .prepare(`INSERT INTO users (email, pass_hash, display_name, name_key, province_id, role, is_super, verified, created_at) VALUES (?,?,?,?,?,?,?,?,?)`)
     .run(email, hashPassword(password), 'Admin JKR', nameKey('Admin JKR'), province.id, 'admin', 1, 1, now());
-  for (const gid of [...homeGroupIds(province), trendGroupId(), globalGroupId()]) addMember(gid, Number(r.lastInsertRowid));
+  for (const gid of [continentGroupId('VN'), ...homeGroupIds(province), trendGroupId(), globalGroupId()]) addMember(gid, Number(r.lastInsertRowid));
   console.log(PROD ? `[seed] đã tạo admin: ${email}` : `[seed] admin: ${email} / ${password}`);
 }
 seedAdmin();

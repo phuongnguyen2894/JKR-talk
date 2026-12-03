@@ -58,7 +58,7 @@ export async function renderChat(view, gid) {
 function subtitle(g) {
   if (g.type === 'trend') return `${tr('guest.subTrend')} · ${tr('ch.subTrendReview')} · ${tr('ch.members', { n: g.memberCount })}`;
   if (g.type === 'topic') return `${g.highlighted ? `<span class="hl-pill">★ ${tr('ch.featured')}</span> ` : ''}${tr('ch.topic')}${g.description ? ` · ${esc(g.description)}` : ''} · ${tr('ch.members', { n: g.memberCount })}`;
-  if (isPublic(g)) return `${tr('ch.publicSub')} · ${tr('ch.members', { n: g.memberCount })}`;
+  if (isPublic(g) || g.type === 'global' || g.type === 'continent') return `${tr('ch.publicSub')} · ${tr('ch.members', { n: g.memberCount })}`;
   if (g.type === 'private') return `${tr('ch.privateSub')} · ${tr('ch.members', { n: `${g.memberCount}/${g.memberLimit}` })}`;
   const p = g.peer;
   return `${tr('nav.dm')}${p?.online ? ` · <span class="dot"></span> ${tr('ch.online')}` : ''}`;
@@ -75,7 +75,7 @@ function drawChat(view) {
     ${g.type === 'topic' ? `<button class="icon-btn" data-act="share-topic" data-id="${g.id}" data-name="${esc(g.name)}" aria-label="${tr('ch.shareTopic')}" title="${tr('ch.shareTopic')}">${icon('share', 20)}</button>` : ''}
     <button class="icon-btn info-btn" data-act="info" aria-label="${tr('ch.groupInfo')}">${icon('info', 20)}</button>
     ${g.type !== 'dm' && C.joined ? `<button class="icon-btn" data-act="mute-dialog" aria-label="${tr('nav.notifs')}" title="${g.muted ? tr('ch.mutedNow') : tr('ch.mute')}">${icon('bell', 20)}${g.muted ? `<span class="sr-only">${tr('ch.mutedSr')}</span>` : ''}</button>
-    ${g.type !== 'trend' && g.type !== 'country' && g.type !== 'global' ? `<button class="btn sm leave-btn" data-act="leave" data-id="${g.id}">${tr('ch.leave')}</button>` : ''}` : ''}
+    ${!['trend', 'country', 'global', 'continent'].includes(g.type) ? `<button class="btn sm leave-btn" data-act="leave" data-id="${g.id}">${tr('ch.leave')}</button>` : ''}` : ''}
   </div>
   <div id="pinbar">${pinBarHtml()}</div>
   <div id="tagbar">${tagBarHtml()}</div>
@@ -819,7 +819,7 @@ function infoHtml() {
       <button class="btn sm danger" data-act="pg-dissolve">${tr('ch.dissolve')}</button></section>`;
   }
   if (!C.joined && !C.open) h += `<section><button class="btn primary block" data-act="join" data-id="${g.id}">${tr('ch.join')}</button></section>`;
-  else if (g.type !== 'dm' && g.type !== 'trend' && g.type !== 'country' && g.type !== 'global') h += `<section><button class="btn danger block" data-act="leave" data-id="${g.id}">${tr('ch.leave')}</button></section>`;
+  else if (!['dm', 'trend', 'country', 'global', 'continent'].includes(g.type)) h += `<section><button class="btn danger block" data-act="leave" data-id="${g.id}">${tr('ch.leave')}</button></section>`;
   if (g.type !== 'dm') h += `<section><div class="h2">${tr('ch.problem')}</div><button class="btn block" data-act="report-help">${g.type === 'private' ? tr('ch.reportToAdmin') : tr('ch.reportToMod')}</button></section>`;
   else h += `<section><div class="h2">${tr('ch.problem')}</div><button class="btn block" data-act="report-user" data-id="${g.peer.id}" data-gid="${g.id}">${tr('ch.reportPerson')}</button></section>`;
   return h;
