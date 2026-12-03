@@ -249,6 +249,9 @@ test('report -> admin xử lý, người báo nhận thông báo, người thư�
   const msgs = (await call('GET', `/groups/${vn.id}/messages`, null, mai.token)).data.messages;
   const rp = await call('POST', '/reports', { messageId: msgs.find((m) => m.body === 'hi').id, reason: 'spam' }, linh.token);
   assert.equal(rp.status, 201);
+  const an = (await call('GET', '/notifications', null, admin.token)).data.notifications.find((n) => n.type === 'mod' && /báo cáo mới/.test(n.text));
+  assert.ok(an, 'admin được báo khi có báo cáo mới');
+  assert.ok(!an.text.includes('linh'), 'không nêu người báo cáo');
   const q = await call('GET', '/reports', null, admin.token);
   assert.equal(q.data.reports.length, 1);
   assert.equal(q.data.reports[0].snapshotBody, 'hi');

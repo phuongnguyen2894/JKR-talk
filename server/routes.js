@@ -454,7 +454,7 @@ function submitTrend(req, res, g, body, imageUrls, tag = null) {
   checkSubTag(row.id, body, tag);
   for (const a of adminIds()) {
     if (a === uid) continue;
-    notify(a, 'mod', ['trendSub', { u: req.user.display_name }], { url: `/#/chat/${g.id}`, tag: 'trend-sub' });
+    notify(a, 'mod', ['trendSub', { u: req.user.display_name }], { url: '/#/admin', tag: 'trend-sub', force: true });
     hub.send(a, { type: 'trend_sub' });
   }
   res.status(202).json({ pending: true, submission: subDto(row) });
@@ -1115,7 +1115,7 @@ api.post('/topics', wrap((req, res) => {
     const gid = Number(r.lastInsertRowid);
     log(req.user.id, 'submit_topic', { group: gid, name });
     for (const a of db.prepare("SELECT id FROM users WHERE role = 'admin' AND status = 'active'").all()) {
-      notify(a.id, 'mod', ['topicPending', { u: req.user.display_name, g: name }], { url: '/#/admin', tag: 'topic-pending' });
+      notify(a.id, 'mod', ['topicPending', { u: req.user.display_name, g: name }], { url: '/#/admin', tag: 'topic-pending', force: true });
     }
     return res.status(202).json({ pending: true, topic: pendingDto(getGroup(gid)) });
   }
@@ -2190,7 +2190,7 @@ api.post('/invite/:code/join', wrap((req, res) => {
   if (db.prepare("SELECT 1 FROM join_requests WHERE group_id = ? AND user_id = ? AND status = 'pending'").get(g.id, req.user.id)) throw bad('Yêu cầu của bạn đang chờ duyệt');
   db.prepare('INSERT INTO join_requests (group_id, user_id, created_at) VALUES (?,?,?)').run(g.id, req.user.id, now());
   for (const r of db.prepare("SELECT user_id FROM members WHERE group_id = ? AND role = 'admin'").all(g.id))
-    notify(r.user_id, 'join_request', ['joinReq', { u: req.user.display_name, g: g.name }]);
+    notify(r.user_id, 'join_request', ['joinReq', { u: req.user.display_name, g: g.name }], { force: true, tag: `join-${g.id}` });
   res.status(201).json({ pending: true });
 }));
 
@@ -2289,7 +2289,10 @@ api.post(
       for (const x of db.prepare('SELECT user_id FROM members WHERE group_id = ? AND role = ?').all(g.id, role)) handlers.add(x.user_id);
     }
     handlers.delete(req.user.id);
-    for (const h of handlers) hub.send(h, { type: 'report_new', id: Number(r.lastInsertRowid) });
+    for (const h of handlers) {
+      hub.send(h, { type: 'report_new', id: Number(r.lastInsertRowid) });
+      notify(h, 'mod', ['reportNew', {}], { url: '/#/admin', tag: 'report-new', force: true }); // không nêu người báo cáo
+    }
     res.status(201).json({ ok: true });
   })
 );
@@ -2645,7 +2648,10 @@ api.post(
       .prepare('INSERT INTO bug_reports (reporter_id, title, description, page, user_agent, screenshot_url, created_at) VALUES (?,?,?,?,?,?,?)')
       .run(req.user.id, title, description, str(req.body.page, 300) || null, str(req.get('user-agent'), 300) || null, shot, now());
     for (const a of db.prepare("SELECT id FROM users WHERE role='admin' AND status='active'").all())
-      if (a.id !== req.user.id) hub.send(a.id, { type: 'bug_new', id: Number(r.lastInsertRowid) });
+      if (a.id !== req.user.id) {
+        hub.send(a.id, { type: 'bug_new', id: Number(r.lastInsertRowid) });
+        notify(a.id, 'mod', ['bugNew', { u: req.user.display_name, t: title.slice(0, 60) }], { url: '/#/bugs', tag: 'bug-new', force: true });
+      }
     res.status(201).json({ id: Number(r.lastInsertRowid) });
   })
 );
