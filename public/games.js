@@ -9,13 +9,16 @@ export const GAMES = [
 // Nuôi thú: chỉ hiện khi được mở cho người dùng (lúc thử nghiệm chỉ Admin thấy)
 const PETS = { id: 'pets', name: 'gm.pets', hash: '#/pets', icon: 'star', color: 'linear-gradient(135deg,#0E7490,#22C55E)',
   desc: 'gm.petsDesc' };
+// Cây Tình Yêu: thử nghiệm, chỉ Admin thấy
+const TREE = { id: 'tree', name: 'gm.tree', hash: '#/tree', icon: 'heart', color: 'linear-gradient(135deg,#7C3AED,#EC4899)',
+  desc: 'gm.treeDesc' };
 const tx = (s) => (s.startsWith('gm.') ? t(s) : s);
 
 export async function renderGames(view) {
   const bal = await api('GET', '/mt/wallet').then((w) => w.balance).catch(() => S.me?.balance || 0);
   const inc = await api('GET', '/mt/pvp?box=in').then((r) => r.incoming).catch(() => 0); // lời thách đấu đang chờ bạn trả lời
-  const access = await api('GET', '/pets/access').catch(() => ({ open: false }));
-  const list = access.open ? [...GAMES, { ...PETS, beta: access.beta }] : GAMES;
+  const [access, treeAccess] = await Promise.all([api('GET', '/pets/access').catch(() => ({ open: false })), api('GET', '/tree/access').catch(() => ({ open: false }))]);
+  const list = [...GAMES, ...(treeAccess.open ? [{ ...TREE, beta: treeAccess.beta }] : []), ...(access.open ? [{ ...PETS, beta: access.beta }] : [])];
   view.innerHTML = `<div class="page"><div class="page-inner">
     <h1>${t('nav.games')}</h1>
     <p class="small muted">${t('gm.intro')}</p>

@@ -3304,3 +3304,46 @@ test('Admin hệ thống xóa được tin của người khác trong nhóm Toà
     assert.equal((await call('DELETE', `/messages/${mid}`, { reason: 'Spam' }, adm.token)).status, 200);
   }
 });
+
+test('Cây Tình Yêu: chỉ Admin (thử nghiệm), thả tim mỗi ngày 1 lần, đủ tim thì hôm sau cây mới lớn, chuỗi ngày liên tiếp', async () => {
+  const { db } = await import('../server/db.js');
+  const { heartTree, viewTree, stageOf } = await import('../server/tree.js');
+  const adm = (await call('POST', '/auth/login', { email: 'admin@jkr.local', password: 'admin12345' })).data;
+  const u = await signup('treeUser', 1);
+  assert.equal((await call('GET', '/tree/access', null, u.token)).data.open, false);
+  assert.equal((await call('GET', '/tree', null, u.token)).status, 403);
+  assert.equal((await call('POST', '/tree/heart', {}, u.token)).status, 403);
+  assert.equal((await call('GET', '/tree/access', null, adm.token)).data.open, true);
+  const tr = (await call('GET', '/tree', null, adm.token)).data.tree;
+  assert.equal(tr.stageId, 'seed');
+  assert.equal(tr.canHeart, true);
+  const r1 = (await call('POST', '/tree/heart', {}, adm.token)).data.tree;
+  assert.equal(r1.hearts, 1);
+  assert.equal(r1.stageId, 'seed', 'tim hôm nay chưa làm cây lớn');
+  assert.equal(r1.growsTomorrow, true);
+  assert.equal(r1.canHeart, false);
+  assert.equal(r1.streak, 1);
+  assert.equal((await call('POST', '/tree/heart', {}, adm.token)).status, 409, 'một ngày chỉ thả tim 1 lần');
+  const uid = adm.user.id, day = 86400_000, t0 = Date.now();
+  // hôm sau mở game: cây đã lớn và được báo một lần
+  const v1 = viewTree(uid, t0 + day);
+  assert.equal(v1.stageId, 'sprout');
+  assert.equal(v1.grew, true);
+  assert.equal(viewTree(uid, t0 + day).grew, false);
+  // thả tim tiếp: chuỗi tăng; bỏ một ngày thì chuỗi tính lại nhưng tim vẫn giữ
+  const d2 = heartTree(uid, t0 + day);
+  assert.equal(d2.streak, 2);
+  assert.equal(d2.stageId, 'sprout');
+  assert.equal(d2.growsTomorrow, false);
+  const d3 = heartTree(uid, t0 + 2 * day);
+  assert.equal(d3.streak, 3);
+  assert.equal(d3.stageId, 'sprout', 'đủ 3 tim nhưng hôm nay chưa lớn');
+  assert.equal(d3.growsTomorrow, true);
+  assert.equal(viewTree(uid, t0 + 3 * day).stageId, 'young');
+  const skip = heartTree(uid, t0 + 4 * day);
+  assert.equal(skip.streak, 1);
+  assert.equal(skip.hearts, 4);
+  assert.equal(skip.bestStreak, 3);
+  assert.deepEqual([0, 1, 2, 3, 6, 7, 13, 14, 20, 21, 99].map(stageOf), [0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5]);
+  db.prepare('DELETE FROM love_tree').run();
+});

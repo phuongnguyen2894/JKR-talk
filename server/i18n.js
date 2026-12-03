@@ -115,6 +115,8 @@ export function nt(key, lang, vars = {}) {
 // ---- lỗi -------------------------------------------------------------------------------
 // [en, th, zh, es, pt] theo câu tiếng Việt gốc
 const E = {
+  'Hôm nay bạn đã thả tim cho cây rồi, mai quay lại nhé': ['You already gave your tree a heart today. Come back tomorrow', 'วันนี้คุณให้หัวใจต้นไม้แล้ว พรุ่งนี้กลับมาใหม่นะ', '你今天已经给树送过爱心了，明天再来吧', 'Hoy ya le diste un corazón a tu árbol. Vuelve mañana', 'Você já deu um coração para sua árvore hoje. Volte amanhã'],
+  'Game Cây Tình Yêu chưa mở cho bạn': ['The Love Tree game is not open for you yet', 'เกมต้นไม้แห่งรักยังไม่เปิดให้คุณ', '爱之树游戏还没有对你开放', 'El juego Árbol del Amor aún no está abierto para ti', 'O jogo Árvore do Amor ainda não está aberto para você'],
   'Bạn không có quyền thực hiện thao tác này': ['You do not have permission to do this', 'คุณไม่มีสิทธิ์ทำสิ่งนี้', '你没有权限执行此操作', 'No tienes permiso para hacer esto', 'Você não tem permissão para fazer isso'],
   'Không tìm thấy': ['Not found', 'ไม่พบ', '未找到', 'No encontrado', 'Não encontrado'],
   'Vui lòng đăng nhập': ['Please log in', 'โปรดเข้าสู่ระบบ', '请先登录', 'Inicia sesión', 'Faça login'],

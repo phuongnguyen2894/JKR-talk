@@ -11,6 +11,7 @@ import { renderHot } from './hot.js';
 import { renderMuayThai } from './muaythai.js';
 import { renderGames } from './games.js';
 import { renderPets } from './pets.js';
+import { renderTree } from './tree.js';
 import { renderWelcome } from './welcome.js';
 import { renderTopics } from './topics.js';
 import { registerSW, syncPush, unsubscribeThisDevice, maybeAskPush, pushBannerHtml, refreshPushState } from './push.js';
@@ -73,7 +74,7 @@ function renderSide() {
     <a class="nav-item" href="#/level" ${r.name === 'level' ? 'aria-current="page"' : ''}>${coinIcon(20)}<span class="name">${t('nav.level')}</span></a>
     <a class="nav-item" href="#/shop" ${r.name === 'shop' ? 'aria-current="page"' : ''}>${icon('star', 20)}<span class="name">${t('nav.shop')}</span></a>
     <a class="nav-item" href="#/titles" ${r.name === 'titles' ? 'aria-current="page"' : ''}>${icon('trend', 20)}<span class="name">${t('nav.titles')}</span></a>
-    <a class="nav-item" href="#/games" ${['games', 'muaythai', 'pets'].includes(r.name) ? 'aria-current="page"' : ''}>${icon('glove')}<span class="name">${t('nav.games')}</span></a>
+    <a class="nav-item" href="#/games" ${['games', 'muaythai', 'pets', 'tree'].includes(r.name) ? 'aria-current="page"' : ''}>${icon('glove')}<span class="name">${t('nav.games')}</span></a>
     ${nav('#/tools', 'tools', t('nav.tools'), 'tool')}
     ${S.me.role === 'admin' ? '' : `<button class="nav-item" data-act="report-bug">${icon('bug')}<span class="name">${t('nav.reportBug')}</span></button>`}
     ${S.me.role === 'admin' ? nav('#/bugs', 'bugs', t('nav.bugs'), 'bug') : ''}
@@ -135,6 +136,7 @@ async function route() {
       case 'games': return await renderGames(view);
       case 'muaythai': return await renderMuayThai(view, r.arg);
       case 'pets': return await renderPets(view, r.arg);
+      case 'tree': return await renderTree(view);
       case 'hot':
         if (S.unreadHot) { S.unreadHot = 0; renderSide(); }
         api('POST', '/hot/seen').catch(() => {});

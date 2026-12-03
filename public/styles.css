@@ -722,3 +722,30 @@ input.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2
 .gr-img button { position: absolute; bottom: 4px; left: 4px; border: 0; border-radius: 8px; padding: 3px 8px; font-size: 12px; font-weight: 600; background: rgba(0,0,0,.6); color: #fff; }
 .gr-img button.x { left: auto; right: 4px; top: 4px; bottom: auto; padding: 0 7px; font-size: 16px; line-height: 22px; }
 @media (prefers-color-scheme: dark) { .jkr-map { background: #262D40; } }
+
+/* ---- Cây Tình Yêu ---- */
+.lt-card { gap: 16px; }
+.lt-scene { position: relative; width: min(100%, 300px); aspect-ratio: 384 / 480; margin: 0 auto; border-radius: 16px; overflow: hidden;
+  background: radial-gradient(120% 80% at 50% 30%, #FFFFFF 0%, #F3ECFF 60%, #E9DDFF 100%); }
+.lt-layer, .lt-tree { position: absolute; inset: 0; width: 100%; height: 100%; }
+.lt-tree { transform-origin: 50% 79.2%; }
+.lt-tree.shake { animation: lt-shake 0.7s ease-in-out; }
+@keyframes lt-shake { 0%,100% { transform: rotate(0); } 20% { transform: rotate(-2deg); } 45% { transform: rotate(1.6deg); } 70% { transform: rotate(-0.8deg); } 85% { transform: rotate(0.4deg); } }
+.lt-fruit { position: absolute; height: auto; }
+.lt-fx { position: absolute; inset: 0; pointer-events: none; }
+.lt-float { position: absolute; top: 40%; font-size: 22px; opacity: 0; animation: lt-float 1.6s ease-out forwards; }
+@keyframes lt-float { 0% { transform: translateY(0) scale(0.6); opacity: 0; } 15% { opacity: 1; } 100% { transform: translateY(-120px) scale(1.1); opacity: 0; } }
+.lt-stage { font-size: 18px; }
+.lt-bar { display: block; height: 10px; border-radius: 5px; background: var(--soft); overflow: hidden; }
+.lt-bar i { display: block; height: 100%; background: linear-gradient(90deg, #A78BFA, #EC4899); border-radius: 5px; }
+.lt-heart { min-height: 52px; font-size: 17px; justify-content: center; }
+.lt-heart[disabled] { opacity: 1; background: var(--soft); border-color: var(--soft); color: var(--soft-ink); cursor: default; }
+.lt-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.lt-steps li { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; }
+.lt-thumb { width: 100%; aspect-ratio: 384 / 420; border-radius: 10px; background: var(--soft); overflow: hidden; display: block; position: relative; }
+.lt-thumb img { position: absolute; left: 0; top: 0; width: 100%; height: auto; transform: translateY(-12.5%); }
+.lt-steps li.todo .lt-thumb img { filter: grayscale(1); opacity: 0.35; }
+.lt-steps li.cur .lt-thumb { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (max-width: 420px) { .lt-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (prefers-color-scheme: dark) { .lt-scene { background: radial-gradient(120% 80% at 50% 30%, #3A2F63 0%, #241C42 60%, #1A1430 100%); } }
+@media (prefers-reduced-motion: reduce) { .lt-tree.shake, .lt-float { animation: none; } }
