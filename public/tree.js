@@ -1,6 +1,6 @@
 // Game "Cây Tình Yêu LingOrm": cây riêng của mỗi người, nuôi bằng nút Thả tim (mỗi ngày 1 lần).
 // Hình là ảnh tĩnh theo giai đoạn; khi thả tim cây rung nhẹ và có vài trái tim bay lên (làm bằng CSS).
-import { $, esc, api, toast, fail } from './core.js';
+import { $, $$, esc, api, toast, fail, S } from './core.js';
 import { t, fmtNum } from './i18n.js';
 
 const W = 384, H = 480; // khung gốc của mọi lớp hình
@@ -56,8 +56,31 @@ function draw(view) {
       <a class="btn sm" href="#/games">${t('lt.back')}</a></div>
     <section class="card col lt-card">${sceneHtml(T)}<div id="lt-info" class="col" style="gap:12px">${infoHtml(T)}</div></section>
     ${stagesHtml(T)}
+    ${S.me?.role === 'admin' ? toolsHtml(T) : ''}
   </div></div>`;
   $('#lt-heart', view).onclick = () => giveHeart(view);
+  $$('[data-lt-test]', view).forEach((b) => (b.onclick = () => runTest(view, b.dataset.ltTest, b.dataset.stage)));
+}
+
+// Công cụ thử cho Admin: sang ngày mai, nhảy tới giai đoạn, đặt lại
+function toolsHtml(tr) {
+  return `<section class="card col lt-tools" aria-labelledby="lt-tools-h"><div class="h2" id="lt-tools-h" style="margin:0">${t('lt.tools')}</div>
+    <p class="tiny muted" style="margin:0">${t('lt.toolsNote', { h: fmtNum(tr.hearts), d: esc(tr.lastDay || '—') })}</p>
+    <div class="row wrap" style="gap:8px"><button type="button" class="btn sm" data-lt-test="nextDay">${t('lt.nextDay')}</button>
+      <button type="button" class="btn sm danger" data-lt-test="reset">${t('lt.reset')}</button></div>
+    <div class="small">${t('lt.jump')}</div>
+    <div class="row wrap" style="gap:6px">${tr.stages.map((id, i) => `<button type="button" class="btn sm" data-lt-test="stage" data-stage="${i}" ${i === tr.stage ? 'aria-pressed="true"' : ''}>${esc(stageName(id))}</button>`).join('')}</div>
+  </section>`;
+}
+async function runTest(view, action, stage) {
+  if (busy) return;
+  busy = true;
+  try {
+    T = (await api('POST', '/tree/test', { action, stage: Number(stage) })).tree;
+    draw(view);
+    if (T.grew) toast(t('lt.grew', { s: stageName(T.stageId) }), 6000);
+    else toast(t('lt.testDone'));
+  } catch (e) { fail(e); } finally { busy = false; }
 }
 
 // rung nhẹ quanh gốc cây và vài trái tim bay lên từ tán

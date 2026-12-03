@@ -3346,6 +3346,28 @@ test('Cây Tình Yêu: chỉ Admin (thử nghiệm), thả tim mỗi ngày 1 l�
   assert.equal(skip.hearts, 4);
   assert.equal(skip.bestStreak, 3);
   assert.deepEqual([0, 1, 2, 3, 6, 7, 13, 14, 20, 21, 99].map(stageOf), [0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5]);
+  // công cụ thử của Admin: nhảy giai đoạn, sang ngày mai, đặt lại; người thường không gọi được
+  assert.equal((await call('POST', '/tree/test', { action: 'reset' }, u.token)).status, 403);
+  const jump = (await call('POST', '/tree/test', { action: 'stage', stage: 5 }, adm.token)).data.tree;
+  assert.equal(jump.stageId, 'fruit');
+  assert.equal(jump.hearts, 21);
+  assert.equal(jump.canHeart, true);
+  assert.equal(jump.grew, false, 'nhảy giai đoạn không hiện thông báo cây đã lớn');
+  await call('POST', '/tree/test', { action: 'stage', stage: 1 }, adm.token);
+  const h1 = (await call('POST', '/tree/heart', {}, adm.token)).data.tree;
+  assert.equal(h1.canHeart, false);
+  assert.equal(h1.growsTomorrow, false, 'mới 2 tim, chưa đủ 3');
+  const nd = (await call('POST', '/tree/test', { action: 'nextDay' }, adm.token)).data.tree;
+  assert.equal(nd.canHeart, true, 'sang ngày mai thì thả tim được');
+  const h2 = (await call('POST', '/tree/heart', {}, adm.token)).data.tree;
+  assert.equal(h2.growsTomorrow, true);
+  const nd2 = (await call('POST', '/tree/test', { action: 'nextDay' }, adm.token)).data.tree;
+  assert.equal(nd2.stageId, 'young');
+  assert.equal(nd2.grew, true);
+  assert.equal((await call('POST', '/tree/test', { action: 'xyz' }, adm.token)).status, 400);
+  const rs = (await call('POST', '/tree/test', { action: 'reset' }, adm.token)).data.tree;
+  assert.equal(rs.stageId, 'seed');
+  assert.equal(rs.hearts, 0);
   db.prepare('DELETE FROM love_tree').run();
 });
 

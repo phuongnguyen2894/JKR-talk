@@ -37,7 +37,7 @@ function dto(r, t = now()) {
     hearts: r.hearts, stage, stageId: TREE_STAGES[stage], stages: TREE_STAGES, thresholds: TREE_AT,
     next, toNext: next == null ? 0 : Math.max(0, next - r.hearts), canHeart: r.last_day !== today,
     growsTomorrow: stageOf(r.hearts) > stage, // đã đủ tim: mai cây lớn
-    streak, bestStreak: r.best_streak, today, startedAt: r.created_at,
+    streak, bestStreak: r.best_streak, today, startedAt: r.created_at, lastDay: r.last_day,
   };
 }
 
@@ -59,9 +59,29 @@ function viewTree(uid, t = now()) {
 }
 export { viewTree };
 
+// Công cụ thử cho Admin hệ thống (giữ nguyên quyền này cả khi game mở cho mọi người)
+export function testTree(uid, action, stage, t = now()) {
+  const r = treeOf(uid), today = dayOf(t), yesterday = prevDay(today);
+  if (action === 'nextDay') {
+    // giả như lần thả tim gần nhất là hôm qua: hôm nay thả tim được và cây lớn nếu đã đủ tim
+    if (r.last_day) db.prepare('UPDATE love_tree SET last_day = ? WHERE user_id = ?').run(prevDay(r.last_day), uid);
+  } else if (action === 'stage') {
+    const s = Math.max(0, Math.min(TREE_STAGES.length - 1, Math.trunc(Number(stage)) || 0));
+    // đủ tim của giai đoạn đó tính đến hôm qua, hôm nay chưa thả tim; không hiện thông báo "cây đã lớn"
+    db.prepare('UPDATE love_tree SET hearts = ?, last_day = ?, seen_stage = ?, streak = MAX(streak, 1) WHERE user_id = ?').run(TREE_AT[s], s ? yesterday : null, s, uid);
+  } else if (action === 'reset') {
+    db.prepare('DELETE FROM love_tree WHERE user_id = ?').run(uid);
+  } else throw new HttpError(400, 'Thao tác không hợp lệ');
+  return viewTree(uid, t);
+}
+
 export function mountTree(api, wrap) {
   api.get('/tree/access', wrap((req, res) => res.json({ open: canUseTree(req.user.id), beta: true })));
   api.use('/tree', (req, _res, next) => { if (!canUseTree(req.user.id)) throw forbidden('Game Cây Tình Yêu chưa mở cho bạn'); next(); });
   api.get('/tree', wrap((req, res) => res.json({ tree: viewTree(req.user.id) })));
   api.post('/tree/heart', wrap((req, res) => res.json({ tree: heartTree(req.user.id) })));
+  api.post('/tree/test', wrap((req, res) => {
+    if (!isSystemAdmin(req.user.id)) throw forbidden();
+    res.json({ tree: testTree(req.user.id, String(req.body?.action || ''), req.body?.stage) });
+  }));
 }
