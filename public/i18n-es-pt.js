@@ -545,6 +545,10 @@ export const ES_PT = {
   "Solicitudes de amistad e invitaciones a grupos",
   "Solicitações de amizade e convites para grupos"
  ],
+ "push.pref.digest": [
+  "Cuando haya 10 o más mensajes nuevos en grupos, temas y Noticias (agrupados, como máximo una vez por hora)",
+  "Quando houver 10 ou mais mensagens novas em grupos, tópicos e Notícias (agrupadas, no máximo uma vez por hora)"
+ ],
  "push.pref.system": [
   "Mensajes de la administración (gestión de denuncias, infracciones)",
   "Mensagens da administração (tratamento de denúncias, violações)"

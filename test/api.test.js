@@ -2655,6 +2655,47 @@ test('thông báo trong nhóm Toàn cầu: tên nhóm theo ngôn ngữ người 
   assert.equal((await call('GET', '/notifications', null, a.token)).data.notifications[0].text, 'old text');
 });
 
+test('thông báo đẩy gộp: đủ 10 tin mới thì đẩy một thông báo, tối đa 1 lần mỗi giờ, mở app thì đếm lại', async () => {
+  const { pushLog } = await import('../server/push.js');
+  const { db } = await import('../server/db.js');
+  const c = await signup('digC', 1), d = await signup('digD', 1);
+  const vn = (await call('GET', '/groups/mine', null, c.token)).data.groups.find((x) => x.type === 'country');
+  for (const u of [c, d]) await call('POST', `/groups/${vn.id}/rules-ack`, {}, u.token);
+  await call('PATCH', '/me', { language: 'en' }, d.token);
+  await call('POST', '/push/subscribe', { subscription: { endpoint: 'https://push.example/dig-d', keys: { p256dh: 'pk', auth: 'ak' } } }, d.token);
+  await call('GET', '/groups/mine', null, d.token); // D vừa mở app
+  const old = () => db.prepare('UPDATE push_digest SET seen_at = ? WHERE user_id = ?').run(Date.now() - 10 * 60_000, d.id);
+  const digests = () => pushLog.filter((p) => p.uid === d.id && p.kind === 'digest');
+  // vừa mở app (trong 2 phút): đủ 10 tin cũng không đẩy
+  for (let i = 0; i < 10; i++) await call('POST', `/groups/${vn.id}/messages`, { body: `tin ${i}` }, c.token);
+  assert.equal(digests().length, 0, 'đang dùng app thì không đẩy');
+  old();
+  await call('POST', `/groups/${vn.id}/messages`, { body: 'tin 11' }, c.token);
+  assert.equal(digests().length, 1);
+  assert.match(digests()[0].payload.body, /You have 11 new messages: .+ \(11\)/);
+  assert.equal(digests()[0].payload.tag, 'digest');
+  // trong vòng 1 giờ: không đẩy nữa
+  const { digestMessage } = await import('../server/digest.js');
+  const grp = db.prepare('SELECT * FROM groups WHERE id = ?').get(vn.id);
+  for (let i = 0; i < 12; i++) digestMessage(grp, c.id); // như 12 tin mới (tránh giới hạn tốc độ gửi tin)
+  assert.equal(digests().length, 1, 'tối đa 1 lần mỗi giờ');
+  // quá 1 giờ: tin tiếp theo đẩy, gồm cả số tin đã dồn
+  db.prepare('UPDATE push_digest SET last_push = ? WHERE user_id = ?').run(Date.now() - 2 * 3600_000, d.id);
+  digestMessage(grp, c.id);
+  assert.equal(digests().length, 2);
+  assert.match(digests()[1].payload.body, /13 new messages/);
+  // mở app: đếm lại từ 0
+  await call('GET', '/groups/mine', null, d.token);
+  assert.equal(db.prepare('SELECT n FROM push_digest WHERE user_id = ?').get(d.id).n, 0);
+  // tắt loại thông báo này trong cài đặt: không đẩy
+  await call('PATCH', '/push/prefs', { digest: false }, d.token);
+  old(); db.prepare('UPDATE push_digest SET last_push = 0, n = 9 WHERE user_id = ?').run(d.id);
+  digestMessage(grp, c.id);
+  assert.equal(digests().length, 2, 'đã tắt thì không đẩy');
+  // tin của chính mình không tính
+  assert.equal(db.prepare('SELECT n FROM push_digest WHERE user_id = ?').get(c.id)?.n || 0, 0);
+});
+
 test('Nuôi thú theo ngôn ngữ: tên đồ, loài, giai đoạn, tâm trạng, phản ứng và lỗi dịch theo header x-lang', async () => {
   const adm = (await call('POST', '/auth/login', { email: 'admin@jkr.local', password: 'admin12345' })).data;
   const u = await signup('petLang', 1);

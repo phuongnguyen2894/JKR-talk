@@ -17,6 +17,7 @@ import { firstUrl, buildPreview, xPostText } from './preview.js';
 import { scheduleTranslate, newsTexts, isLang, pingAi, sweepUntranslated, effectiveModel, autoModelInfo, scheduleMsgTranslate, msgTexts, scheduleTopicTranslate, topicTexts, translateText, aiReady, llmGenerate } from './translate.js';
 import { aiConfig, saveAi, clearAiKey, aiUpdatedAt, AI_DEFAULT_MODEL, maskKey } from './secrets.js';
 import { track, statsReport, linkVisitor, VID_RE, liveSnapshot } from './stats.js';
+import { digestMessage, digestAll, digestSeen } from './digest.js';
 import { mountMuayThai } from './muaythai.js';
 import { mountPvp } from './pvp.js';
 import { mountPets } from './pets.js';
@@ -420,11 +421,13 @@ api.post('/me/intro', wrap((req, res) => {
   res.status(201).json({ groupId: inGlobal ? gl.id : g.id, countryGroupId: g.id, message: dto });
   touchDaily(u.id);
   onMessage(req.user, g, dto, null);
+  digestMessage(g, u.id);
   wardHeartIntro(dto.id, g.id, u.id);
   if (inGlobal) {
     const r2 = db.prepare('INSERT INTO messages (group_id, user_id, body, created_at) VALUES (?,?,?,?)').run(gl.id, u.id, body, now());
     hub.sendMany(memberIds(gl.id), { type: 'message', message: messageDto(db.prepare('SELECT * FROM messages WHERE id = ?').get(r2.lastInsertRowid), u.id) });
     wardHeartIntro(Number(r2.lastInsertRowid), gl.id, u.id);
+    digestMessage(gl, u.id);
   }
 }));
 api.post('/me/level-seen', wrap((req, res) => {
@@ -497,6 +500,7 @@ function publishTrend(author, g, body, imageUrls, tag = null) {
   db.prepare('UPDATE members SET last_read_id = ? WHERE group_id = ? AND user_id = ?').run(dto.id, g.id, author.id);
   hub.sendMany(memberIds(g.id), { type: 'message', message: dto });
   onMessage(author, g, dto, null);
+  digestMessage(g, author.id);
   if (xStatusId(body)) ensureCaptions(dto.id);
   const link = firstUrl(body);
   if (link) buildPreview(link, UPLOAD_DIR).then((p) => {
@@ -869,6 +873,7 @@ function groupDto(g, uid, member) {
 api.get(
   '/groups/mine',
   wrap((req, res) => {
+    digestSeen(req.user.id); // vừa mở app: đếm lại tin mới cho thông báo gộp
     const rows = db
       .prepare(
         `SELECT g.*, m.* , g.id AS gid,
@@ -1421,6 +1426,7 @@ const postMessage = wrap((req, res) => {
     touchDaily(req.user.id);
     onMessage(req.user, g, dto, replyTo ? db.prepare('SELECT user_id FROM messages WHERE id = ?').get(replyTo)?.user_id : null);
     notifyMentions(g, req.user, mentionIds, dto.id);
+    digestMessage(g, req.user.id);
     if (mentionAll) {
       const text = ['mentionAll', { u: req.user.display_name, g }];
       const previewBody = body.replace(/(^|\s)@everyone(?![\p{L}\p{N}_])/giu, ' ').replace(/\s+/g, ' ').trim().slice(0, 100);
@@ -1490,6 +1496,7 @@ api.post(
     const dto = messageDto(db.prepare('SELECT * FROM messages WHERE id = ?').get(r.lastInsertRowid), req.user.id);
     db.prepare('UPDATE members SET last_read_id = ? WHERE group_id = ? AND user_id = ?').run(dto.id, gid, req.user.id);
     hub.sendMany(memberIds(gid), { type: 'message', message: dto });
+    digestMessage(g, req.user.id);
     res.status(201).json({ message: dto, groupId: gid });
   })
 );
@@ -1861,6 +1868,7 @@ api.post('/hot/posts', adminOnly, wrap((req, res) => {
   const m = db.prepare('SELECT * FROM messages WHERE id = ?').get(r.lastInsertRowid);
   res.status(201).json({ post: { ...messageDto(m, req.user.id), groupName: 'Chủ đề nóng' } });
   tellHotNew(req.user.id);
+  digestAll(req.user.id, 'hot');
   // dịch tự động: đợi lấy xong xem trước (để dịch cả chữ của bài được dẫn link) rồi mới dịch
   const link = firstUrl(body);
   if (link) buildPreview(link, UPLOAD_DIR).then((p) => { if (p) db.prepare('UPDATE messages SET preview = ? WHERE id = ?').run(JSON.stringify(p), m.id); }).catch(() => {}).finally(() => scheduleMsgTranslate(m.id));
@@ -2505,6 +2513,7 @@ api.post('/admin/news', adminOnly, wrap((req, res) => {
     if (u.id !== req.user.id) pushOnly(u.id, 'news', { body: n.title || n.body ? ['newsPush', { t: newsLabel(n) }] : ['newsPhotoPush', {}], url: '/#/news', tag: `news-${n.id}` });
   }
   hub.sendMany(db.prepare("SELECT id FROM users WHERE status='active' AND news_push=0").all().map((u) => u.id), { type: 'news_silent' });
+  digestAll(req.user.id, 'news');
   scheduleTranslate(n.id);
   res.status(201).json({ news: newsDto(n, req.user.id, req.user.language) });
 }));

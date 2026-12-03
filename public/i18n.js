@@ -158,6 +158,7 @@ const D = {
   'push.pref.heart': ['Khi tin của tôi nhận được tim (ở mốc 1, 5, 10, 25, 50, 100)', 'When my message gets likes (at 1, 5, 10, 25, 50, 100)', 'เมื่อข้อความของฉันได้รับหัวใจ (ที่ 1, 5, 10, 25, 50, 100)', '我的消息获得点赞时（达到 1、5、10、25、50、100 个）'],
   'push.pref.dm': ['Tin nhắn riêng', 'Direct messages', 'ข้อความส่วนตัว', '私信'],
   'push.pref.social': ['Lời mời kết bạn, mời vào nhóm', 'Friend requests and group invitations', 'คำขอเป็นเพื่อนและคำเชิญเข้ากลุ่ม', '好友请求和入群邀请'],
+  'push.pref.digest': ['Khi có từ 10 tin mới trong các nhóm, chủ đề, Bản tin (gộp, tối đa 1 lần mỗi giờ)', 'When there are 10+ new messages in groups, topics, News (grouped, at most once an hour)', 'เมื่อมีข้อความใหม่ 10 ข้อความขึ้นไปในกลุ่ม หัวข้อ ข่าวสาร (รวมกัน สูงสุดชั่วโมงละครั้ง)', '群组、话题、新闻中有 10 条以上新消息时（合并通知，每小时最多一次）'],
   'push.pref.system': ['Thông báo từ quản trị (xử lý báo cáo, vi phạm)', 'Messages from admins (report handling, violations)', 'ประกาศจากผู้ดูแล (การจัดการรายงาน การละเมิด)', '管理员通知（举报处理、违规）'],
   'push.askTitle': ['Bật thông báo?', 'Turn on notifications?', 'เปิดการแจ้งเตือนหรือไม่?', '开启通知？'],
   'push.askBody': ['Biết ngay khi có người trả lời, nhắc đến hoặc nhắn tin riêng cho bạn.', 'Know right away when someone replies, mentions you or messages you privately.', 'รู้ทันทีเมื่อมีคนตอบกลับ กล่าวถึง หรือส่งข้อความส่วนตัวถึงคุณ', '有人回复、提及你或给你发私信时立即知道。'],

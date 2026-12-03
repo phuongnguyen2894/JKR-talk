@@ -18,7 +18,7 @@ CREATE INDEX IF NOT EXISTS idx_push_subs_user ON push_subs(user_id);
 try { db.exec('ALTER TABLE users ADD COLUMN push_prefs TEXT'); } catch { /* đã có cột */ }
 
 // Loại thông báo người dùng bật/tắt được. Mặc định bật hết.
-export const PUSH_KINDS = ['mention', 'reply', 'heart', 'dm', 'social', 'system', 'news'];
+export const PUSH_KINDS = ['mention', 'reply', 'heart', 'dm', 'social', 'system', 'news', 'digest'];
 export const PUSH_TYPE_MAP = {
   mention: 'mention', reply: 'reply', heart: 'heart', dm: 'dm',
   welcome: 'social', friend_request: 'social', friend_accept: 'social', group_invite: 'social', join_request: 'social', join_approved: 'social',

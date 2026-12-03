@@ -65,7 +65,7 @@ export async function disablePush() {
 // Khi đăng xuất: thiết bị này không nhận thông báo của tài khoản cũ nữa
 export const unsubscribeThisDevice = () => disablePush();
 
-const PREF_KEYS = ['mention', 'reply', 'heart', 'dm', 'social', 'system'];
+const PREF_KEYS = ['mention', 'reply', 'heart', 'dm', 'digest', 'social', 'system'];
 const prefLabels = () => Object.fromEntries(PREF_KEYS.map((k) => [k, t(`push.pref.${k}`)])); // nhãn theo ngôn ngữ đang dùng
 
 // Khối giao diện trong trang Cài đặt
