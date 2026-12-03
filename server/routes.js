@@ -1521,6 +1521,14 @@ function reactTo(req, res, key) {
     hub.sendMany(memberIds(t.group_id), { type: 'reactions', groupId: t.group_id, messageId: t.id, reactions: summary, hearts, actorId: req.user.id, emoji: key, added: !had });
   }
   if (!had) onHeart(req.user.id, root.user_id, root.id, key);
+  // gỡ hết react trên tin: xóa luôn thông báo "X đã react tin của bạn" (nếu là thông báo về chính người này) để không báo một react không còn
+  if (had && !db.prepare('SELECT 1 FROM reactions WHERE message_id = ? AND user_id = ?').get(root.id, req.user.id)) {
+    const tplKey = JSON.stringify(['react1', { u: req.user.display_name }]);
+    for (const n of db.prepare("SELECT id, read FROM notifications WHERE user_id = ? AND type = 'heart' AND msg_id = ? AND tpl = ?").all(root.user_id, root.id, tplKey)) {
+      db.prepare('DELETE FROM notifications WHERE id = ?').run(n.id);
+      hub.send(root.user_id, { type: 'notification_removed', id: n.id, read: !!n.read });
+    }
+  }
   if (!had && [1, 5, 10, 25, 50, 100].includes(hearts)) {
     notify(root.user_id, 'heart', hearts === 1 ? ['react1', { u: req.user.display_name }] : ['reactN', { n: hearts }], { url: `/#/chat/${root.group_id}`, msgId: root.id, tag: `heart-${root.id}` });
   }

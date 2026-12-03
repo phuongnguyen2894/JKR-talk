@@ -167,6 +167,7 @@ function connectWs() {
     if (ev.type === 'reactions') return onReactionsEvent(ev);
     if (ev.type === 'emoji_changed') return void loadEmoji().catch(() => {});
     if (['message', 'message_deleted', 'message_preview', 'heart', 'pin'].includes(ev.type)) return onSocket(ev);
+    if (ev.type === 'notification_removed') { if (!ev.read && S.unreadNotif > 0) { S.unreadNotif--; renderSide(); } return; }
     if (ev.type === 'notification') {
       S.unreadNotif++; renderSide();
       toast(ev.notification.text, 7000);

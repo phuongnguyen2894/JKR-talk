@@ -684,6 +684,12 @@ test('thông báo: trả lời và tim báo cho tác giả; đẩy ngoài app th
   assert.equal((await call('POST', `/messages/${mb.id}/heart`, {}, a.token)).status, 200);
   assert.ok((await call('GET', '/notifications', null, b.token)).data.notifications.some((n) => n.type === 'heart'));
   assert.equal(pushLog.filter((p) => p.kind === 'heart').length, 1);
+  // gỡ react: thông báo react của người đó cũng mất
+  const unread0 = (await call('GET', '/notifications', null, b.token)).data.unread;
+  assert.equal((await call('POST', `/messages/${mb.id}/heart`, {}, a.token)).status, 200);
+  const after = (await call('GET', '/notifications', null, b.token)).data;
+  assert.equal(after.notifications.some((n) => n.type === 'heart' && n.msgId === mb.id), false, 'gỡ react thì thông báo react mất');
+  assert.equal(after.unread, unread0 - 1);
   // người tự trả lời tin của mình không tự nhận thông báo
   const before = (await call('GET', '/notifications', null, a.token)).data.notifications.length;
   await call('POST', `/groups/${vn.id}/messages`, { body: 'tự trả lời', replyTo: (await call('POST', `/groups/${vn.id}/messages`, { body: 'tin của A' }, a.token)).data.message.id }, a.token);
