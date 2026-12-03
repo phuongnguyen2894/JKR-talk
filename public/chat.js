@@ -484,6 +484,8 @@ const scrollBottom = () => { const b = $('#msgs'); if (b) b.scrollTop = b.scroll
 
 async function markRead() {
   if (!C || (!C.joined && C.group?.type !== 'topic') || document.hidden) return;
+  // C vẫn giữ nhóm mở gần nhất sau khi rời sang trang khác (danh sách nhóm, Bản tin...): chỉ đánh dấu đã đọc khi nhóm đó đang hiện trên màn hình
+  if (!$('#msgs') || Number((location.hash.match(/^#\/chat\/(\d+)/) || [])[1]) !== C.gid) return;
   try { await api('POST', `/groups/${C.gid}/read`); } catch {}
   const g = S.groups.find((x) => x.id === C.gid);
   if (g && g.unread) { g.unread = 0; S.hooks.renderSide?.(); }
