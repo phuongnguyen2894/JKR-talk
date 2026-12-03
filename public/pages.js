@@ -33,6 +33,7 @@ export function renderLogin(root, query) {
     try {
       const r = await api('POST', '/auth/login', { email: $('#email').value, password: $('#pw').value });
       setToken(r.token);
+      try { sessionStorage.setItem('jkr_fresh_login', '1'); } catch { /* bỏ qua */ }
       S.hooks.boot();
     } catch (er) { $('#err').innerHTML = `<div class="error" role="alert">${esc(er.message)}</div>`; }
   };
@@ -102,6 +103,7 @@ export async function renderRegister(root) {
     try {
       const r = await api('POST', '/auth/register', { email: $('#email').value, displayName: $('#dn').value, password: $('#pw').value, passwordConfirm: $('#pw2').value, acceptCommunity: $('#accept').checked, provinceId: Number($('#city').value), country: $('#country')?.value || 'VN', subdivision: $('#subfield').hidden ? undefined : $('#subdiv').value, language: getLang() });
       setToken(r.token);
+      try { sessionStorage.setItem('jkr_fresh_login', '1'); } catch { /* bỏ qua */ }
       S.hooks.boot();
     } catch (er) { $('#err').innerHTML = `<div class="error" role="alert">${esc(er.message)}</div>`; }
   };

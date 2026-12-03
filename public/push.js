@@ -1,5 +1,5 @@
 // Cài app (PWA) + thông báo đẩy ngoài app (Web Push)
-import { api, esc, S, toast, fail, actions } from './core.js';
+import { api, esc, S, toast, fail, actions, openModal, closeModal } from './core.js';
 import { t } from './i18n.js';
 
 const ua = navigator.userAgent || '';
@@ -95,26 +95,70 @@ export async function pushSectionHtml() {
 }
 
 // ---- Xin bật thông báo đúng lúc, nhớ lựa chọn của người dùng ------------------
-// Hỏi tối đa 3 lần: lần 1 ngay, lần 2 sau 3 ngày, lần 3 sau 7 ngày. "Đừng hỏi nữa"/bị chặn/đã bật → thôi.
+// Hỏi ngay sau khi đăng nhập/đăng ký, rồi mỗi ngày một lần khi mở app, cho đến khi bật hoặc bấm "Đừng hỏi nữa".
+// iPhone mở bằng Safari (chưa thêm vào màn hình chính) không xin quyền được: hiện hướng dẫn thêm vào màn hình chính.
 const ASK_KEY = 'jkr_push_ask';
-const ASK_GAPS = [0, 3, 7].map((d) => d * 864e5);
+const ASK_GAP = 864e5; // 1 ngày
+const BANNER_KEY = 'jkr_push_banner'; // thời điểm ẩn thanh nhắc trên danh sách nhóm
+const BANNER_HIDE = 3 * 864e5;
 const askState = () => { try { return JSON.parse(localStorage.getItem(ASK_KEY)) || { n: 0, last: 0, never: false }; } catch { return { n: 0, last: 0, never: false }; } };
 const saveAsk = (s) => { try { localStorage.setItem(ASK_KEY, JSON.stringify(s)); } catch { /* bỏ qua */ } };
+const iosBrowser = () => isIOS && !isStandalone();
 
-export async function maybeAskPush() {
+// Trạng thái thông báo của thiết bị này: 'on' đã bật, 'ask' xin được quyền, 'ios' cần thêm vào màn hình chính, 'off' không hỗ trợ hoặc đã chặn
+export async function pushStatus() {
   try {
-    if (document.getElementById('pushask') || !pushSupported() || (isIOS && !isStandalone())) return;
-    if (Notification.permission !== 'default') return;
+    if (iosBrowser()) return 'ios';
+    if (!pushSupported()) return 'off';
+    if (Notification.permission === 'denied') return 'off';
+    if (Notification.permission === 'granted' && (await thisSub())) return 'on';
+    return 'ask';
+  } catch { return 'off'; }
+}
+// Cập nhật trạng thái (để vẽ thanh nhắc) rồi vẽ lại thanh bên
+export async function refreshPushState() {
+  S.pushState = await pushStatus();
+  S.hooks.renderSide?.();
+}
+
+// Thanh nhắc nhỏ ở đầu danh sách nhóm
+export function pushBannerHtml() {
+  if (!['ask', 'ios'].includes(S.pushState)) return '';
+  try { if (Date.now() - Number(localStorage.getItem(BANNER_KEY) || 0) < BANNER_HIDE) return ''; } catch { /* hiện */ }
+  const ios = S.pushState === 'ios';
+  return `<div class="push-banner" role="region" aria-label="${esc(t('push.bannerText'))}">${'<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>'}
+    <span class="grow small">${t(ios ? 'push.bannerIos' : 'push.bannerText')}</span>
+    <button type="button" class="btn sm primary" data-act="${ios ? 'push-ios-help' : 'push-ask-yes'}">${t(ios ? 'push.bannerIosBtn' : 'push.askYes')}</button>
+    <button type="button" class="push-banner-x" data-act="push-banner-hide" aria-label="${esc(t('push.askLater'))}">×</button></div>`;
+}
+
+// chờ không còn hộp thoại nào đang mở (lời chào, giới thiệu bản thân...) rồi mới hỏi
+function whenFree(fn, tries = 40) {
+  if (!document.getElementById('modal') && !document.getElementById('pushask')) return fn();
+  if (tries > 0) setTimeout(() => whenFree(fn, tries - 1), 1500);
+}
+
+// now: vừa đăng nhập/đăng ký thì hỏi luôn (bỏ qua khoảng cách 1 ngày)
+export async function maybeAskPush({ now: askNow = false } = {}) {
+  try {
+    const st = await pushStatus();
+    S.pushState = st;
+    if (!['ask', 'ios'].includes(st) || document.getElementById('pushask')) return;
     const s = askState();
-    if (s.never || s.n >= ASK_GAPS.length || Date.now() - s.last < ASK_GAPS[s.n]) return;
-    if (await thisSub()) return;
-    const el = document.createElement('div');
-    el.id = 'pushask';
-    el.className = 'pushask';
-    el.innerHTML = `<div class="grow"><b>${t('push.askTitle')}</b><div class="small">${t('push.askBody')}</div></div>
-      <div class="pushask-btns"><button class="btn primary" data-act="push-ask-yes">${t('push.askYes')}</button><button class="btn" data-act="push-ask-later">${t('push.askLater')}</button><button class="linkbtn" data-act="push-ask-never">${t('push.askNever')}</button></div>`;
-    document.body.appendChild(el);
-    saveAsk({ ...s, n: s.n + 1, last: Date.now() }); // tính là đã hỏi ngay khi hiện
+    if (s.never || (!askNow && Date.now() - s.last < ASK_GAP)) return;
+    whenFree(() => {
+      if (document.getElementById('pushask')) return;
+      const el = document.createElement('div');
+      el.id = 'pushask';
+      el.className = 'pushask';
+      el.innerHTML = st === 'ios'
+        ? `<div class="grow"><b>${t('push.iosAskTitle')}</b><div class="small">${t('push.ios')}</div></div>
+          <div class="pushask-btns"><button class="btn primary" data-act="push-ask-later">${t('push.iosAskOk')}</button><button class="linkbtn" data-act="push-ask-never">${t('push.askNever')}</button></div>`
+        : `<div class="grow"><b>${t('push.askTitle')}</b><div class="small">${t('push.askBody')}</div></div>
+          <div class="pushask-btns"><button class="btn primary" data-act="push-ask-yes">${t('push.askYes')}</button><button class="btn" data-act="push-ask-later">${t('push.askLater')}</button><button class="linkbtn" data-act="push-ask-never">${t('push.askNever')}</button></div>`;
+      document.body.appendChild(el);
+      saveAsk({ ...askState(), n: (s.n || 0) + 1, last: Date.now() }); // tính là đã hỏi ngay khi hiện
+    });
   } catch { /* không quan trọng */ }
 }
 const closeAsk = () => document.getElementById('pushask')?.remove();
@@ -122,17 +166,24 @@ actions['push-ask-yes'] = async () => {
   closeAsk();
   try { await enablePush(); toast(t('push.enabled')); }
   catch (e) { if (typeof Notification !== 'undefined' && Notification.permission === 'denied') saveAsk({ ...askState(), never: true }); fail(e); }
+  refreshPushState();
 };
 actions['push-ask-later'] = () => closeAsk();
 actions['push-ask-never'] = () => { saveAsk({ ...askState(), never: true }); closeAsk(); };
+actions['push-banner-hide'] = () => { try { localStorage.setItem(BANNER_KEY, String(Date.now())); } catch { /* bỏ qua */ } S.hooks.renderSide?.(); };
+actions['push-ios-help'] = () => {
+  const m = openModal(`<div class="col"><h2>${t('push.iosAskTitle')}</h2><p>${t('push.ios')}</p><p class="small muted">${t('push.iosNote')}</p>
+    <div class="btns"><button type="button" class="btn primary" data-close>${t('push.iosAskOk')}</button></div></div>`);
+  m.querySelector('[data-close]').onclick = closeModal;
+};
 
 async function refreshSection() {
   const el = document.getElementById('pushsec');
   if (!el) return;
   el.outerHTML = await pushSectionHtml();
 }
-actions['push-on'] = async () => { try { await enablePush(); toast(t('push.enabled')); } catch (e) { fail(e); } await refreshSection(); };
-actions['push-off'] = async () => { try { await disablePush(); toast(t('push.disabled')); } catch (e) { fail(e); } await refreshSection(); };
+actions['push-on'] = async () => { try { await enablePush(); toast(t('push.enabled')); } catch (e) { fail(e); } await refreshSection(); refreshPushState(); };
+actions['push-off'] = async () => { try { await disablePush(); toast(t('push.disabled')); } catch (e) { fail(e); } await refreshSection(); refreshPushState(); };
 actions['install-app'] = async () => {
   if (!installEvent) return;
   installEvent.prompt();

@@ -545,6 +545,11 @@ export const ES_PT = {
   "Solicitudes de amistad e invitaciones a grupos",
   "Solicitações de amizade e convites para grupos"
  ],
+ "push.bannerText": ["Activa las notificaciones para no perderte mensajes nuevos", "Ative as notificações para não perder mensagens novas"],
+ "push.bannerIos": ["Añade la app a tu pantalla de inicio para recibir notificaciones", "Adicione o app à tela de início para receber notificações"],
+ "push.bannerIosBtn": ["Cómo", "Como"],
+ "push.iosAskTitle": ["Añade JKR talks a tu pantalla de inicio", "Adicione o JKR talks à tela de início"],
+ "push.iosAskOk": ["Entendido", "Entendi"],
  "push.pref.digest": [
   "Cuando haya 10 o más mensajes nuevos en grupos, temas y Noticias (agrupados, como máximo una vez por hora)",
   "Quando houver 10 ou mais mensagens novas em grupos, tópicos e Notícias (agrupadas, no máximo uma vez por hora)"

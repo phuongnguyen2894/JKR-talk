@@ -13,7 +13,7 @@ import { renderGames } from './games.js';
 import { renderPets } from './pets.js';
 import { renderWelcome } from './welcome.js';
 import { renderTopics } from './topics.js';
-import { registerSW, syncPush, unsubscribeThisDevice } from './push.js';
+import { registerSW, syncPush, unsubscribeThisDevice, maybeAskPush, pushBannerHtml, refreshPushState } from './push.js';
 import { renderBugs } from './bugs.js';
 import { initLang, setLang, t, getLang } from './i18n.js';
 import { initAdminEn } from './admin-en.js';
@@ -55,7 +55,7 @@ function renderSide() {
     return list.length ? `<div class="sec">${title}</div>${list.map(item).join('')}` : '';
   };
   const nav = (hash, name, label, ic, badge) => `<a class="nav-item" href="${hash}" ${r.name === name ? 'aria-current="page"' : ''}>${icon(ic)}<span class="name">${label}</span>${badge ? `<span class="badge">${badge}</span>` : ''}</a>`;
-  side.innerHTML = `<div class="brand"><span class="logo">JK</span>JKR talks</div><h1 class="mob-title">${t('nav.yourGroups')}</h1>
+  side.innerHTML = `<div class="brand"><span class="logo">JK</span>JKR talks</div><h1 class="mob-title">${t('nav.yourGroups')}</h1>${pushBannerHtml()}
     ${S.groups.filter((g) => g.type === 'global').map(item).join('')}
     ${sec(t('nav.country'), 'country')}${sec(t('nav.region'), 'region')}${sec(t('nav.province'), 'province')}
     <div class="sec">${t('nav.topics')}</div>${topicItems(item, activeId)}
@@ -218,7 +218,7 @@ async function boot() {
     setLang(S.me.language || 'vi'); // người dùng đăng nhập: dùng ngôn ngữ đã lưu trong tài khoản
     await Promise.all([refreshGroups(), refreshCounters(), loadEmoji()]);
     connectWs();
-    syncPush();
+    syncPush().finally(refreshPushState);
     // chủ đề nổi bật chưa tham gia không nhận tin realtime: hỏi lại số tin mới mỗi 30 giây khi đang mở trang
     clearInterval(S._hlTimer);
     S._hlTimer = setInterval(() => { if (!document.hidden && S.token && (S.highlights || []).some((h) => !S.groups.some((g) => g.id === h.id))) refreshGroups().catch(() => {}); }, 30000);
@@ -250,6 +250,10 @@ async function boot() {
     root.innerHTML = '';
     await route();
     if (S.me.introPending) showIntro(); else if (meRes.levelUp) showLevelUp(meRes.levelUp); else showGreeting();
+    // xin bật thông báo: vừa đăng nhập/đăng ký thì hỏi ngay, còn lại mỗi ngày một lần (đợi đóng các hộp thoại trên)
+    let fresh = false;
+    try { fresh = sessionStorage.getItem('jkr_fresh_login') === '1'; sessionStorage.removeItem('jkr_fresh_login'); } catch { /* bỏ qua */ }
+    setTimeout(() => maybeAskPush({ now: fresh }).then(() => S.hooks.renderSide?.()), 1500);
     startTracking(); // người dùng đã đăng ký (hoặc vừa đăng nhập từ trình duyệt từng là khách)
   } catch (e) {
     if (S.token) { setToken(null); S.me = null; }
