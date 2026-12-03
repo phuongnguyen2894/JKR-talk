@@ -61,7 +61,7 @@ function renderGuestSide(r) {
 
 function msgHtml(m) {
   const quote = m.reply ? `<div class="quote">↪ ${esc(m.reply.displayName)}: ${m.reply.body ? esc(m.reply.body) : m.reply.hasImage ? t('a.photoTag') : ''}</div>` : '';
-  const fwd = m.fwd ? `<div class="tiny muted fwd">↪ ${t('ch.fwdFrom', { n: esc(m.fwd.name) })}${m.fwd.group ? ` · ${esc(m.fwd.group)}` : ''}</div>` : '';
+  const fwd = m.fwd ? `<div class="tiny muted fwd">↪ ${t('ch.fwdFrom', { n: esc(m.fwd.name) })}${m.fwd.group ? ` · ${esc(m.fwd.groupNames?.[getLang()] || m.fwd.group)}` : ''}</div>` : '';
   const rr = roleOf(m.user, m.modRole);
   return `<div class="msg" data-mid="${m.id}">${avatarR(m.user, rr)}
     <div class="body">

@@ -75,6 +75,7 @@ export const groupHidden = () => false;
 export function groupNameFor(g, lang) {
   if (g.type === 'trend') return trendNameFor(lang);
   if (g.type === 'topic') return topicTexts(g, lang).name;
+  if (g.type === 'hot') return ({ vi: 'Chủ đề hot', en: 'Hot topics', th: 'หัวข้อมาแรง', zh: '热门话题', es: 'Temas populares', pt: 'Tópicos em alta' })[lang] || g.name;
   if (g.type === 'global') return ({ vi: 'Toàn cầu', en: 'Global', th: 'ทั่วโลก', zh: '全球', es: 'Global', pt: 'Global' })[lang] || g.name;
   if (g.type === 'region') return regionNameFor(String(g.key || '').split(':').pop(), lang, g.name);
   if (g.type === 'country') return countryByCode(g.key)?.names[lang] || g.name;
@@ -296,6 +297,18 @@ export function msgImages(m) {
   try { if (m.images) { const a = JSON.parse(m.images); if (Array.isArray(a) && a.length) return a; } } catch { /* dùng cột cũ */ }
   return m.image_url ? [m.image_url] : [];
 }
+// Tin chuyển tiếp: tên nhóm nguồn theo từng ngôn ngữ (người xem chọn theo ngôn ngữ của mình).
+// Tin cũ chỉ lưu tên gốc: tìm lại nhóm theo tên.
+const FWD_LANGS = ['vi', 'en', 'th', 'zh', 'es', 'pt'];
+function fwdDto(raw) {
+  if (!raw) return null;
+  let f; try { f = JSON.parse(raw); } catch { return null; }
+  if (!f || !f.group) return f;
+  const g = f.gid ? db.prepare('SELECT * FROM groups WHERE id = ?').get(f.gid)
+    : db.prepare("SELECT * FROM groups WHERE name = ? AND type NOT IN ('dm','private') ORDER BY id LIMIT 1").get(f.group);
+  if (!g) return f;
+  return { ...f, groupNames: Object.fromEntries(FWD_LANGS.map((l) => [l, groupNameFor(g, l)])) };
+}
 export function messageDto(m, viewerId) {
   const author = getUser(m.user_id);
   let reply = null;
@@ -335,7 +348,7 @@ export function messageDto(m, viewerId) {
     imageUrls: m.deleted ? [] : msgImages(m),
     preview: m.deleted || !m.preview || m.preview === '0' ? null : JSON.parse(m.preview),
     deleted: !!m.deleted,
-    fwd: m.fwd ? JSON.parse(m.fwd) : null,
+    fwd: fwdDto(m.fwd),
     mentionAll: !m.deleted && !!m.mention_all,
     commentCount: db.prepare("SELECT COUNT(*) c FROM comments WHERE kind = 'msg' AND target_id = ?").get(m.id).c,
     mentions: m.deleted || !m.mentions ? [] : JSON.parse(m.mentions).map((id) => publicUser(getUser(id))).filter((u) => !u.deleted).map((u) => ({ id: u.id, displayName: u.displayName })),

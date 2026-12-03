@@ -521,6 +521,18 @@ test('chuyển tiếp tin từ nhóm công khai chưa tham gia vào nhóm mình;
   assert.equal(f.data.message.body, 'tin để chuyển tiếp');
   assert.equal(f.data.message.user.id, w.id);
   assert.ok(f.data.message.fwd && f.data.message.fwd.group === dn.name);
+  // tên nhóm nguồn theo ngôn ngữ người xem (Toàn cầu → Global / ทั่วโลก), cả tin chuyển tiếp cũ chỉ lưu tên gốc
+  {
+    const { db, globalGroupId } = await import('../server/db.js');
+    const gsrc = (await call('POST', `/groups/${globalGroupId()}/messages`, { body: 'tin ở Toàn cầu' }, admin.token)).data.message;
+    const gf = (await call('POST', `/messages/${gsrc.id}/forward`, { groupId: vn.id }, w.token)).data.message;
+    assert.equal(gf.fwd.group, 'Toàn cầu');
+    assert.equal(gf.fwd.groupNames.en, 'Global');
+    assert.equal(gf.fwd.groupNames.th, 'ทั่วโลก');
+    db.prepare('UPDATE messages SET fwd = ? WHERE id = ?').run(JSON.stringify({ name: 'Ward', group: 'Toàn cầu' }), gf.id);
+    const old = (await call('GET', `/groups/${vn.id}/messages`, null, w.token)).data.messages.find((m) => m.id === gf.id);
+    assert.equal(old.fwd.groupNames.en, 'Global', 'tin cũ: tìm lại nhóm theo tên');
+  }
   // chưa tham gia nhóm đích => 403
   assert.equal((await call('POST', `/messages/${src.id}/forward`, { groupId: dn.id }, w.token)).status, 403);
   // tin trong nhóm riêng: người ngoài không chuyển tiếp được

@@ -440,7 +440,7 @@ function msgHtml(m) {
   const rr = roleOf(m.user, m.modRole);
   rememberRx(m);
   const reactBtn = m.deleted || own || !canAct() ? '' : `<button type="button" class="link-btn reactbtn" data-act="react-open" data-id="${m.id}" aria-label="${tr('ch.addReact')}">${reactIcon}</button>`;
-  const fwdTag = m.fwd && !m.deleted ? `<div class="tiny muted fwd">↪ ${tr('ch.fwdFrom', { n: esc(m.fwd.name) })}${m.fwd.group ? ` · ${esc(m.fwd.group)}` : ''}</div>` : '';
+  const fwdTag = m.fwd && !m.deleted ? `<div class="tiny muted fwd">↪ ${tr('ch.fwdFrom', { n: esc(m.fwd.name) })}${m.fwd.group ? ` · ${esc(m.fwd.groupNames?.[getLang()] || m.fwd.group)}` : ''}</div>` : '';
   const canReply = canAct() && !(C.group.type === 'trend' && !C.group.canPost);
   const acts = m.deleted ? '' : `<div class="actions">
       <button type="button" class="link-btn more" data-act="msg-more" aria-haspopup="menu" aria-expanded="false" aria-label="${tr('ch.moreActions')}">⋯</button>

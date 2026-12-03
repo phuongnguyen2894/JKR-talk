@@ -1483,7 +1483,7 @@ api.post(
       if (!peer || !areFriends(req.user.id, peer) || isBlockedEither(req.user.id, peer)) throw forbidden('Không thể nhắn tin cho người này');
     }
     // tin gốc đã là tin chuyển tiếp thì giữ nguồn gốc ban đầu
-    const fwd = src.fwd || JSON.stringify({ name: publicUser(getUser(src.user_id)).displayName, group: sg.type === 'dm' || sg.type === 'private' ? null : sg.name });
+    const fwd = src.fwd || JSON.stringify({ name: publicUser(getUser(src.user_id)).displayName, ...(sg.type === 'dm' || sg.type === 'private' ? { group: null } : { group: sg.name, gid: sg.id }) });
     const r = db
       .prepare('INSERT INTO messages (group_id, user_id, body, image_url, images, preview, fwd, fwd_id, tag, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
       .run(gid, req.user.id, src.body, src.image_url, src.images, src.preview, fwd, src.fwd_id || src.id, g.type === 'trend' ? trendTagOf(req.body.tag, `${src.body} ${src.preview || ''}`) : null, now());
