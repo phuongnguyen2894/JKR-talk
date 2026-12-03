@@ -7,6 +7,7 @@ const PAGE_NAMES = {
   welcome: 'Chào thành viên mới', games: 'Game', muaythai: 'Muay Thai', pets: 'Nuôi thú', join: 'Tham gia bằng link', other: 'Khác',
 };
 const fmt = (n) => Number(n).toLocaleString('vi-VN');
+const fpct = (n) => `${String(n ?? 0).replace('.', ',')}%`;
 export function fmtDur(s) {
   s = Math.round(s || 0);
   if (s < 60) return `${s} giây`;
@@ -80,6 +81,7 @@ export async function renderStats(body, d = days) {
         ${cmp('DAU hôm nay', (x) => fmt(x.dauToday))}${cmp('WAU (7 ngày)', (x) => fmt(x.wau))}${cmp('MAU (30 ngày)', (x) => fmt(x.mau))}
         ${cmp('Lượt xem hôm nay', (x) => fmt(x.viewsToday))}${cmp(`Lượt xem (${days} ngày)`, (x) => fmt(x.viewsTotal))}
         ${cmp('Lượt xem/người/ngày', (x) => String(x.avgViewsPerUserDay).replace('.', ','))}${cmp('Thời gian/người/ngày', (x) => fmtDur(x.avgSecondsPerUserDay))}
+        ${cmp('Tỉ lệ thoát hôm nay', (x) => fpct(x.bounceToday))}${cmp(`Tỉ lệ thoát (${days} ngày)`, (x) => fpct(x.bounceRate))}${cmp(`Thoát hoặc không thao tác (${days} ngày)`, (x) => fpct(x.bounceLooseRate))}
       </div>
       <div class="h2" style="margin:8px 0 0">Người dùng hoạt động mỗi ngày: đăng ký và khách</div>${stacked(users.series, guests.series)}
       <div class="row" style="gap:12px;justify-content:center"><span class="small"><i class="hm-key" style="opacity:1"></i> Đăng ký</span><span class="small"><i class="hm-key" style="opacity:1;background:var(--guest)"></i> Khách</span></div>
@@ -100,7 +102,21 @@ export async function renderStats(body, d = days) {
       <div class="stat-grid">${tile(fmt(lv.online.total), 'Người đang online', 'khách và người dùng đã đăng ký')}${tile(fmt(lv.online.users), 'Đã đăng ký')}${tile(fmt(lv.online.guests), 'Khách')}</div>
       ${livePages.length ? `<div class="h2" style="margin:8px 0 0">Số người đang xem từng trang</div><div class="stat-table" role="table" aria-label="Số người đang xem từng trang">${livePages.map(([p, n]) => `<div class="stat-row" role="row"><span role="cell">${esc(PAGE_NAMES[p] || p)}</span><b role="cell">${fmt(n)}</b></div>`).join('')}</div>` : '<p class="small muted">Chưa có ai đang xem trang nào.</p>'}
       <p class="tiny muted">Tính người xem trong 45 giây gần nhất (đóng tab hoặc ẩn tab thì rời khỏi số này). "Đã đăng ký" gồm cả người đang mở app ở chế độ nền. Số này không lưu lại và tự làm mới khi bạn tải lại trang Thống kê.</p></section>` : '';
-  body.innerHTML = `${liveBlock}${signupBlock}${comparison}
+  const rt = raw.retention;
+  const rp = (v, cnt) => (v == null ? '<span class="muted">—</span>' : `${fpct(v)}${cnt != null ? ` <span class="tiny muted">(${cnt})</span>` : ''}`);
+  const retBlock = rt ? `<section class="card col"><div class="h2" style="margin:0">Tỉ lệ quay lại sau khi tạo tài khoản</div>
+      <div class="stat-grid">
+        ${tile(rt.summary.d1 == null ? '—' : fpct(rt.summary.d1), 'Quay lại ngay hôm sau (D1)', `trên ${fmt(rt.summary.d1n)} tài khoản`)}
+        ${tile(rt.summary.w7 == null ? '—' : fpct(rt.summary.w7), 'Quay lại trong 7 ngày đầu', `trên ${fmt(rt.summary.w7n)} tài khoản đủ 7 ngày`)}
+        ${tile(rt.summary.w30 == null ? '—' : fpct(rt.summary.w30), 'Quay lại trong 30 ngày đầu', `trên ${fmt(rt.summary.w30n)} tài khoản đủ 30 ngày`)}
+        ${tile(rt.summary.any == null ? '—' : fpct(rt.summary.any), 'Có quay lại ít nhất 1 lần', `trên ${fmt(rt.summary.anyn)} tài khoản`)}
+      </div>
+      <div class="stat-table" role="table" aria-label="Tỉ lệ quay lại theo ngày tạo tài khoản">
+        <div class="stat-row d5 head" role="row"><span role="columnheader">Ngày tạo</span><span role="columnheader">TK</span><span role="columnheader">D1</span><span role="columnheader">7 ngày</span><span role="columnheader">30 ngày</span></div>
+        ${rt.cohorts.map((c) => `<div class="stat-row d5" role="row"><span role="cell">${dm(c.day)}</span><b role="cell">${fmt(c.accounts)}</b><span role="cell">${rp(c.d1)}</span><span role="cell">${rp(c.w7)}</span><span role="cell">${rp(c.w30)}</span></div>`).join('') || '<p class="small muted" style="margin:0">Chưa có tài khoản mới trong khoảng này.</p>'}
+      </div>
+      <p class="tiny muted" style="margin:0">Tính các tài khoản tạo trong ${days} ngày qua (từ ${esc(dm(rt.since))}). "Quay lại" = có mở app vào một ngày sau ngày tạo tài khoản (giờ Việt Nam). D1 là đúng ngày hôm sau; "7 ngày" và "30 ngày" là có quay lại ít nhất một lần trong khoảng đó. Dấu — là chưa đủ ngày để tính.</p></section>` : '';
+  body.innerHTML = `${liveBlock}${signupBlock}${retBlock}${comparison}
     <div class="pillnav" role="group" aria-label="Xem số liệu của">${Object.entries(SEG_NAMES).map(([k, n]) => `<button data-seg="${k}" aria-pressed="${seg === k}">${n}</button>`).join('')}</div>
     <div class="pillnav" role="group" aria-label="Khoảng thời gian">${[7, 30, 90].map((n) => `<button data-sd="${n}" aria-pressed="${days === n}">${n} ngày</button>`).join('')}</div>
     <div class="stat-grid">
@@ -110,10 +126,14 @@ export async function renderStats(body, d = days) {
       ${tile(fmt(s.mau), 'Hoạt động trong 30 ngày (MAU)', seg === 'users' ? `trên ${fmt(s.totalUsers)} tài khoản` : '')}
       ${tile(fmtDur(s.avgSecondsPerUserDay), 'Thời gian trên app, trung bình mỗi người mỗi ngày')}
       ${tile(fmtDur(s.totalSeconds), `Tổng thời gian trên app (${days} ngày)`)}
+      ${tile(fpct(s.bounceToday), 'Tỉ lệ thoát hôm nay', `chỉ xem 1 trang · ${fpct(s.bounceRate)} trong ${days} ngày`)}
+      ${tile(fpct(s.bounceLooseToday), 'Thoát hoặc không thao tác hôm nay', `1 trang hoặc không chạm, cuộn, gõ · ${fpct(s.bounceLooseRate)} trong ${days} ngày`)}
       ${tile(fmt(s.viewsToday), 'Lượt xem trang hôm nay', `${fmt(s.viewsTotal)} lượt trong ${days} ngày · ${String(s.avgViewsPerUserDay).replace('.', ',')} lượt/người/ngày`)}
     </div>
     <section class="card col"><div class="h2" style="margin:0">${esc(SEG_NAMES[seg])}: hoạt động mỗi ngày</div>${bars(r.series, 'dau', { label: 'Người dùng hoạt động mỗi ngày' })}</section>
     <section class="card col"><div class="h2" style="margin:0">Lượt xem trang mỗi ngày</div>${bars(r.series, 'views', { label: 'Lượt xem trang mỗi ngày' })}</section>
+    <section class="card col"><div class="h2" style="margin:0">Tỉ lệ thoát mỗi ngày (chỉ xem 1 trang)</div>${bars(r.series, 'bounceRate', { label: 'Tỉ lệ thoát mỗi ngày', fmtVal: fpct })}
+      <p class="tiny muted" style="margin:0">Tỉ lệ thoát = số người cả ngày chỉ xem 1 trang chia cho số người hoạt động trong ngày. "Thoát hoặc không thao tác" tính thêm người mở nhiều trang nhưng không chạm, cuộn hay gõ gì (có thể chỉ đọc). Khách đăng ký hoặc đăng nhập trong ngày được tính ở nhóm đăng ký.</p></section>
     <section class="card col"><div class="h2" style="margin:0">Thời gian trên app (trung bình mỗi người dùng hoạt động)</div>${bars(r.series, 'avgSeconds', { label: 'Thời gian trung bình mỗi người mỗi ngày', fmtVal: fmtDur })}</section>
     <section class="card col"><div class="row between wrap"><div class="h2" style="margin:0">Heatmap giờ cao điểm</div><div class="pillnav" role="group" aria-label="Chỉ số heatmap" style="margin:0"><button data-hm="users" aria-pressed="${hmMetric === 'users'}">Người dùng</button><button data-hm="views" aria-pressed="${hmMetric === 'views'}">Lượt xem</button></div></div>
       ${heatmap(r.heatmap[hmMetric], hmMetric === 'users' ? 'người hoạt động' : 'lượt xem')}
@@ -130,10 +150,10 @@ export async function renderStats(body, d = days) {
       </div></section>
     <details class="card col"><summary>Số liệu theo ngày</summary>
       <div class="stat-table" role="table" aria-label="Số liệu theo ngày">
-        <div class="stat-row head" role="row"><span role="columnheader">Ngày</span><span role="columnheader">DAU</span><span role="columnheader">Mới</span><span role="columnheader">TB/người</span></div>
-        ${[...r.series].reverse().map((x) => `<div class="stat-row" role="row"><span role="cell">${dm(x.day)}</span><b role="cell">${fmt(x.dau)}</b><span role="cell">${fmt(x.newUsers)}</span><span role="cell">${fmtDur(x.avgSeconds)}</span></div>`).join('')}
+        <div class="stat-row d5 head" role="row"><span role="columnheader">Ngày</span><span role="columnheader">DAU</span><span role="columnheader">Mới</span><span role="columnheader">TB/người</span><span role="columnheader">Thoát</span></div>
+        ${[...r.series].reverse().map((x) => `<div class="stat-row d5" role="row"><span role="cell">${dm(x.day)}</span><b role="cell">${fmt(x.dau)}</b><span role="cell">${fmt(x.newUsers)}</span><span role="cell">${fmtDur(x.avgSeconds)}</span><span role="cell">${fpct(x.bounceRate)}</span></div>`).join('')}
       </div></details>
-    <p class="tiny muted">Thống kê tính từ ${r.summary.trackedSince ? esc(r.summary.trackedSince) : 'khi bật tính năng'}, chỉ gồm người đã đăng nhập (chưa tính khách). Thời gian chỉ tính khi bạn đang mở app và có thao tác, ngừng tính sau 3 phút không thao tác. Giờ theo múi giờ Việt Nam.</p>`;
+    <p class="tiny muted">Thống kê tính từ ${r.summary.trackedSince ? esc(r.summary.trackedSince) : 'khi bật tính năng'}, gồm cả khách và người dùng đã đăng ký. Thời gian chỉ tính khi bạn đang mở app và có thao tác, ngừng tính sau 3 phút không thao tác. Giờ theo múi giờ Việt Nam.</p>`;
   $$('[data-seg]', body).forEach((b) => (b.onclick = () => { seg = b.dataset.seg; renderStats(body, days).catch(fail); }));
   $$('[data-sd]', body).forEach((b) => (b.onclick = () => renderStats(body, Number(b.dataset.sd)).catch(fail)));
   $$('[data-hm]', body).forEach((b) => (b.onclick = () => { hmMetric = b.dataset.hm; renderStats(body, days).catch(fail); }));

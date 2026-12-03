@@ -89,11 +89,21 @@ export function statsReport(days = 30) {
     const sel = (r) => kinds.includes(r.kind);
     const actors = [...merged.values()].filter(sel);
     const by = {};
-    for (const r of actors) { const b = (by[r.day] ||= { users: 0, seconds: 0, views: 0 }); b.users++; b.seconds += r.seconds; b.views += r.views; }
+    // thoát: cả ngày chỉ xem 1 trang (chặt); hoặc không có thao tác nào được tính giờ (rộng: thời gian chỉ đếm 15 giây/lần khi có chạm, cuộn, gõ)
+    const isBounce = (r) => r.views <= 1, isBounceLoose = (r) => r.views <= 1 || r.seconds < 10;
+    for (const r of actors) {
+      const b = (by[r.day] ||= { users: 0, seconds: 0, views: 0, bounce: 0, bounceLoose: 0 });
+      b.users++; b.seconds += r.seconds; b.views += r.views;
+      if (isBounce(r)) b.bounce++;
+      if (isBounceLoose(r)) b.bounceLoose++;
+    }
+    const pct = (a, n) => (n ? Math.round((a / n) * 1000) / 10 : 0);
     const series = list.map((d) => ({
       day: d, dau: by[d]?.users || 0, seconds: by[d]?.seconds || 0, views: by[d]?.views || 0,
       newUsers: kinds.includes('u') ? signups[d] || 0 : 0,
       avgSeconds: by[d]?.users ? Math.round(by[d].seconds / by[d].users) : 0,
+      bounce: by[d]?.bounce || 0, bounceLoose: by[d]?.bounceLoose || 0,
+      bounceRate: pct(by[d]?.bounce || 0, by[d]?.users || 0), bounceLooseRate: pct(by[d]?.bounceLoose || 0, by[d]?.users || 0),
     }));
     const win = (n) => { const start = dayOf(Date.now() - (n - 1) * 86400_000); return new Set(actors.filter((r) => r.day >= start).map((r) => `${r.kind}|${r.actor}`)).size; };
     const last7 = series.slice(-7);
@@ -122,6 +132,9 @@ export function statsReport(days = 30) {
         totalSeconds,
         viewsToday: series[series.length - 1].views, viewsTotal,
         avgViewsPerUserDay: userDays ? Math.round((viewsTotal / userDays) * 10) / 10 : 0,
+        // tỉ lệ thoát (%) tính trên số lượt "một người trong một ngày"
+        bounceToday: series[series.length - 1].bounceRate, bounceLooseToday: series[series.length - 1].bounceLooseRate,
+        bounceRate: pct(actors.filter(isBounce).length, actors.length), bounceLooseRate: pct(actors.filter(isBounceLoose).length, actors.length),
       },
       series, pages, groups, heatmap, peak,
     };
@@ -139,8 +152,42 @@ export function statsReport(days = 30) {
     month: sumDays(0, 30), prevMonth: sumDays(30, 30),
     total: db.prepare("SELECT COUNT(*) c FROM users WHERE status != 'deleted'").get().c,
   };
+  // Tỉ lệ quay lại: tài khoản tạo trong khoảng xem (và sau khi bắt đầu ghi thống kê) có mở app vào những ngày sau ngày tạo không
+  const today = list[list.length - 1];
+  const addDay = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 86400_000).toISOString().slice(0, 10);
+  const ageOf = (d) => Math.round((Date.parse(today + 'T00:00:00Z') - Date.parse(d + 'T00:00:00Z')) / 86400_000);
+  const activeDays = new Map();
+  for (const r of db.prepare("SELECT day, actor FROM stat_actors WHERE kind = 'u' AND day >= ?").all(from)) {
+    let set = activeDays.get(r.actor); if (!set) activeDays.set(r.actor, (set = new Set())); set.add(r.day);
+  }
+  const startDay = trackedSince && trackedSince > from ? trackedSince : from;
+  const cohorts = new Map();
+  const tot = { n: 0, d1: 0, d1n: 0, w7: 0, w7n: 0, w30: 0, w30n: 0, any: 0, anyn: 0 };
+  for (const u of db.prepare("SELECT id, created_at FROM users WHERE status != 'deleted' AND is_super = 0 AND created_at >= ?").all(Date.parse(startDay + 'T00:00:00+07:00'))) {
+    const d0 = dayOf(u.created_at);
+    if (d0 < startDay || d0 > today) continue;
+    const act = activeDays.get(String(u.id)) || new Set();
+    const within = (n) => { for (let k = 1; k <= n; k++) if (act.has(addDay(d0, k))) return true; return false; };
+    const c = cohorts.get(d0) || { day: d0, ...Object.fromEntries(Object.keys(tot).map((k) => [k, 0])) };
+    const age = ageOf(d0);
+    c.n++;
+    if (age >= 1) { c.d1n++; if (act.has(addDay(d0, 1))) c.d1++; c.anyn++; if ([...act].some((x) => x > d0)) c.any++; }
+    if (age >= 7) { c.w7n++; if (within(7)) c.w7++; }
+    if (age >= 30) { c.w30n++; if (within(30)) c.w30++; }
+    cohorts.set(d0, c);
+  }
+  for (const c of cohorts.values()) for (const k of Object.keys(tot)) tot[k] += c[k];
+  const rate = (a, n) => (n ? Math.round((a / n) * 1000) / 10 : null);
+  const retention = {
+    since: startDay,
+    summary: { accounts: tot.n, d1: rate(tot.d1, tot.d1n), d1n: tot.d1n, w7: rate(tot.w7, tot.w7n), w7n: tot.w7n, w30: rate(tot.w30, tot.w30n), w30n: tot.w30n, any: rate(tot.any, tot.anyn), anyn: tot.anyn },
+    cohorts: [...cohorts.values()].sort((a, b) => (a.day < b.day ? 1 : -1)).map((c) => ({
+      day: c.day, accounts: c.n,
+      d1: rate(c.d1, c.d1n), d1Count: c.d1, w7: rate(c.w7, c.w7n), w7Count: c.w7, w30: rate(c.w30, c.w30n), w30Count: c.w30, any: rate(c.any, c.anyn), anyCount: c.any,
+    })),
+  };
   return {
-    days, from, today: list[list.length - 1], totalUsers, trackedSince, segments, signups: signupStats,
+    days, from, today: list[list.length - 1], totalUsers, trackedSince, segments, signups: signupStats, retention,
     // giữ các trường cũ (số liệu tổng hợp) để bản giao diện cũ đang mở chưa tải lại vẫn hiển thị được
     ...segments.all, summary: { ...segments.all.summary, totalUsers, trackedSince },
   };

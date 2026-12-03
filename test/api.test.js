@@ -1872,6 +1872,13 @@ test('thống kê: ghi lượt xem và thời gian của người dùng và khá
   { const sg = (await call('GET', '/admin/stats?days=30', null, adm.token)).data.signups; // đăng ký mới: các kỳ lồng nhau
     assert.ok(sg.today >= 1 && sg.week >= sg.today && sg.month >= sg.week && sg.total >= sg.month); }
   assert.equal(all.summary.totalSeconds, 105);
+  // tỉ lệ thoát: B (1 trang) và G2 (1 trang) thoát; rộng: thêm C (2 trang nhưng không có thao tác)
+  assert.equal(users.summary.bounceToday, 33.3);
+  assert.equal(users.summary.bounceLooseToday, 66.7);
+  assert.equal(guests.summary.bounceToday, 50);
+  assert.equal(all.summary.bounceToday, 40);
+  assert.equal(all.summary.bounceLooseRate, 60);
+  assert.equal(all.series[6].bounce, 2);
   assert.equal(all.summary.mau, 5);
   assert.equal(users.summary.mau, 3);
   assert.equal(guests.summary.mau, 2);
@@ -1900,6 +1907,23 @@ test('thống kê: ghi lượt xem và thời gian của người dùng và khá
   assert.ok(all.series[6].newUsers >= 3);
   assert.equal(guests.series[6].newUsers, 0);
   assert.equal((await call('GET', '/admin/stats?days=9999', null, adm.token)).data.days, 365);
+  // tỉ lệ quay lại: 2 tài khoản tạo 8 ngày trước; R1 quay lại hôm sau, R2 không quay lại
+  {
+    const { dayOf } = await import('../server/stats.js');
+    const r1 = await signup('retA', 1), r2 = await signup('retB', 1);
+    const t0 = Date.now() - 8 * 86400_000;
+    db.prepare('UPDATE users SET created_at = ? WHERE id IN (?, ?)').run(t0, r1.id, r2.id);
+    const d0 = dayOf(t0), d1 = dayOf(t0 + 86400_000);
+    db.prepare("INSERT OR REPLACE INTO stat_actors (day, kind, actor, views, seconds) VALUES (?, 'u', ?, 3, 30), (?, 'u', ?, 2, 15), (?, 'u', ?, 1, 0)").run(d0, String(r1.id), d1, String(r1.id), d0, String(r2.id));
+    const rt = (await call('GET', '/admin/stats?days=30', null, adm.token)).data.retention;
+    const c = rt.cohorts.find((x) => x.day === d0);
+    assert.equal(c.accounts, 2);
+    assert.equal(c.d1, 50);
+    assert.equal(c.w7, 50);
+    assert.equal(c.w30, null, 'chưa đủ 30 ngày');
+    const today = rt.cohorts.find((x) => x.day === dayOf());
+    assert.ok(!today || today.d1 === null, 'tài khoản tạo hôm nay chưa tính D1');
+  }
 });
 
 test('Đẩy trend: người dùng dưới cấp 3 gửi bài chờ admin duyệt; cấp 3 trở lên đăng thẳng', async () => {
