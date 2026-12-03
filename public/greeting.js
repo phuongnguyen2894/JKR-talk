@@ -52,7 +52,7 @@ export async function adminGreetings(body) {
         <button type="button" data-act="gri-toggle" data-id="${i.id}" data-on="${i.active ? 1 : 0}">${i.active ? 'Bật' : 'Tắt'}</button>
         <button type="button" class="x" data-act="gri-del" data-id="${i.id}" aria-label="Xóa ảnh">×</button></div>`).join('')}</div>
       ${r.images.length ? '' : '<div class="small muted">Chưa có ảnh nên lời chào sẽ hiện không kèm ảnh.</div>'}
-      <label class="btn" style="align-self:flex-start">Thêm ảnh (PNG, JPG, WebP; chọn được nhiều ảnh)<input id="gri-file" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden></label></section>
+      <div class="row" style="gap:10px;flex-wrap:wrap"><label class="btn" style="max-width:100%">Thêm ảnh<input id="gri-file" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden></label><span class="tiny muted" style="min-width:0">PNG, JPG hoặc WebP, chọn được nhiều ảnh</span></div></section>
     <section class="card col" style="gap:0">${r.greetings.map((g) => `<div class="row" style="min-height:64px;border-top:1px solid var(--line);padding:8px 0;gap:10px">
         <div class="grow" style="min-width:0"><div style="font-weight:600;overflow-wrap:anywhere">${esc(g.text)}</div>
           <div class="tiny muted">${OCC[g.occasion]} · ${g.langs}/6 ngôn ngữ</div></div>
