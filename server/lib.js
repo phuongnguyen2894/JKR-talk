@@ -238,16 +238,44 @@ export const isOnline = (uid) => sockets.has(uid);
 export const onlineUserIds = () => [...sockets.keys()]; // người dùng đang mở kết nối realtime
 
 // Thông báo trong app (đẩy realtime nếu đang online)
-// text: chuỗi, hoặc [khoá, biến] để viết theo ngôn ngữ của người nhận (xem i18n.js)
-export function notify(uid, type, text, opts = {}) {
-  if (Array.isArray(text) || Array.isArray(opts.pushBody)) {
-    const lang = getUser(uid)?.language || 'vi';
-    if (Array.isArray(text)) text = nt(text[0], lang, text[1]);
-    if (Array.isArray(opts.pushBody)) opts = { ...opts, pushBody: nt(opts.pushBody[0], lang, opts.pushBody[1]) };
+// text: chuỗi, hoặc [khoá, biến] để viết theo ngôn ngữ của người nhận (xem i18n.js).
+// Biến là một nhóm (vd. { g: group }) thì hiện tên nhóm theo ngôn ngữ người nhận; { gq: group } là tên nhóm trong ngoặc kép.
+// Thông báo dạng [khoá, biến] được lưu kèm mẫu (cột tpl) để lúc xem lại viết theo ngôn ngữ hiện tại của người dùng.
+const isGroupRow = (x) => !!x && typeof x === 'object' && 'type' in x && 'name' in x && 'id' in x;
+// biến để lưu: nhóm → { $g: id, n: tên gốc }
+function packVars(vars = {}) {
+  const o = {};
+  for (const [k, x] of Object.entries(vars || {})) o[k] = isGroupRow(x) ? { $g: x.id, n: x.name } : x;
+  return o;
+}
+function unpackVars(vars = {}, lang) {
+  const v = {};
+  for (const [k, x] of Object.entries(vars || {})) {
+    if (x && typeof x === 'object' && '$g' in x) {
+      const g = db.prepare('SELECT * FROM groups WHERE id = ?').get(x.$g);
+      v[k] = g ? groupNameFor(g, lang) : x.n;
+    } else if (isGroupRow(x)) v[k] = groupNameFor(x, lang);
+    else v[k] = x;
   }
+  if (v.gq !== undefined) { v.g = `"${v.gq}"`; delete v.gq; }
+  return v;
+}
+export function renderNotice(tpl, lang) {
+  return nt(tpl[0], lang, unpackVars(tpl[1], lang));
+}
+// Chữ của một thông báo đã lưu theo ngôn ngữ của người xem (thông báo cũ không có mẫu thì dùng chữ đã lưu)
+export function noticeText(n, lang) {
+  if (!n.tpl) return n.text;
+  try { return renderNotice(JSON.parse(n.tpl), lang); } catch { return n.text; }
+}
+export function notify(uid, type, text, opts = {}) {
+  const lang = getUser(uid)?.language || 'vi';
+  let tpl = null;
+  if (Array.isArray(text)) { tpl = JSON.stringify([text[0], packVars(text[1])]); text = renderNotice([text[0], text[1] || {}], lang); }
+  if (Array.isArray(opts.pushBody)) opts = { ...opts, pushBody: renderNotice([opts.pushBody[0], opts.pushBody[1] || {}], lang) };
   const r = db
-    .prepare('INSERT INTO notifications (user_id, type, text, created_at, url, msg_id) VALUES (?,?,?,?,?,?)')
-    .run(uid, type, text, now(), opts.url || null, opts.msgId || null);
+    .prepare('INSERT INTO notifications (user_id, type, text, created_at, url, msg_id, tpl) VALUES (?,?,?,?,?,?,?)')
+    .run(uid, type, text, now(), opts.url || null, opts.msgId || null, tpl);
   hub.send(uid, {
     type: 'notification',
     notification: { id: Number(r.lastInsertRowid), type, text, read: false, createdAt: now(), url: opts.url || null, msgId: opts.msgId || null },
@@ -258,7 +286,7 @@ export function notify(uid, type, text, opts = {}) {
 }
 // Chỉ gửi thông báo đẩy (không lưu vào danh sách thông báo), bỏ qua nếu người dùng đang mở app
 export function pushOnly(uid, kind, payload) {
-  if (Array.isArray(payload.body)) payload = { ...payload, body: nt(payload.body[0], getUser(uid)?.language || 'vi', payload.body[1]) }; // [khoá, biến]: viết theo ngôn ngữ người nhận
+  if (Array.isArray(payload.body)) payload = { ...payload, body: renderNotice([payload.body[0], payload.body[1] || {}], getUser(uid)?.language || 'vi') }; // [khoá, biến]: viết theo ngôn ngữ người nhận
   if (!isOnline(uid)) pushToUser(uid, kind, payload);
 }
 

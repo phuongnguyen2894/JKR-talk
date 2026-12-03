@@ -232,6 +232,7 @@ try { db.exec('ALTER TABLE messages ADD COLUMN tag TEXT'); } catch { /* đã có
 try { db.exec('ALTER TABLE messages ADD COLUMN fwd_id INTEGER'); } catch { /* đã có cột */ }
 try { db.exec('ALTER TABLE notifications ADD COLUMN url TEXT'); } catch { /* đã có cột */ }
 try { db.exec('ALTER TABLE notifications ADD COLUMN msg_id INTEGER'); } catch { /* đã có cột */ } // tin nhắn liên quan (react, trả lời, tag)
+try { db.exec('ALTER TABLE notifications ADD COLUMN tpl TEXT'); } catch { /* đã có cột */ } // [khoá, biến]: viết lại theo ngôn ngữ hiện tại khi xem
 try { db.exec('ALTER TABLE messages ADD COLUMN mentions TEXT'); } catch { /* đã có cột */ }
 try { db.exec('ALTER TABLE messages ADD COLUMN mention_all INTEGER NOT NULL DEFAULT 0'); } catch { /* đã có cột */ } // admin tag @everyone
 try { db.exec('ALTER TABLE groups ADD COLUMN description TEXT'); } catch { /* đã có cột */ } // mô tả của chủ đề thảo luận

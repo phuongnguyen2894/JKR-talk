@@ -2578,6 +2578,32 @@ test('lỗi và thông báo theo ngôn ngữ: lỗi theo header x-lang, thông b
   assert.equal(na.text, 'langB đã chấp nhận lời mời kết bạn');
 });
 
+test('thông báo trong nhóm Toàn cầu: tên nhóm theo ngôn ngữ người nhận, đổi ngôn ngữ thì thông báo cũ cũng đổi theo', async () => {
+  const { db } = await import('../server/db.js');
+  const { globalGroupId } = await import('../server/db.js');
+  const gid = globalGroupId();
+  const a = await signup('gnA', 1), b = await signup('gnB', 1);
+  await call('PATCH', '/me', { language: 'en' }, a.token);
+  const mine = (await call('POST', `/groups/${gid}/messages`, { body: 'hello everyone' }, a.token)).data.message;
+  assert.ok(mine, 'A nhắn được trong Toàn cầu');
+  await call('POST', `/groups/${gid}/messages`, { body: 'chào bạn', replyTo: mine.id }, b.token);
+  const n1 = (await call('GET', '/notifications', null, a.token)).data.notifications.find((n) => n.type === 'reply');
+  assert.equal(n1.text, 'gnB replied to your message in "Global"');
+  await call('PATCH', '/me', { language: 'th' }, a.token);
+  const n2 = (await call('GET', '/notifications', null, a.token)).data.notifications.find((n) => n.type === 'reply');
+  assert.equal(n2.text, 'gnB ตอบกลับข้อความของคุณใน "ทั่วโลก"', 'đổi ngôn ngữ thì thông báo cũ viết lại');
+  await call('PATCH', '/me', { language: 'vi' }, a.token);
+  assert.equal((await call('GET', '/notifications', null, a.token)).data.notifications.find((n) => n.type === 'reply').text, 'gnB đã trả lời tin của bạn trong "Toàn cầu"');
+  // tag @tên: tên nhóm trong ngoặc kép theo ngôn ngữ
+  await call('PATCH', '/me', { language: 'en' }, a.token);
+  await call('POST', `/groups/${gid}/messages`, { body: 'ê @gnA', mentions: [a.id] }, b.token);
+  const m = (await call('GET', '/notifications', null, a.token)).data.notifications.find((n) => n.type === 'mention');
+  assert.equal(m.text, 'gnB mentioned you in "Global"');
+  // thông báo cũ chỉ có chữ (không có mẫu) vẫn hiện như đã lưu
+  db.prepare('INSERT INTO notifications (user_id, type, text, created_at) VALUES (?,?,?,?)').run(a.id, 'system', 'old text', Date.now());
+  assert.equal((await call('GET', '/notifications', null, a.token)).data.notifications[0].text, 'old text');
+});
+
 test('Nuôi thú theo ngôn ngữ: tên đồ, loài, giai đoạn, tâm trạng, phản ứng và lỗi dịch theo header x-lang', async () => {
   const adm = (await call('POST', '/auth/login', { email: 'admin@jkr.local', password: 'admin12345' })).data;
   const u = await signup('petLang', 1);

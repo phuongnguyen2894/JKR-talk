@@ -9,7 +9,7 @@ import { subdivisionsOf, subdivisionOf } from './geo_sea.js';
 import {
   bad, forbidden, notFound, HttpError, hashPassword, checkPassword, randomToken, rateLimit,
   getUser, publicUser, selfUser, getGroup, getMember, memberIds, addMember, removeMember,
-  isSystemAdmin, isSuper, canPostTrend, locationOf, friendLocation, groupHidden, groupNameFor, countriesFor, log, hub, isOnline, onlineUserIds, notify, pushOnly, messageDto, areFriends, isBlockedEither, shareGroup, pair,
+  isSystemAdmin, isSuper, canPostTrend, locationOf, friendLocation, groupHidden, groupNameFor, countriesFor, log, hub, isOnline, onlineUserIds, notify, pushOnly, noticeText, messageDto, areFriends, isBlockedEither, shareGroup, pair,
   AVATAR_COUNT, msgImages,
 } from './lib.js';
 
@@ -115,7 +115,7 @@ function welcomeUser(uid, g) {
     if (!bot || bot.id === uid) return;
     if (db.prepare('SELECT 1 FROM welcomes WHERE group_id = ? AND user_id = ? AND author_id = ?').get(g.id, uid, bot.id)) return;
     db.prepare('INSERT INTO welcomes (group_id, user_id, author_id, body, created_at) VALUES (?,?,?,?,?)').run(g.id, uid, bot.id, autoWelcomeText(g, getUser(uid).display_name), now());
-    if (g.type === 'country') notify(uid, 'welcome', ['welcome', { g: groupNameFor(g, getUser(uid)?.language || 'vi') }], { url: `/#/welcome/${g.id}`, tag: `welcome-${g.id}` });
+    if (g.type === 'country') notify(uid, 'welcome', ['welcome', { g }], { url: `/#/welcome/${g.id}`, tag: `welcome-${g.id}` });
   } catch (e) { console.error('[welcome]', e.message); }
 }
 // Chuyển các tin chào mừng tự động cũ ra khỏi khung chat chung (một lần)
@@ -251,10 +251,10 @@ api.get('/public/groups/:id', guestLimit, wrap((req, res) => {
   const rows = db.prepare('SELECT * FROM messages WHERE group_id = ? AND deleted = 0 ORDER BY id DESC LIMIT ?').all(g.id, GUEST_MSG_LIMIT);
   res.json({ group: { id: g.id, type: g.type, name: groupNameFor(g, langOf(req)) }, messages: rows.reverse().map((m) => guestMsg(m)), limit: GUEST_MSG_LIMIT });
 }));
-api.get('/public/hot', guestLimit, wrap(async (_req, res) => {
+api.get('/public/hot', guestLimit, wrap(async (req, res) => {
   const rows = await hotRows(null, null, false); // khách không kích hoạt tải xem trước từ trang ngoài
   const pinned = hotPosts().map((m) => guestMsg(m, { hearts: messageDto(m, null).hearts, groupName: 'Chủ đề nóng' }));
-  res.json({ pinned, items: rows.map((m) => ({ ...guestMsg(m, { hearts: m.hc, groupName: getGroup(m.group_id).name }), interactions: m.score })) });
+  res.json({ pinned, items: rows.map((m) => ({ ...guestMsg(m, { hearts: m.hc, groupName: groupNameFor(getGroup(m.group_id), langOf(req)) }), interactions: m.score })) });
 }));
 api.get('/public/topic-board', guestLimit, wrap((req, res) => res.json({ topics: topicBoard(boardTab(req), null, langOf(req)).map(({ joined, creatorName, ...t }) => t) })));
 // Khách (chưa đăng nhập) gửi lượt xem và thời gian hoạt động, nhận diện bằng mã ẩn danh ngẫu nhiên trên trình duyệt
@@ -1071,7 +1071,7 @@ api.post('/topics/pending/:id/approve', adminOnly, wrap((req, res) => {
   if (g.created_by) award(g.created_by, 'topic', 30, { ref: String(g.id) });
   scheduleTopicTranslate(g.id);
   tellHotNew(g.created_by);
-  if (g.created_by) notify(g.created_by, 'moderation', ['topicOk', { g: g.name }], { url: `/#/chat/${g.id}`, tag: `topic-ok-${g.id}` });
+  if (g.created_by) notify(g.created_by, 'moderation', ['topicOk', { g }], { url: `/#/chat/${g.id}`, tag: `topic-ok-${g.id}` });
   res.json({ ok: true });
 }));
 api.post('/topics/pending/:id/reject', adminOnly, wrap((req, res) => {
@@ -1080,7 +1080,7 @@ api.post('/topics/pending/:id/reject', adminOnly, wrap((req, res) => {
   const reason = str(req.body.reason, 300);
   db.prepare('DELETE FROM groups WHERE id = ?').run(g.id);
   log(req.user.id, 'reject_topic', { group: g.id, name: g.name, reason });
-  if (g.created_by) notify(g.created_by, 'moderation', ['topicNo', { g: g.name, reason }], { tag: `topic-no-${g.id}` });
+  if (g.created_by) notify(g.created_by, 'moderation', ['topicNo', { g, reason }], { tag: `topic-no-${g.id}` });
   res.json({ ok: true });
 }));
 // Người tạo rút lại chủ đề đang chờ duyệt
@@ -1158,7 +1158,7 @@ api.delete('/topics/:id', wrap((req, res) => {
     db.prepare('DELETE FROM groups WHERE id = ?').run(g.id);
   });
   log(req.user.id, 'delete_topic', { group: g.id, name: g.name });
-  for (const id of ids) if (id !== req.user.id) notify(id, 'group_dissolved', ['topicClosed', { g: g.name }]);
+  for (const id of ids) if (id !== req.user.id) notify(id, 'group_dissolved', ['topicClosed', { g }]);
   res.json({ ok: true });
 }));
 
@@ -1282,7 +1282,7 @@ function validMentions(gid, authorId, body, ids) {
   return out;
 }
 function notifyMentions(g, author, ids, msgId) {
-  for (const id of ids) notify(id, 'mention', ['mention', { u: author.display_name, ...(g.type === 'dm' ? { where: 'dm' } : { g: `"${g.name}"` }) }], { url: `/#/chat/${g.id}`, tag: `mention-${g.id}`, msgId });
+  for (const id of ids) notify(id, 'mention', ['mention', { u: author.display_name, ...(g.type === 'dm' ? { where: 'dm' } : { gq: g }) }], { url: `/#/chat/${g.id}`, tag: `mention-${g.id}`, msgId });
 }
 api.get('/groups/:id/mention-search', wrap((req, res) => {
   const tg = getGroup(int(req.params.id));
@@ -1330,7 +1330,7 @@ api.post('/groups/:id/welcome/:uid', wrap((req, res) => {
   const mine = db.prepare('SELECT COUNT(*) c FROM welcomes WHERE group_id = ? AND user_id = ? AND author_id = ?').get(gid, target, req.user.id).c;
   if (mine >= WELCOME_PER_AUTHOR) throw bad(`Bạn đã gửi đủ ${WELCOME_PER_AUTHOR} lời chào cho thành viên này`);
   const r = db.prepare('INSERT INTO welcomes (group_id, user_id, author_id, body, created_at) VALUES (?,?,?,?,?)').run(gid, target, req.user.id, body, now());
-  if (mine === 0) notify(target, 'welcome', ['welcomeFrom', { u: req.user.display_name, g: g.name }], { url: `/#/welcome/${gid}`, tag: `welcome-${gid}` });
+  if (mine === 0) notify(target, 'welcome', ['welcomeFrom', { u: req.user.display_name, g }], { url: `/#/welcome/${gid}`, tag: `welcome-${gid}` });
   res.status(201).json({ welcome: { id: Number(r.lastInsertRowid), author: publicUser(getUser(req.user.id)), body, createdAt: now(), mine: true } });
 }));
 
@@ -1422,14 +1422,14 @@ const postMessage = wrap((req, res) => {
     onMessage(req.user, g, dto, replyTo ? db.prepare('SELECT user_id FROM messages WHERE id = ?').get(replyTo)?.user_id : null);
     notifyMentions(g, req.user, mentionIds, dto.id);
     if (mentionAll) {
-      const text = ['mentionAll', { u: req.user.display_name, g: g.name }];
+      const text = ['mentionAll', { u: req.user.display_name, g }];
       const previewBody = body.replace(/(^|\s)@everyone(?![\p{L}\p{N}_])/giu, ' ').replace(/\s+/g, ' ').trim().slice(0, 100);
       tx(() => {
         for (const uid of memberIds(gid)) {
           if (uid === req.user.id || mentionIds.includes(uid)) continue;
           const mm = getMember(gid, uid);
           if (!mm || isMuted(mm) || isBlockedEither(req.user.id, uid)) continue;
-          notify(uid, 'mention', text, { url: `/#/chat/${gid}`, tag: `mention-${gid}`, msgId: dto.id, force: true, pushBody: previewBody ? ['everyonePush', { u: req.user.display_name, g: g.name, b: previewBody }] : ['newNotice'] });
+          notify(uid, 'mention', text, { url: `/#/chat/${gid}`, tag: `mention-${gid}`, msgId: dto.id, force: true, pushBody: previewBody ? ['everyonePush', { u: req.user.display_name, g, b: previewBody }] : ['newNotice'] });
         }
       });
     }
@@ -1437,7 +1437,7 @@ const postMessage = wrap((req, res) => {
     if (replyTo && g.type !== 'dm') {
       const orig = db.prepare('SELECT user_id FROM messages WHERE id = ?').get(replyTo);
       if (orig && orig.user_id !== req.user.id && !mentionIds.includes(orig.user_id) && getMember(gid, orig.user_id) && !isBlockedEither(req.user.id, orig.user_id)) {
-        notify(orig.user_id, 'reply', ['reply', { u: req.user.display_name, g: g.name }], { url: `/#/chat/${gid}`, tag: `reply-${gid}`, msgId: dto.id });
+        notify(orig.user_id, 'reply', ['reply', { u: req.user.display_name, g }], { url: `/#/chat/${gid}`, tag: `reply-${gid}`, msgId: dto.id });
       }
     }
     // tin nhắn riêng: chỉ đẩy thông báo ngoài app (không thêm vào danh sách thông báo)
@@ -1899,7 +1899,7 @@ api.get(
     const rows = await hotRows(req.user.id, scope);
     res.json({
       pinned: hotPosts().map((m) => { const t = msgTexts(m, langOf(req)); return { ...messageDto(m, req.user.id), groupName: 'Chủ đề nóng', ...(t ? { tr: t } : {}) }; }),
-      items: rows.map((m) => ({ ...messageDto(m, req.user.id), hearts: m.hc, interactions: m.score, groupName: getGroup(m.group_id).name })),
+      items: rows.map((m) => ({ ...messageDto(m, req.user.id), hearts: m.hc, interactions: m.score, groupName: groupNameFor(getGroup(m.group_id), langOf(req)) })),
     });
   })
 );
@@ -1925,7 +1925,7 @@ api.delete(
     if (!own) {
       const reason = str(req.body?.reason, 300) || 'Vi phạm quy tắc cộng đồng';
       log(req.user.id, 'delete_message', { target: msg.user_id, group: g.id, message: msg.id, reason });
-      notify(msg.user_id, 'moderation', ['msgDeleted', { g: g.name, r: reason }]);
+      notify(msg.user_id, 'moderation', ['msgDeleted', { g, r: reason }]);
     }
     hub.sendMany(memberIds(g.id), { type: 'message_deleted', groupId: g.id, messageId: msg.id });
     res.json({ ok: true });
@@ -1943,7 +1943,7 @@ api.post(
     const reason = str(req.body.reason, 300) || 'Vi phạm quy tắc cộng đồng';
     db.prepare('UPDATE members SET mod_muted_until = ? WHERE group_id = ? AND user_id = ?').run(now() + minutes * 60_000, g.id, uid);
     log(req.user.id, 'mute', { target: uid, group: g.id, reason });
-    notify(uid, 'moderation', ['muted', { n: minutes, g: g.name, r: reason }]);
+    notify(uid, 'moderation', ['muted', { n: minutes, g, r: reason }]);
     res.json({ ok: true });
   })
 );
@@ -1960,7 +1960,7 @@ api.post(
     removeMember(g.id, uid);
     if (g.type !== 'private') db.prepare('INSERT OR IGNORE INTO bans (group_id, user_id) VALUES (?,?)').run(g.id, uid);
     log(req.user.id, 'kick', { target: uid, group: g.id, reason });
-    notify(uid, 'moderation', ['kicked', { g: g.name, r: reason }]);
+    notify(uid, 'moderation', ['kicked', { g, r: reason }]);
     res.json({ ok: true });
   })
 );
@@ -2160,7 +2160,7 @@ api.post('/private/:id/invite', wrap((req, res) => {
   for (const id of ids) {
     addMember(g.id, id);
     db.prepare('UPDATE members SET rules_ack = 1 WHERE group_id = ? AND user_id = ?').run(g.id, id);
-    notify(id, 'group_invite', ['addedTo', { u: req.user.display_name, g: g.name }]);
+    notify(id, 'group_invite', ['addedTo', { u: req.user.display_name, g }]);
   }
   res.json({ added: ids.length });
 }));
@@ -2193,7 +2193,7 @@ function validInvite(code) {
 }
 api.get('/invite/:code', wrap((req, res) => {
   const { g } = validInvite(req.params.code);
-  res.json({ group: { id: g.id, name: g.name, memberCount: memberCount(g.id), joined: !!getMember(g.id, req.user.id) } });
+  res.json({ group: { id: g.id, name: groupNameFor(g, langOf(req)), memberCount: memberCount(g.id), joined: !!getMember(g.id, req.user.id) } });
 }));
 // Vào bằng link: phải chờ admin duyệt
 api.post('/invite/:code/join', wrap((req, res) => {
@@ -2202,7 +2202,7 @@ api.post('/invite/:code/join', wrap((req, res) => {
   if (db.prepare("SELECT 1 FROM join_requests WHERE group_id = ? AND user_id = ? AND status = 'pending'").get(g.id, req.user.id)) throw bad('Yêu cầu của bạn đang chờ duyệt');
   db.prepare('INSERT INTO join_requests (group_id, user_id, created_at) VALUES (?,?,?)').run(g.id, req.user.id, now());
   for (const r of db.prepare("SELECT user_id FROM members WHERE group_id = ? AND role = 'admin'").all(g.id))
-    notify(r.user_id, 'join_request', ['joinReq', { u: req.user.display_name, g: g.name }], { force: true, tag: `join-${g.id}` });
+    notify(r.user_id, 'join_request', ['joinReq', { u: req.user.display_name, g }], { force: true, tag: `join-${g.id}` });
   res.status(201).json({ pending: true });
 }));
 
@@ -2222,7 +2222,7 @@ function answerJoin(approve) {
       assertRoom(g, 1);
       addMember(g.id, r.user_id);
       db.prepare('UPDATE members SET rules_ack = 1 WHERE group_id = ? AND user_id = ?').run(g.id, r.user_id);
-      notify(r.user_id, 'join_approved', ['joinOk', { g: g.name }]);
+      notify(r.user_id, 'join_approved', ['joinOk', { g }]);
     }
     db.prepare('UPDATE join_requests SET status = ? WHERE id = ?').run(approve ? 'approved' : 'rejected', r.id);
     res.json({ ok: true });
@@ -2258,7 +2258,7 @@ api.delete('/private/:id', wrap((req, res) => {
   const g = requirePrivAdmin(int(req.params.id), req.user.id);
   const ids = memberIds(g.id);
   db.prepare('DELETE FROM groups WHERE id = ?').run(g.id); // giải tán
-  for (const id of ids) if (id !== req.user.id) notify(id, 'group_dissolved', ['groupDissolved', { g: g.name }]);
+  for (const id of ids) if (id !== req.user.id) notify(id, 'group_dissolved', ['groupDissolved', { g }]);
   res.json({ ok: true });
 }));
 
@@ -2362,13 +2362,13 @@ api.post(
       if (action === 'mute' && g && getMember(g.id, target)) {
         db.prepare('UPDATE members SET mod_muted_until = ? WHERE group_id = ? AND user_id = ?').run(now() + 24 * 3600_000, g.id, target);
         log(req.user.id, 'mute', { target, group: g.id, reason: note });
-        notify(target, 'moderation', ['muted24', { g: g.name, r: note }]);
+        notify(target, 'moderation', ['muted24', { g, r: note }]);
       }
       if (action === 'kick' && g && getMember(g.id, target)) {
         removeMember(g.id, target);
         if (g.type !== 'private') db.prepare('INSERT OR IGNORE INTO bans (group_id, user_id) VALUES (?,?)').run(g.id, target);
         log(req.user.id, 'kick', { target, group: g.id, reason: note });
-        notify(target, 'moderation', ['kicked', { g: g.name, r: note }]);
+        notify(target, 'moderation', ['kicked', { g, r: note }]);
       }
       if (action === 'warn') {
         log(req.user.id, 'warn', { target, reason: note });
@@ -2396,10 +2396,26 @@ function lockUser(actor, uid, days, reason) {
 // ============================================================================
 // Thông báo
 // ============================================================================
+// Một lần: thông báo cũ (lưu sẵn chữ, chưa có mẫu) của người dùng không dùng tiếng Việt còn tên nhóm tiếng Việt → đổi sang tên theo ngôn ngữ của họ
+if (!db.prepare("SELECT 1 FROM app_settings WHERE key = 'mig_notice_gname'").get()) {
+  try {
+    tx(() => {
+      const langs = db.prepare("SELECT DISTINCT language l FROM users WHERE language IS NOT NULL AND language != 'vi'").all().map((r) => r.l).filter(isLang);
+      const up = db.prepare("UPDATE notifications SET text = REPLACE(text, ?, ?) WHERE tpl IS NULL AND instr(text, ?) > 0 AND user_id IN (SELECT id FROM users WHERE language = ?)");
+      for (const g of db.prepare("SELECT * FROM groups WHERE type IN ('global','country','region','province','topic','trend')").all()) {
+        for (const l of langs) {
+          const name = groupNameFor(g, l);
+          if (name && g.name && name !== g.name && g.name.length >= 2) up.run(g.name, name, g.name, l);
+        }
+      }
+      db.prepare("INSERT INTO app_settings (key, value) VALUES ('mig_notice_gname', '1')").run();
+    });
+  } catch (e) { console.error('[thông báo cũ]', e.message); }
+}
 api.get('/notifications', wrap((req, res) => {
   const rows = db.prepare('SELECT * FROM notifications WHERE user_id = ? ORDER BY id DESC LIMIT 50').all(req.user.id);
   res.json({
-    notifications: rows.map((n) => ({ id: n.id, type: n.type, text: n.text, read: !!n.read, createdAt: n.created_at, url: n.url || null, msgId: n.msg_id || null })),
+    notifications: rows.map((n) => ({ id: n.id, type: n.type, text: noticeText(n, langOf(req)), read: !!n.read, createdAt: n.created_at, url: n.url || null, msgId: n.msg_id || null })),
     unread: db.prepare('SELECT COUNT(*) c FROM notifications WHERE user_id = ? AND read = 0').get(req.user.id).c,
   });
 }));
@@ -2591,7 +2607,7 @@ api.post('/admin/mods', adminOnly, wrap((req, res) => {
   if (!getMember(g.id, uid)) addMember(g.id, uid);
   db.prepare("UPDATE members SET role='mod' WHERE group_id=? AND user_id=?").run(g.id, uid);
   log(req.user.id, 'grant_mod', { target: uid, group: g.id });
-  notify(uid, 'mod', ['modOn', { g: g.name }]);
+  notify(uid, 'mod', ['modOn', { g }]);
   res.json({ ok: true });
 }));
 api.delete('/admin/mods/:groupId/:userId', adminOnly, wrap((req, res) => {
