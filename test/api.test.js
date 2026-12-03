@@ -2951,6 +2951,23 @@ test('Giới thiệu bản thân sau khi đăng ký: gửi một lần vào nhó
   assert.equal((await call('GET', '/me', null, v.token)).data.user.introPending, false);
 });
 
+test('Tài khoản Ward tự thả tim tím vào bài giới thiệu mới (cả nhóm quốc gia và Toàn cầu)', async () => {
+  const { db } = await import('../server/db.js');
+  const w = await signup('wardacct', 1);
+  db.prepare("UPDATE users SET display_name = 'Ward' WHERE id = ?").run(w.id);
+  const u = await signup('introward', 1);
+  const r = await call('POST', '/me/intro', { body: 'Xin chào, mình mới vào nhóm nè mọi người' }, u.token);
+  assert.equal(r.status, 201, JSON.stringify(r.data));
+  const ids = db.prepare("SELECT id FROM messages WHERE user_id = ? AND body LIKE 'Xin chào, mình mới%'").all(u.id).map((m) => m.id);
+  assert.equal(ids.length, 2);
+  for (const id of ids) assert.ok(db.prepare("SELECT 1 FROM reactions WHERE message_id = ? AND user_id = ? AND emoji = 'heart'").get(id, w.id), 'Ward đã thả tim');
+  // Ward tự giới thiệu thì không tự thả tim vào bài của mình
+  const r2 = await call('POST', '/me/intro', { body: 'Mình là Ward, quản trị viên của nhóm' }, w.token);
+  assert.equal(r2.status, 201);
+  assert.equal(db.prepare('SELECT COUNT(*) c FROM reactions WHERE message_id = ? AND user_id = ?').get(r2.data.message.id, w.id).c, 0);
+  db.prepare("UPDATE users SET display_name = 'wardacct' WHERE id = ?").run(w.id);
+});
+
 test('Nút "Dịch tất cả bài chưa dịch": xếp hàng mọi bài chưa dịch (kể cả bài cũ hơn 60 ngày), không xếp trùng', async () => {
   const adm = (await call('POST', '/auth/login', { email: 'admin@jkr.local', password: 'admin12345' })).data;
   const { db } = await import('../server/db.js');

@@ -42,7 +42,8 @@
     if (kb) {
       root.style.setProperty('--app-h', Math.round(vv.height - kbExtra) + 'px');
       root.style.setProperty('--app-top', Math.round(vv.offsetTop) + 'px');
-      if (!wasKb) setTimeout(() => { const m = document.getElementById('msgs'); if (m) m.scrollTop = m.scrollHeight; }, 60); // giữ tin mới nhất trong tầm nhìn
+      // giữ tin mới nhất trong tầm nhìn khi gõ ở khung soạn tin; KHÔNG cuộn khi ô nhập nằm trong hộp thoại (vd. tìm emoji để react)
+      if (!wasKb && !document.activeElement?.closest?.('.modal')) setTimeout(() => { const m = document.getElementById('msgs'); if (m) m.scrollTop = m.scrollHeight; }, 60);
     } else {
       root.style.removeProperty('--app-h');
       root.style.removeProperty('--app-top');

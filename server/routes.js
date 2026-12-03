@@ -388,6 +388,16 @@ api.post('/me/appearance', wrap((req, res) => {
   if (r.error) throw bad(r.error);
   res.json({ user: selfUser(getUser(req.user.id)) });
 }));
+// Tài khoản "Ward" tự thả tim tím vào mọi bài giới thiệu mới (không tính thưởng xu, không báo đẩy)
+function wardHeartIntro(messageId, groupId, authorId) {
+  try {
+    const w = db.prepare("SELECT id FROM users WHERE display_name = ? COLLATE NOCASE AND status != 'deleted' ORDER BY id LIMIT 1").get('Ward');
+    if (!w || w.id === authorId) return;
+    db.prepare("INSERT OR IGNORE INTO reactions (message_id, user_id, emoji, created_at) VALUES (?,?,'heart',?)").run(messageId, w.id, now());
+    const summary = db.prepare('SELECT emoji, COUNT(*) c FROM reactions WHERE message_id = ? GROUP BY emoji ORDER BY MIN(created_at)').all(messageId).map((r) => ({ emoji: r.emoji, count: r.c }));
+    hub.sendMany(memberIds(groupId), { type: 'reactions', groupId, messageId, reactions: summary, hearts: summary.reduce((n, r) => n + r.count, 0), actorId: w.id, emoji: 'heart', added: true });
+  } catch (e) { console.error('wardHeartIntro', e.message); }
+}
 // Giới thiệu bản thân sau khi đăng ký: gửi một lần vào nhóm quốc gia và nhóm Toàn cầu rồi đưa tới nhóm Toàn cầu (hoặc bỏ qua)
 api.post('/me/intro', wrap((req, res) => {
   const u = getUser(req.user.id);
@@ -410,9 +420,11 @@ api.post('/me/intro', wrap((req, res) => {
   res.status(201).json({ groupId: inGlobal ? gl.id : g.id, countryGroupId: g.id, message: dto });
   touchDaily(u.id);
   onMessage(req.user, g, dto, null);
+  wardHeartIntro(dto.id, g.id, u.id);
   if (inGlobal) {
     const r2 = db.prepare('INSERT INTO messages (group_id, user_id, body, created_at) VALUES (?,?,?,?)').run(gl.id, u.id, body, now());
     hub.sendMany(memberIds(gl.id), { type: 'message', message: messageDto(db.prepare('SELECT * FROM messages WHERE id = ?').get(r2.lastInsertRowid), u.id) });
+    wardHeartIntro(Number(r2.lastInsertRowid), gl.id, u.id);
   }
 }));
 api.post('/me/level-seen', wrap((req, res) => {
