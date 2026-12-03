@@ -707,15 +707,9 @@ actions['load-more'] = async () => {
 };
 actions['del-msg'] = async (el) => {
   const msg = el.closest('.msg');
-  const own = msg.dataset.uid === String(S.me.id);
-  let reason;
-  if (own) { if (!(await confirmBox(tr('ch.delQ'), tr('ch.delText'), tr('news.delete'), true))) return; }
-  else {
-    const v = await ask({ title: tr('ch.delViolation'), fields: [{ name: 'reason', label: tr('ch.reasonSent'), type: 'textarea', required: true, max: 300 }], ok: tr('news.delete'), danger: true });
-    if (!v) return;
-    reason = v.reason;
-  }
-  try { await api('DELETE', `/messages/${msg.dataset.mid}`, { reason }); } catch (e) { fail(e); }
+  // tin của mình hay của người khác đều chỉ cần xác nhận, không phải nhập lý do (máy chủ dùng lý do mặc định khi báo cho người viết)
+  if (!(await confirmBox(tr('ch.delQ'), tr('ch.delText'), tr('news.delete'), true))) return;
+  try { await api('DELETE', `/messages/${msg.dataset.mid}`, {}); } catch (e) { fail(e); }
 };
 
 actions['fwd-msg'] = async (el) => {
