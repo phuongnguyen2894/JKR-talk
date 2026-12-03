@@ -644,6 +644,15 @@ details.card > summary { font-weight: 700; min-height: 44px; display: flex; alig
 .hm-key { display: inline-block; width: 18px; height: 12px; border-radius: 3px; background: var(--accent); }
 .stat-row.cmp { grid-template-columns: minmax(0, 1fr) 62px 62px 62px; }
 .stat-row.d5 { grid-template-columns: minmax(0, 1fr) 50px 44px 80px 52px; }
+.stat-row.c3 { grid-template-columns: minmax(0, 1fr) 64px 64px; }
+.jkr-map { width: 100%; height: auto; display: block; background: #E6ECF4; border-radius: 10px; cursor: pointer; }
+.jkr-map path { stroke: #A9A2BF; stroke-width: 0.5px; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.jkr-map circle { stroke: #FFFFFF; stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.jkr-map path:hover { stroke: var(--accent); stroke-width: 1.2px; }
+.jkr-map .on { stroke: #F2A700; stroke-width: 2px; }
+.jm-legend { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.jm-legend i { width: 22px; height: 12px; border-radius: 3px; border: 1px solid #C9C3DC; }
+.jm-sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; border: 1px solid #C9C3DC; margin-right: 6px; vertical-align: -1px; }
 :root { --guest: #E0508A; }
 @media (prefers-color-scheme: dark) { :root { --guest: #F07FB0; } }
 .stat-row.cmp { grid-template-columns: minmax(0, 1.5fr) repeat(3, minmax(0, 0.9fr)); font-size: 13.5px; gap: 6px; }
@@ -712,3 +721,4 @@ input.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2
 .gr-img.off img { opacity: .35; }
 .gr-img button { position: absolute; bottom: 4px; left: 4px; border: 0; border-radius: 8px; padding: 3px 8px; font-size: 12px; font-weight: 600; background: rgba(0,0,0,.6); color: #fff; }
 .gr-img button.x { left: auto; right: 4px; top: 4px; bottom: auto; padding: 0 7px; font-size: 16px; line-height: 22px; }
+@media (prefers-color-scheme: dark) { .jkr-map { background: #262D40; } }

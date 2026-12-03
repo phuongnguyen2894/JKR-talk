@@ -369,6 +369,11 @@ api.get('/admin/live', adminOnly, wrap((_req, res) => {
   res.json({ pages, chat, online: { users: users.size, guests, total: users.size + guests } });
 }));
 api.get('/admin/stats', superOnly, wrap((req, res) => res.json(statsReport(Number(req.query.days) || 30))));
+// Bản đồ JKR: số tài khoản (chưa xóa) theo nước đã chọn khi đăng ký
+api.get('/admin/stats/countries', superOnly, wrap((_req, res) => {
+  const rows = db.prepare("SELECT country, COUNT(*) n FROM users WHERE status != 'deleted' GROUP BY country ORDER BY n DESC").all();
+  res.json({ countries: rows.map((r) => ({ code: r.country, name: countryByCode(r.country)?.name || r.country, n: r.n })) });
+}));
 api.get('/me/level', wrap((req, res) => {
   recompute(req.user.id);
   res.json({ level: statusOf(req.user.id) });

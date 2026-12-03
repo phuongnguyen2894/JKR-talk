@@ -1853,6 +1853,13 @@ test('thống kê: ghi lượt xem và thời gian của người dùng và khá
   assert.equal((await gtrack('ngan', { event: 'view', page: 'news' })).status, 400);
   assert.equal((await call('POST', '/track', { event: 'view', page: 'news' })).status, 401);
   assert.equal((await call('GET', '/admin/stats', null, a.token)).status, 403);
+  // Bản đồ JKR: số tài khoản theo nước, chỉ Admin hệ thống
+  assert.equal((await call('GET', '/admin/stats/countries', null, a.token)).status, 403);
+  const jc = (await call('GET', '/admin/stats/countries', null, adm.token)).data.countries;
+  const vnRow = jc.find((x) => x.code === 'VN');
+  assert.equal(vnRow.n, db.prepare("SELECT COUNT(*) n FROM users WHERE country = 'VN' AND status != 'deleted'").get().n);
+  assert.equal(vnRow.name, 'Việt Nam');
+  assert.ok(jc.every((x, i) => i === 0 || jc[i - 1].n >= x.n));
   const r = (await call('GET', '/admin/stats?days=7', null, adm.token)).data;
   assert.equal(r.days, 7);
   const { all, users, guests } = r.segments;

@@ -61,11 +61,65 @@ function heatmap(grid, unit) {
     <div class="row" style="gap:6px;justify-content:flex-end"><span class="tiny muted">Ít</span>${[0.15, 0.35, 0.6, 0.8, 1].map((o) => `<i class="hm-key" style="opacity:${o}"></i>`).join('')}<span class="tiny muted">Nhiều</span></div>`;
 }
 
+// ---- Bản đồ JKR: số tài khoản theo nước. 0 người = trắng, từ 1 người tím nhạt rồi đậm dần (thang log vì Việt Nam đông hơn hẳn) ----
+let worldMap = null, mapView = 'world';
+const loadWorld = () => (worldMap ||= fetch('/worldmap.json').then((r) => { if (!r.ok) throw new Error('Không tải được bản đồ'); return r.json(); }).catch((e) => { worldMap = null; throw e; }));
+const C_LO = [221, 208, 255], C_HI = [52, 22, 140]; // tím nhạt -> tím đậm
+function jkrColor(n, max) {
+  if (!n) return '#FFFFFF';
+  const k = max > 1 ? Math.log(n) / Math.log(max) : 0;
+  return `rgb(${C_LO.map((v, i) => Math.round(v + (C_HI[i] - v) * k)).join(',')})`;
+}
+const MAP_VIEWS = { world: 'Thế giới', asia: 'Châu Á', sea: 'Đông Nam Á' };
+const dotR = () => (mapView === 'world' ? 3 : 1.6);
+function mapBlock(m, list) {
+  if (!m || !list) return '';
+  const by = Object.fromEntries(list.map((c) => [c.code, c]));
+  const max = Math.max(1, ...list.map((c) => c.n));
+  const total = list.reduce((a, c) => a + c.n, 0);
+  const vb = m.views[mapView] || [0, 0, m.w, m.h];
+  const lbl = (code) => { const c = by[code]; return c ? `${c.name}: ${fmt(c.n)} JKR` : `${code}: 0 JKR`; };
+  const shapes = Object.entries(m.c).filter(([, v]) => v.d).map(([code, v]) => `<path d="${v.d}" data-c="${code}" fill="${jkrColor(by[code]?.n, max)}"><title>${esc(lbl(code))}</title></path>`).join('');
+  // nước/vùng quá nhỏ để thấy trên bản đồ: chấm tròn nếu có JKR
+  const dots = Object.entries(m.c).filter(([code, v]) => v.s && by[code]?.n).map(([code, v]) => `<circle cx="${v.x}" cy="${v.y}" r="${dotR()}" data-c="${code}" fill="${jkrColor(by[code].n, max)}" class="jm-dot"><title>${esc(lbl(code))}</title></circle>`).join('');
+  const steps = [1, ...[0.25, 0.5, 0.75].map((f) => Math.round(Math.exp(Math.log(max) * f))), max].filter((v, i, a) => a.indexOf(v) === i && v <= max);
+  const top = list.filter((c) => c.n > 0);
+  return `<section class="card col"><div class="row between wrap"><div class="h2" style="margin:0">Bản đồ JKR</div>
+      <div class="pillnav" role="group" aria-label="Vùng bản đồ" style="margin:0">${Object.entries(MAP_VIEWS).map(([k, n]) => `<button data-mv="${k}" aria-pressed="${mapView === k}">${n}</button>`).join('')}</div></div>
+    <svg viewBox="${vb.join(' ')}" class="jkr-map" role="img" aria-label="Bản đồ số JKR theo nước: ${top.length} nước có JKR, nhiều nhất ${esc(top[0] ? lbl(top[0].code) : 'chưa có')}">${shapes}${dots}</svg>
+    <div class="small" id="jm-info" aria-live="polite">${top.length} nước có JKR, tổng ${fmt(total)} tài khoản. Chạm vào một nước để xem số JKR.</div>
+    <div class="jm-legend" aria-hidden="true"><span class="tiny muted">0</span><i style="background:#fff"></i>${steps.map((v) => `<i style="background:${jkrColor(v, max)}"></i><span class="tiny muted">${fmt(v)}</span>`).join('')}</div>
+    <details><summary class="small">Xếp hạng các nước (${top.length})</summary><div class="stat-table" role="table" aria-label="Số JKR theo nước">
+      <div class="stat-row c3 head" role="row"><span role="columnheader">Nước</span><span role="columnheader">JKR</span><span role="columnheader">Tỷ lệ</span></div>
+      ${top.map((c, i) => `<div class="stat-row c3" role="row"><span role="cell"><i class="jm-sw" style="background:${jkrColor(c.n, max)}"></i>${i + 1}. ${esc(c.name)}</span><b role="cell">${fmt(c.n)}</b><span role="cell">${fpct(Math.round((c.n / (total || 1)) * 1000) / 10)}</span></div>`).join('')}
+    </div></details>
+    <p class="tiny muted" style="margin:0">Tính theo nước mỗi người chọn khi đăng ký (không tính tài khoản đã xóa). Màu đậm dần theo số JKR, thang logarit để các nước ít người vẫn phân biệt được. Nước quá nhỏ trên bản đồ được đánh dấu bằng chấm tròn.</p></section>`;
+}
+function bindMap(body, m, list) {
+  const by = Object.fromEntries((list || []).map((c) => [c.code, c]));
+  const svg = body.querySelector('.jkr-map');
+  if (!svg) return;
+  svg.onclick = (e) => {
+    const code = e.target.closest('[data-c]')?.dataset.c;
+    if (!code) return;
+    for (const x of svg.querySelectorAll('.on')) x.classList.toggle('on', false);
+    for (const x of svg.querySelectorAll(`[data-c="${code}"]`)) x.classList.toggle('on', true);
+    const c = by[code];
+    $('#jm-info', body).innerHTML = c ? `<b>${esc(c.name)}</b>: ${fmt(c.n)} JKR` : `<b>${esc(code)}</b>: chưa có JKR`;
+  };
+  $$('[data-mv]', body).forEach((b) => (b.onclick = () => {
+    mapView = b.dataset.mv;
+    svg.setAttribute('viewBox', (m.views[mapView] || [0, 0, m.w, m.h]).join(' '));
+    for (const d of svg.querySelectorAll('.jm-dot')) d.setAttribute('r', dotR());
+    $$('[data-mv]', body).forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  }));
+}
+
 let days = 30, hmMetric = 'users', seg = 'all';
 const SEG_NAMES = { all: 'Tất cả', users: 'Đã đăng ký', guests: 'Khách' };
 export async function renderStats(body, d = days) {
   days = d;
-  const [raw, lv] = await Promise.all([api('GET', `/admin/stats?days=${days}`), api('GET', '/admin/live').catch(() => null)]);
+  const [raw, lv, wm, jc] = await Promise.all([api('GET', `/admin/stats?days=${days}`), api('GET', '/admin/live').catch(() => null), loadWorld().catch(() => null), api('GET', '/admin/stats/countries').then((x) => x.countries).catch(() => null)]);
   const r = { ...raw.segments[seg], totalUsers: raw.totalUsers, trackedSince: raw.trackedSince };
   const s = { ...r.summary, totalUsers: raw.totalUsers, trackedSince: raw.trackedSince };
   const { all, users, guests } = raw.segments;
@@ -130,7 +184,7 @@ export async function renderStats(body, d = days) {
         ${rt.cohorts.map((c) => `<div class="stat-row d5" role="row"><span role="cell">${dm(c.day)}</span><b role="cell">${fmt(c.accounts)}</b><span role="cell">${rp(c.d1)}</span><span role="cell">${rp(c.w7)}</span><span role="cell">${rp(c.w30)}</span></div>`).join('') || '<p class="small muted" style="margin:0">Chưa có tài khoản mới trong khoảng này.</p>'}
       </div>
       <p class="tiny muted" style="margin:0">Tính các tài khoản tạo trong ${days} ngày qua (từ ${esc(dm(rt.since))}). "Quay lại" = có mở app vào một ngày sau ngày tạo tài khoản (giờ Việt Nam). D1 là đúng ngày hôm sau; "7 ngày" và "30 ngày" là có quay lại ít nhất một lần trong khoảng đó. Dấu — là chưa đủ ngày để tính.</p></section>` : '';
-  body.innerHTML = `${liveBlock}${signupBlock}${convBlock}${retBlock}${comparison}
+  body.innerHTML = `${liveBlock}${signupBlock}${mapBlock(wm, jc)}${convBlock}${retBlock}${comparison}
     <div class="pillnav" role="group" aria-label="Xem số liệu của">${Object.entries(SEG_NAMES).map(([k, n]) => `<button data-seg="${k}" aria-pressed="${seg === k}">${n}</button>`).join('')}</div>
     <div class="pillnav" role="group" aria-label="Khoảng thời gian">${[7, 30, 90].map((n) => `<button data-sd="${n}" aria-pressed="${days === n}">${n} ngày</button>`).join('')}</div>
     <div class="stat-grid">
@@ -168,6 +222,7 @@ export async function renderStats(body, d = days) {
         ${[...r.series].reverse().map((x) => `<div class="stat-row d5" role="row"><span role="cell">${dm(x.day)}</span><b role="cell">${fmt(x.dau)}</b><span role="cell">${fmt(x.newUsers)}</span><span role="cell">${fmtDur(x.avgSeconds)}</span><span role="cell">${fpct(x.bounceRate)}</span></div>`).join('')}
       </div></details>
     <p class="tiny muted">Thống kê tính từ ${r.summary.trackedSince ? esc(r.summary.trackedSince) : 'khi bật tính năng'}, gồm cả khách và người dùng đã đăng ký. Thời gian chỉ tính khi bạn đang mở app và có thao tác, ngừng tính sau 3 phút không thao tác. Giờ theo múi giờ Việt Nam.</p>`;
+  bindMap(body, wm, jc);
   $$('[data-seg]', body).forEach((b) => (b.onclick = () => { seg = b.dataset.seg; renderStats(body, days).catch(fail); }));
   $$('[data-sd]', body).forEach((b) => (b.onclick = () => renderStats(body, Number(b.dataset.sd)).catch(fail)));
   $$('[data-hm]', body).forEach((b) => (b.onclick = () => { hmMetric = b.dataset.hm; renderStats(body, days).catch(fail); }));

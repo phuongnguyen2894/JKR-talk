@@ -193,10 +193,10 @@ seedGeoGroups();
 // Nhóm ẩn chứa các bài do Admin đăng thẳng lên trang Chủ đề nóng (không ai là thành viên, không hiện ở danh sách nhóm)
 export const hotGroupId = () => ensureGroup('hot', 'HOT', 'Chủ đề hot', '🌟');
 export const trendGroupId = () => ensureGroup('trend', 'TREND', 'Đẩy trend', '🔥');
-db.prepare("INSERT OR IGNORE INTO members (group_id, user_id, role, joined_at) SELECT ?, id, 'member', ? FROM users WHERE status != 'deleted'").run(trendGroupId(), now());
+db.prepare("INSERT OR IGNORE INTO members (group_id, user_id, role, joined_at, last_read_id) SELECT ?, id, 'member', ?, (SELECT COALESCE(MAX(id), 0) FROM messages WHERE group_id = ?) FROM users WHERE status != 'deleted'").run(trendGroupId(), now(), trendGroupId()); // tin trước khi vào nhóm không tính là chưa đọc
 // Nhóm "Toàn cầu": mọi người dùng đều là thành viên, không rời được (thêm lại mỗi lần khởi động cho ai còn thiếu)
 export const globalGroupId = () => ensureGroup('global', 'GLOBAL', 'Toàn cầu', '🌍');
-db.prepare("INSERT OR IGNORE INTO members (group_id, user_id, role, joined_at) SELECT ?, id, 'member', ? FROM users WHERE status != 'deleted'").run(globalGroupId(), now());
+db.prepare("INSERT OR IGNORE INTO members (group_id, user_id, role, joined_at, last_read_id) SELECT ?, id, 'member', ?, (SELECT COALESCE(MAX(id), 0) FROM messages WHERE group_id = ?) FROM users WHERE status != 'deleted'").run(globalGroupId(), now(), globalGroupId()); // tin trước khi vào nhóm không tính là chưa đọc
 
 // 3 group (quốc gia, khu vực, tỉnh/thành) ứng với một tỉnh
 export function homeGroupIds(province) {
