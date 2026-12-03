@@ -55,11 +55,18 @@ export async function renderChat(view, gid) {
   }
 }
 
+// số thành viên ngay bên phải tên nhóm (nhóm riêng: số người / tối đa)
+function memberPill(g) {
+  if (g.type === 'dm' || g.memberCount == null) return '';
+  const n = g.type === 'private' && g.memberLimit ? `${g.memberCount}/${g.memberLimit}` : Number(g.memberCount).toLocaleString(getLang());
+  const label = tr('ch.members', { n });
+  return `<span class="mc-pill" title="${esc(label)}"><span aria-hidden="true">${icon('friends', 14)}${n}</span><span class="sr-only">${esc(label)}</span></span>`;
+}
 function subtitle(g) {
-  if (g.type === 'trend') return `${tr('guest.subTrend')} · ${tr('ch.subTrendReview')} · ${tr('ch.members', { n: g.memberCount })}`;
-  if (g.type === 'topic') return `${g.highlighted ? `<span class="hl-pill">★ ${tr('ch.featured')}</span> ` : ''}${tr('ch.topic')}${g.description ? ` · ${esc(g.description)}` : ''} · ${tr('ch.members', { n: g.memberCount })}`;
-  if (isPublic(g) || g.type === 'global' || g.type === 'continent') return `${tr('ch.publicSub')} · ${tr('ch.members', { n: g.memberCount })}`;
-  if (g.type === 'private') return `${tr('ch.privateSub')} · ${tr('ch.members', { n: `${g.memberCount}/${g.memberLimit}` })}`;
+  if (g.type === 'trend') return `${tr('guest.subTrend')} · ${tr('ch.subTrendReview')}`;
+  if (g.type === 'topic') return `${g.highlighted ? `<span class="hl-pill">★ ${tr('ch.featured')}</span> ` : ''}${tr('ch.topic')}${g.description ? ` · ${esc(g.description)}` : ''}`;
+  if (isPublic(g) || g.type === 'global' || g.type === 'continent') return tr('ch.publicSub');
+  if (g.type === 'private') return tr('ch.privateSub');
   const p = g.peer;
   return `${tr('nav.dm')}${p?.online ? ` · <span class="dot"></span> ${tr('ch.online')}` : ''}`;
 }
@@ -70,7 +77,7 @@ function drawChat(view) {
   <div class="chat-head">
     <a class="icon-btn back" href="#/chat" aria-label="${tr('ch.backList')}">${icon('back', 22)}</a>
     ${g.type === 'dm' ? avatar(g.peer) : groupAvatar(g)}
-    <div class="grow"><h1>${esc(g.name)}</h1><div class="small muted sub">${subtitle(g)}</div></div>
+    <div class="grow"><h1>${esc(g.name)}${memberPill(g)}</h1><div class="small muted sub">${subtitle(g)}</div></div>
     ${C.joined && ['country', 'region', 'province', 'private'].includes(g.type) ? `<button class="icon-btn welcome-btn" data-act="welcome-open" data-id="${g.id}" aria-label="${tr('ch.welcomeNew')}${g.newcomers ? `, ${tr('ch.notGreeted', { n: g.newcomers })}` : ''}" title="${tr('ch.welcomeNew')}">👋${g.newcomers ? `<span class="badge">${g.newcomers > 99 ? '99+' : g.newcomers}</span>` : ''}</button>` : ''}
     ${g.type === 'topic' ? `<button class="icon-btn" data-act="share-topic" data-id="${g.id}" data-name="${esc(g.name)}" aria-label="${tr('ch.shareTopic')}" title="${tr('ch.shareTopic')}">${icon('share', 20)}</button>` : ''}
     <button class="icon-btn info-btn" data-act="info" aria-label="${tr('ch.groupInfo')}">${icon('info', 20)}</button>
