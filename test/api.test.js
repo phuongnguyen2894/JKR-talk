@@ -2968,6 +2968,39 @@ test('Tài khoản Ward tự thả tim tím vào bài giới thiệu mới (cả
   db.prepare("UPDATE users SET display_name = 'wardacct' WHERE id = ?").run(w.id);
 });
 
+test('Lời chào khi mở app: Admin cấu hình, người dùng nhận đúng dịp và đúng ngôn ngữ', async () => {
+  const adm = (await call('POST', '/auth/login', { email: 'admin@jkr.local', password: 'admin12345' })).data;
+  const { db } = await import('../server/db.js');
+  db.exec('DELETE FROM greetings');
+  const u = await signup('greetme', 1);
+  assert.equal((await call('GET', '/greeting', null, u.token)).data.greeting, null, 'chưa có lời nào');
+  assert.equal((await call('POST', '/admin/greetings', { text: 'Xin chào các bạn' }, u.token)).status, 403, 'chỉ Admin');
+  assert.equal((await call('POST', '/admin/greetings', { text: 'a' }, adm.token)).status, 400);
+  assert.equal((await call('POST', '/admin/greetings', { text: 'Chúc ngủ ngon nhé', who: 'x' }, adm.token)).status, 400);
+  const any = await call('POST', '/admin/greetings', { text: 'Chào bạn hôm nay thế nào', who: 'ling' }, adm.token);
+  assert.equal(any.status, 201, JSON.stringify(any.data));
+  const eve = await call('POST', '/admin/greetings', { text: 'Chúc ngủ ngon nhé', who: 'orm', occasion: 'evening' }, adm.token);
+  const noon = await call('POST', '/admin/greetings', { text: 'Trưa rồi ăn cơm nhé', occasion: 'noon' }, adm.token);
+  const aft = await call('POST', '/admin/greetings', { text: 'Chiều rồi uống trà nhé', occasion: 'afternoon' }, adm.token);
+  assert.equal((await call('GET', '/greeting?h=12&d=3', null, u.token)).data.greeting.id, noon.data.greeting.id, 'trưa 11 đến 14 giờ');
+  assert.equal((await call('GET', '/greeting?h=14&d=3', null, u.token)).data.greeting.id, aft.data.greeting.id, 'chiều 14 đến 18 giờ');
+  assert.equal((await call('GET', '/greeting?h=17&d=3', null, u.token)).data.greeting.id, aft.data.greeting.id);
+  const off = await call('POST', '/admin/greetings', { text: 'Lời đang tắt', active: false }, adm.token);
+  for (let i = 0; i < 80 && !db.prepare('SELECT texts FROM greetings WHERE id = ?').get(eve.data.greeting.id).texts; i++) await new Promise((r) => setTimeout(r, 50));
+  const g1 = (await call('GET', '/greeting?h=21&d=3', null, u.token)).data.greeting;
+  assert.equal(g1.id, eve.data.greeting.id, 'buổi tối ưu tiên lời buổi tối');
+  assert.equal(g1.text, 'Chúc ngủ ngon nhé', 'tiếng Việt giữ nguyên');
+  const g2 = (await call('GET', '/greeting?h=10&d=3', null, u.token)).data.greeting;
+  assert.equal(g2.id, any.data.greeting.id, 'ban ngày dùng lời bất kỳ lúc nào');
+  for (let i = 0; i < 20; i++) assert.notEqual((await call('GET', '/greeting?h=10&d=3', null, u.token)).data.greeting?.id, off.data.greeting.id, 'lời đã tắt không hiện');
+  await call('PATCH', '/me', { language: 'en' }, u.token);
+  assert.equal((await call('GET', '/greeting?h=21&d=3', null, u.token)).data.greeting.text, '[English] Chúc ngủ ngon nhé', 'đúng ngôn ngữ người dùng');
+  const ed = await call('PATCH', `/admin/greetings/${any.data.greeting.id}`, { active: false }, adm.token);
+  assert.equal(ed.data.greeting.active, false);
+  assert.equal((await call('DELETE', `/admin/greetings/${eve.data.greeting.id}`, null, adm.token)).status, 200);
+  db.exec('DELETE FROM greetings');
+});
+
 test('Nút "Dịch tất cả bài chưa dịch": xếp hàng mọi bài chưa dịch (kể cả bài cũ hơn 60 ngày), không xếp trùng', async () => {
   const adm = (await call('POST', '/auth/login', { email: 'admin@jkr.local', password: 'admin12345' })).data;
   const { db } = await import('../server/db.js');

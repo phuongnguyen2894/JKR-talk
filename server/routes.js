@@ -14,7 +14,7 @@ import {
 } from './lib.js';
 
 import { firstUrl, buildPreview, xPostText } from './preview.js';
-import { scheduleTranslate, newsTexts, isLang, pingAi, sweepUntranslated, effectiveModel, autoModelInfo, scheduleMsgTranslate, msgTexts, scheduleTopicTranslate, topicTexts, translateText, aiReady } from './translate.js';
+import { scheduleTranslate, newsTexts, isLang, pingAi, sweepUntranslated, effectiveModel, autoModelInfo, scheduleMsgTranslate, msgTexts, scheduleTopicTranslate, topicTexts, translateText, aiReady, llmGenerate } from './translate.js';
 import { aiConfig, saveAi, clearAiKey, aiUpdatedAt, AI_DEFAULT_MODEL, maskKey } from './secrets.js';
 import { track, statsReport, linkVisitor, VID_RE, liveSnapshot } from './stats.js';
 import { mountMuayThai } from './muaythai.js';
@@ -1700,6 +1700,106 @@ api.delete('/admin/emoji/:id', adminOnly, wrap((req, res) => {
   log(req.user.id, 'delete_emoji', { reason: e.name });
   tellEmojiChanged();
   res.json({ ok: true });
+}));
+
+// ---- Lời chào khi mở app: Admin cấu hình lời chúc (từ Ling, Orm hoặc cả hai) kèm ảnh; mỗi lần mở app hiện ngẫu nhiên một lời -------
+db.exec(`CREATE TABLE IF NOT EXISTS greetings (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, who TEXT NOT NULL DEFAULT 'both', occasion TEXT NOT NULL DEFAULT 'any', text TEXT NOT NULL, texts TEXT,
+  image_url TEXT, active INTEGER NOT NULL DEFAULT 1, created_by INTEGER, created_at INTEGER NOT NULL)`);
+const GREETING_WHO = ['ling', 'orm', 'both'];
+const GREETING_OCC = ['any', 'morning', 'noon', 'afternoon', 'evening', 'weekend'];
+const greetingDto = (g) => ({ id: g.id, who: g.who, occasion: g.occasion, text: g.text, imageUrl: g.image_url || null, active: !!g.active, langs: Object.keys(JSON.parse(g.texts || '{}')).length + 1, createdAt: g.created_at });
+function greetingFields(b, cur = {}) {
+  const who = b.who === undefined ? cur.who || 'both' : String(b.who);
+  if (!GREETING_WHO.includes(who)) throw bad('Người gửi lời chào không hợp lệ');
+  const occasion = b.occasion === undefined ? cur.occasion || 'any' : String(b.occasion);
+  if (!GREETING_OCC.includes(occasion)) throw bad('Dịp không hợp lệ');
+  const text = b.text === undefined ? cur.text || '' : str(b.text, 400);
+  if (text.length < 2) throw bad('Hãy viết lời chào (ít nhất 2 ký tự)');
+  const image = b.imageUrl === undefined ? cur.image_url || null : b.imageUrl ? checkUploadUrl(b.imageUrl) : null;
+  return { who, occasion, text, image };
+}
+// dịch sẵn sang các ngôn ngữ còn lại lúc lưu (nền), để lúc mở app không phải chờ
+async function translateGreeting(id) {
+  const g = db.prepare('SELECT * FROM greetings WHERE id = ?').get(id);
+  if (!g || !aiReady()) return;
+  const texts = {};
+  for (const lang of ['en', 'th', 'zh', 'es', 'pt']) {
+    try { const r = await translateText(g.text, lang); if (r?.text) texts[lang] = r.text; } catch (e) { console.error('[dịch lời chào]', lang, e.message); }
+  }
+  db.prepare('UPDATE greetings SET texts = ? WHERE id = ? AND text = ?').run(JSON.stringify(texts), id, g.text);
+}
+api.get('/admin/greetings', adminOnly, wrap((_req, res) => {
+  res.json({ greetings: db.prepare('SELECT * FROM greetings ORDER BY id DESC').all().map(greetingDto), ai: aiReady() });
+}));
+api.post('/admin/greetings', adminOnly, wrap((req, res) => {
+  const f = greetingFields(req.body || {});
+  const r = db.prepare('INSERT INTO greetings (who, occasion, text, image_url, active, created_by, created_at) VALUES (?,?,?,?,?,?,?)').run(f.who, f.occasion, f.text, f.image, req.body.active === false ? 0 : 1, req.user.id, now());
+  log(req.user.id, 'add_greeting', { reason: f.text.slice(0, 60) });
+  translateGreeting(Number(r.lastInsertRowid)).catch(() => {});
+  res.status(201).json({ greeting: greetingDto(db.prepare('SELECT * FROM greetings WHERE id = ?').get(r.lastInsertRowid)) });
+}));
+api.patch('/admin/greetings/:id', adminOnly, wrap((req, res) => {
+  const g = db.prepare('SELECT * FROM greetings WHERE id = ?').get(int(req.params.id));
+  if (!g) throw notFound('Không tìm thấy lời chào');
+  const f = greetingFields(req.body || {}, g);
+  const active = req.body.active === undefined ? g.active : req.body.active ? 1 : 0;
+  const changed = f.text !== g.text;
+  db.prepare('UPDATE greetings SET who = ?, occasion = ?, text = ?, image_url = ?, active = ?, texts = ? WHERE id = ?').run(f.who, f.occasion, f.text, f.image, active, changed ? null : g.texts, g.id);
+  if (changed) translateGreeting(g.id).catch(() => {});
+  res.json({ greeting: greetingDto(db.prepare('SELECT * FROM greetings WHERE id = ?').get(g.id)) });
+}));
+api.delete('/admin/greetings/:id', adminOnly, wrap((req, res) => {
+  const g = db.prepare('SELECT * FROM greetings WHERE id = ?').get(int(req.params.id));
+  if (!g) throw notFound('Không tìm thấy lời chào');
+  db.prepare('DELETE FROM greetings WHERE id = ?').run(g.id);
+  res.json({ ok: true });
+}));
+// Admin: nhờ AI soạn bản nháp (không lưu, Admin duyệt rồi mới thêm)
+api.post('/admin/greetings/draft', adminOnly, wrap(async (req, res) => {
+  rateLimit(`gdraft:${req.user.id}`, 10, 60_000);
+  if (!aiReady()) throw new HttpError(503, 'Chưa cấu hình khoá AI');
+  const who = GREETING_WHO.includes(req.body.who) ? req.body.who : 'both';
+  const occ = GREETING_OCC.includes(req.body.occasion) ? req.body.occasion : 'any';
+  const tone = str(req.body.tone, 40) || 'dễ thương';
+  const n = Math.min(Math.max(int(req.body.count) || 10, 1), 15);
+  const whoTxt = { ling: 'Ling', orm: 'Orm', both: 'Ling và Orm (cặp đôi LingOrm)' }[who];
+  const occTxt = { any: 'bất kỳ lúc nào trong ngày', morning: 'buổi sáng', noon: 'buổi trưa', afternoon: 'buổi chiều', evening: 'buổi tối', weekend: 'cuối tuần' }[occ];
+  const prompt = [
+    `Viết ${n} lời chào ngắn bằng tiếng Việt gửi tới fan của LingOrm khi họ mở app, như thể lời chúc dành cho fan từ ${whoTxt}.`,
+    `Thời điểm: ${occTxt}. Giọng điệu: ${tone}.`,
+    'Mỗi lời 1 đến 2 câu, tối đa 140 ký tự, thân thiện, tích cực, không hứa hẹn gặp mặt hay thông tin thật về đời tư, không nhắc tên người dùng, không dùng emoji, không lặp ý.',
+    'Chỉ trả về JSON: {"greetings":["...","..."]}',
+  ].join('\n');
+  let txt;
+  try { txt = await llmGenerate(prompt, { timeout: 20_000, deadline: 30_000 }); } catch (e) { throw new HttpError(503, 'AI chưa trả lời được, hãy thử lại sau'); }
+  let list = [];
+  try { list = JSON.parse(String(txt || '').replace(/^```(?:json)?\s*|\s*```$/g, '')).greetings; } catch { /* để trống */ }
+  list = (Array.isArray(list) ? list : []).map((x) => str(String(x), 400)).filter((x) => x.length >= 2).slice(0, n);
+  if (!list.length) throw new HttpError(503, 'AI chưa trả lời được, hãy thử lại sau');
+  res.json({ drafts: list });
+}));
+// Người dùng: một lời chào, ưu tiên đúng dịp (theo giờ địa phương của họ), không lặp lời vừa xem, ở đúng ngôn ngữ của họ
+api.get('/greeting', wrap((req, res) => {
+  const all = db.prepare('SELECT * FROM greetings WHERE active = 1').all();
+  if (!all.length) return res.json({ greeting: null });
+  const h = Number(req.query.h), d = Number(req.query.d);
+  const now1 = [];
+  if (h >= 5 && h < 11) now1.push('morning');
+  if (h >= 11 && h < 14) now1.push('noon');
+  if (h >= 14 && h < 18) now1.push('afternoon');
+  if (h >= 18 || h < 5) now1.push('evening');
+  if (d === 0 || d === 6) now1.push('weekend');
+  const exact = all.filter((g) => now1.includes(g.occasion));
+  let pool = exact.length ? exact : all.filter((g) => g.occasion === 'any');
+  if (!pool.length) pool = all;
+  const last = int(req.query.not);
+  if (pool.length > 1) pool = pool.filter((g) => g.id !== last);
+  const g = pool[Math.floor(Math.random() * pool.length)];
+  const lang = isLang(req.user.language) ? req.user.language : 'vi';
+  let text = g.text;
+  if (lang !== 'vi') { try { text = JSON.parse(g.texts || '{}')[lang] || g.text; } catch { /* dùng bản gốc */ } }
+  res.json({ greeting: { id: g.id, who: g.who, text, imageUrl: g.image_url || null } });
 }));
 
 // Chủ đề nóng: 38 tin nhắn nhận được nhiều tim nhất trong 24 giờ qua, ở các group công khai

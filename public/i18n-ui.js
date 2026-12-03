@@ -761,5 +761,7 @@ export const UI = {
   "in.blank": ["Điền vào chỗ ___ trước khi gửi nhé", "Fill in the ___ before sending", "กรอกช่อง ___ ก่อนส่งนะ", "发送前请先填好 ___", "Completa el ___ antes de enviar", "Preencha o ___ antes de enviar"],
   "in.send": ["Gửi lời giới thiệu", "Post my intro", "ส่งคำแนะนำตัว", "发送自我介绍", "Publicar presentación", "Publicar apresentação"],
   "in.skip": ["Bỏ qua", "Skip", "ข้าม", "跳过", "Omitir", "Pular"],
+  "gr.go": ["Vào chat", "Open chat", "เข้าแชท", "进入聊天", "Ir al chat", "Ir para o chat"],
+  "gr.close": ["Đóng", "Close", "ปิด", "关闭", "Cerrar", "Fechar"],
   "in.sent": ["Đã gửi lời giới thiệu 💜", "Intro posted 💜", "ส่งคำแนะนำตัวแล้ว 💜", "自我介绍已发送 💜", "Presentación publicada 💜", "Apresentação publicada 💜"],
 };

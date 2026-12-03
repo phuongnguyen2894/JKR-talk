@@ -182,7 +182,7 @@ export function warmKeys() {
 }
 export const aiReady = () => aiConfig('gemini').keys.length > 0 || aiConfig('groq').keys.length > 0;
 // Gemini trước; mọi khoá Gemini lỗi (hoặc chưa có) thì dùng Groq
-async function llmGenerate(prompt, opts = {}) {
+export async function llmGenerate(prompt, opts = {}) {
   let err = null;
   const hasGroq = aiConfig('groq').keys.length > 0;
   const order = opts.fast && hasGroq ? ['groq', 'gemini'] : ['gemini', 'groq']; // cần nhanh (dịch theo yêu cầu): Groq trả lời dưới 1 giây, Gemini miễn phí hay quá tải và có lúc chậm cả chục giây

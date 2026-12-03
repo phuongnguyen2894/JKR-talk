@@ -1,5 +1,6 @@
 import { $, $$, esc, S, api, go, icon, avatar, fmtDateTime, toast, fail, openModal, closeModal, refreshGroups, refreshCounters, setToken, actions, isStaff, mutedNow, lvBadge, coinIcon } from './core.js';
 import { renderLevel, showLevelUp } from './level.js';
+import { showGreeting } from './greeting.js';
 import { renderShop, renderTitles } from './shop.js';
 import { nameCls } from './frames.js';
 import { loadEmoji, onReactionsEvent } from './emoji.js';
@@ -220,6 +221,22 @@ async function boot() {
     // chủ đề nổi bật chưa tham gia không nhận tin realtime: hỏi lại số tin mới mỗi 30 giây khi đang mở trang
     clearInterval(S._hlTimer);
     S._hlTimer = setInterval(() => { if (!document.hidden && S.token && (S.highlights || []).some((h) => !S.groups.some((g) => g.id === h.id))) refreshGroups().catch(() => {}); }, 30000);
+    // số tin chưa đọc có thể lệch khi app ở nền (kết nối realtime bị hệ điều hành ngắt mà không báo): đồng bộ lại khi mở lại app,
+    // và mỗi phút một lần khi đang mở
+    if (!S._unreadSync) {
+      S._unreadSync = true;
+      let lastSync = Date.now();
+      const sync = () => {
+        if (document.hidden || !S.token || !S.me || Date.now() - lastSync < 5000) return;
+        lastSync = Date.now();
+        refreshGroups().catch(() => {});
+        if (!ws || ws.readyState > 1) connectWs();
+      };
+      document.addEventListener('visibilitychange', sync);
+      window.addEventListener('focus', sync);
+      window.addEventListener('pageshow', sync);
+      setInterval(sync, 60000);
+    }
     if (!parseHash().name || ['login', 'register'].includes(parseHash().name)) {
       // vừa đăng nhập/đăng ký từ một chủ đề được chia sẻ → quay lại đúng chủ đề đó
       let next = null;
@@ -229,7 +246,7 @@ async function boot() {
     if (shared && S.me?.role === 'admin') await sendShared(shared); // chia sẻ một chạm: tạm chỉ Admin
     root.innerHTML = '';
     await route();
-    if (S.me.introPending) showIntro(); else showLevelUp(meRes.levelUp);
+    if (S.me.introPending) showIntro(); else if (meRes.levelUp) showLevelUp(meRes.levelUp); else showGreeting();
     startTracking(); // người dùng đã đăng ký (hoặc vừa đăng nhập từ trình duyệt từng là khách)
   } catch (e) {
     if (S.token) { setToken(null); S.me = null; }
