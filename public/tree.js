@@ -5,6 +5,17 @@ import { $, $$, esc, api, toast, fail, S } from './core.js';
 import { t, fmtNum } from './i18n.js';
 
 const img = (id) => `/tree/tree_${id}.webp`;
+// icon tim tím (vẽ bằng SVG cho sắc nét ở mọi cỡ); done = có dấu tích
+let hid = 0;
+function heartSvg(size, done = false) {
+  const g = `lth${++hid}`;
+  return `<svg class="lt-hicon" width="${size}" height="${size}" viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+    <defs><linearGradient id="${g}" x1="0" y1="0" x2="0.4" y2="1"><stop offset="0" stop-color="#D2AEF7"/><stop offset="1" stop-color="#9152E0"/></linearGradient></defs>
+    <path d="M16 28.2C15.3 27.8 3 20.4 3 11.5 3 7.3 6.1 4.4 9.8 4.4c2.6 0 4.8 1.4 6.2 3.6 1.4-2.2 3.6-3.6 6.2-3.6 3.7 0 6.8 2.9 6.8 7.1 0 8.9-12.3 16.3-13 16.7z" fill="url(#${g})" stroke="#4A2340" stroke-width="2" stroke-linejoin="round"/>
+    <ellipse cx="9.6" cy="9.6" rx="2.6" ry="1.7" transform="rotate(-35 9.6 9.6)" fill="#fff" opacity="0.8"/>
+    ${done ? '<circle cx="24.5" cy="24.5" r="6" fill="#fff" stroke="#4A2340" stroke-width="1.6"/><path d="M21.7 24.6l2 2 3.6-4" fill="none" stroke="#7C3AED" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>' : ''}
+  </svg>`;
+}
 const reduced = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
 const stageName = (id) => t(`lt.st.${id}`);
 let T = null, busy = false;
@@ -29,7 +40,7 @@ function infoHtml(tr) {
       <span class="small muted">${last ? t('lt.maxed') : tr.growsTomorrow ? t('lt.tomorrow', { s: esc(nextName) }) : t('lt.toNext', { n: tr.toNext, s: esc(nextName) })}</span>
     </div>
     <button type="button" class="btn primary lt-heart" id="lt-heart" ${tr.canHeart ? '' : 'disabled aria-disabled="true"'}>
-      <span aria-hidden="true">${tr.canHeart ? '💜' : '✓'}</span> ${tr.canHeart ? t('lt.heart') : t('lt.hearted')}</button>
+      ${heartSvg(26, !tr.canHeart)} ${tr.canHeart ? t('lt.heart') : t('lt.hearted')}</button>
     ${tr.canHeart ? '' : `<p class="small muted" style="margin:0;text-align:center">${t('lt.comeBack')}</p>`}
     <div class="stat-grid">
       <div class="stat-tile"><b>${fmtNum(tr.hearts)}</b><span class="small">${t('lt.total')}</span></div>
@@ -83,12 +94,14 @@ async function runTest(view, action, stage) {
 function celebrate() {
   if (reduced()) return;
   const tree = $('#lt-tree'), fx = $('#lt-fx');
-  if (tree) { tree.classList.remove('shake'); void tree.offsetWidth; tree.classList.add('shake'); }
+  // hạt chưa có lá: nảy nhẹ; từ mầm trở lên: lắc nhẹ quanh gốc
+  const cls = T?.stageId === 'seed' ? 'pulse' : 'shake';
+  if (tree) { tree.classList.remove('shake', 'pulse'); void tree.offsetWidth; tree.classList.add(cls); }
   if (fx) {
     for (let i = 0; i < 6; i++) {
       const h = document.createElement('span');
       h.className = 'lt-float';
-      h.textContent = i % 3 === 1 ? '💗' : '💜';
+      h.innerHTML = heartSvg(i % 2 ? 20 : 26);
       h.style.left = `${32 + Math.random() * 36}%`;
       h.style.animationDelay = `${i * 90}ms`;
       fx.appendChild(h);
