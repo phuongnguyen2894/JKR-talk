@@ -496,6 +496,13 @@ test('không kết bạn được với admin hệ thống (cả hai chiều)', 
   const u = await signup('kbadmin', 1);
   assert.equal((await call('POST', '/friends/request', { userId: admin.id }, u.token)).status, 400);
   assert.equal((await call('POST', '/friends/request', { userId: u.id }, admin.token)).status, 400);
+  // Admin thường (không phải Admin hệ thống) kết bạn bình thường, cả hai chiều
+  const na = await signup('normalAdm', 1), v = await signup('kbadmin2', 1);
+  assert.equal((await call('POST', '/admin/admins', { userId: na.id }, admin.token)).status < 300, true);
+  assert.equal((await call('POST', '/friends/request', { userId: na.id }, u.token)).status, 201);
+  assert.equal((await call('POST', '/friends/request', { userId: v.id }, na.token)).status, 201);
+  assert.ok((await call('GET', '/users/search?q=normaladm', null, v.token)).data.users.some((x) => x.id === na.id));
+  assert.ok(!(await call('GET', '/users/search?q=admin', null, v.token)).data.users.some((x) => x.id === admin.id), 'Admin hệ thống không hiện khi tìm');
 });
 
 test('xem tin nhóm công khai không cần tham gia; không chat/thả tim được; nhóm riêng vẫn bị chặn', async () => {

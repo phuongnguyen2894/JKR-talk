@@ -2055,7 +2055,7 @@ api.get(
     const q = foldName(req.query.q).slice(0, 50);
     if (q.length < 2) return res.json({ users: [] });
     const hits = [];
-    for (const u of db.prepare("SELECT * FROM users WHERE status = 'active' AND role != 'admin' AND id != ?").all(me)) {
+    for (const u of db.prepare("SELECT * FROM users WHERE status = 'active' AND NOT (role = 'admin' AND is_super = 1) AND id != ?").all(me)) {
       const n = foldName(u.display_name);
       const at = n.indexOf(q);
       if (at < 0) continue;
@@ -2123,7 +2123,7 @@ api.post(
     const t = getUser(to);
     const generic = () => new HttpError(400, 'Không thể gửi lời mời kết bạn cho người này');
     if (!t || t.status !== 'active' || to === me || isBlockedEither(me, to)) throw generic();
-    if (t.role === 'admin' || req.user.role === 'admin') throw bad('Không thể kết bạn với admin hệ thống');
+    if (isSuper(to) || isSuper(me)) throw bad('Không thể kết bạn với admin hệ thống'); // chỉ Admin hệ thống (cấp cao nhất); Admin thường kết bạn bình thường
     if (areFriends(me, to)) throw bad('Hai bạn đã là bạn bè');
     if (t.friend_policy === 'none') throw generic();
     if (t.friend_policy === 'shared' && !shareGroup(me, to)) throw generic();

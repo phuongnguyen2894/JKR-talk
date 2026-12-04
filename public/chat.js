@@ -781,7 +781,7 @@ export async function openProfile(uid, gid = C?.gid) {
   try { r = await api('GET', `/users/${uid}`); } catch (e) { return fail(e); }
   const u = r.user;
   const g = gid ? S.groups.find((x) => x.id === gid) : null;
-  const rel = u.isAdmin ? '' : { none: `<button class="btn primary" data-act="friend-add" data-id="${u.id}">${tr('ch.addFriend')}</button>`,
+  const rel = u.staff === 'super' || S.me?.isSuper ? '' : { none: `<button class="btn primary" data-act="friend-add" data-id="${u.id}">${tr('ch.addFriend')}</button>`,
     sent: `<button class="btn" disabled>${tr('ch.reqSent')}</button>`,
     received: `<button class="btn primary" data-act="fr-accept" data-id="${r.requestId}">${tr('ch.acceptReq')}</button>`,
     friend: `<button class="btn primary" data-act="dm" data-id="${u.id}">${tr('ch.dm')}</button>` }[r.relation] || '';
