@@ -838,8 +838,8 @@ function infoHtml() {
   if (g.type === 'private') {
     const admin = g.role === 'admin';
     h += `<section><div class="h2">${tr('ch.membersTitle')} (${g.members.length}/${g.memberLimit})</div><div class="list">${g.members.map((u) => `
-      <div class="row" style="min-height:44px">${avatar(u)}<button class="who grow" style="background:none;border:0;text-align:left;font-weight:600;padding:0" data-act="profile" data-id="${u.id}">${esc(u.displayName)}${u.role === 'admin' ? ' <span class="pill">Admin</span>' : ''}${u.id === S.me.id ? ` <span class="muted">(${tr('ch.you')})</span>` : ''}</button>
-        ${admin && u.id !== S.me.id ? `<button class="link-btn" data-act="pg-admin" data-id="${u.id}" data-role="${u.role}">${u.role === 'admin' ? tr('ch.removeAdmin') : tr('ch.makeAdmin')}</button><button class="link-btn" data-act="mod-kick" data-id="${u.id}" data-gid="${g.id}">${tr('news.delete')}</button>` : ''}</div>`).join('')}</div></section>`;
+      <div class="row" style="min-height:44px">${avatar(u)}<button class="who grow" style="background:none;border:0;text-align:left;font-weight:600;padding:0" data-act="profile" data-id="${u.id}">${esc(u.displayName)}${u.creator ? ` <span class="pill">${tr('ch.creator')}</span>` : u.role === 'admin' ? ' <span class="pill">Admin</span>' : ''}${u.id === S.me.id ? ` <span class="muted">(${tr('ch.you')})</span>` : ''}</button>
+        ${admin && u.id !== S.me.id && !u.creator ? `<button class="link-btn" data-act="pg-admin" data-id="${u.id}" data-role="${u.role}">${u.role === 'admin' ? tr('ch.removeAdmin') : tr('ch.makeAdmin')}</button><button class="link-btn" data-act="mod-kick" data-id="${u.id}" data-gid="${g.id}">${tr('news.delete')}</button>` : ''}</div>`).join('')}</div></section>`;
     if (admin) h += `<section class="col"><div class="h2">${tr('ch.manageGroup')}</div>
       <button class="btn sm" data-act="pg-invite">${canAddAny() ? tr('ch.addMembers') : tr('ch.inviteFriends')}</button>
       <button class="btn sm" data-act="pg-links">${tr('ch.inviteLinks')}</button>

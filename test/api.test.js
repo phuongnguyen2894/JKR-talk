@@ -3566,3 +3566,23 @@ test('Đẩy trend: biết link X nào mình đã bấm (hiện dấu tích)', a
   assert.deepEqual((await call('GET', `/trend/clicked?ids=${a},${b}`, null, u.token)).data.clicked, [a]);
   assert.deepEqual((await call('GET', `/trend/clicked?ids=${a},${b}`, null, adm.token)).data.clicked, [], 'chỉ tính người đã bấm');
 });
+
+test('nhóm riêng: người tạo luôn là admin, xóa được cả admin khác; không ai gỡ quyền hay xóa được người tạo', async () => {
+  const o = await signup('taoNhom', 1), a = await signup('adNhom', 1), b = await signup('tvNhom', 1);
+  for (const x of [a, b]) {
+    await call('POST', '/friends/request', { userId: x.id }, o.token);
+    const f = await call('GET', '/friends', null, x.token);
+    await call('POST', `/friends/requests/${f.data.incoming.find((r) => r.user.id === o.id)?.id ?? f.data.incoming[0].id}/accept`, {}, x.token);
+  }
+  const gid = (await call('POST', '/private', { name: 'Nhóm của tôi', memberIds: [a.id, b.id] }, o.token)).data.group.id;
+  await call('POST', `/private/${gid}/admins/${a.id}`, {}, o.token);
+  const info = (await call('GET', `/groups/${gid}`, null, o.token)).data.group;
+  assert.equal(info.isCreator, true);
+  assert.equal(info.members.find((m) => m.id === o.id).creator, true);
+  assert.equal((await call('DELETE', `/private/${gid}/admins/${o.id}`, null, a.token)).status, 403, 'không gỡ quyền người tạo');
+  assert.equal((await call('POST', `/groups/${gid}/members/${o.id}/kick`, { reason: 'x' }, a.token)).status, 403, 'không xóa người tạo');
+  assert.equal((await call('POST', `/groups/${gid}/members/${b.id}/kick`, { reason: 'x' }, o.token)).status, 200, 'người tạo xóa thành viên');
+  assert.equal((await call('POST', `/groups/${gid}/members/${a.id}/kick`, { reason: 'x' }, o.token)).status, 200, 'người tạo xóa được cả admin');
+  const { db } = await import('../server/db.js');
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM members WHERE group_id = ?').get(gid).n, 1);
+});

@@ -185,6 +185,8 @@ export function addMember(gid, uid, role = 'member') {
     `INSERT OR IGNORE INTO members (group_id, user_id, role, rules_ack, joined_at, last_read_id)
      VALUES (?,?,?,?,?, COALESCE((SELECT MAX(id) FROM messages WHERE group_id = ?),0))`
   ).run(gid, uid, role, 0, now(), gid);
+  // người tạo nhóm riêng luôn là admin của nhóm (kể cả khi vào lại)
+  db.prepare("UPDATE members SET role = 'admin' WHERE group_id = ? AND user_id = ? AND EXISTS (SELECT 1 FROM groups WHERE id = ? AND type = 'private' AND created_by = ?)").run(gid, uid, gid, uid);
 }
 export const removeMember = (gid, uid) =>
   db.prepare('DELETE FROM members WHERE group_id = ? AND user_id = ?').run(gid, uid);

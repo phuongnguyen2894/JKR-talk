@@ -1006,7 +1006,8 @@ api.get(
     dto.canPin = canPin(g, req.user.id, m);
     dto.pinned = pinnedDto(g, req.user.id);
     if (g.type === 'private' && m) {
-      dto.members = memberIds(id).map((uid) => ({ ...publicUser(getUser(uid), req.user.id), role: getMember(id, uid).role }));
+      dto.members = memberIds(id).map((uid) => ({ ...publicUser(getUser(uid), req.user.id), role: getMember(id, uid).role, creator: isCreator(g, uid) }));
+      dto.isCreator = isCreator(g, req.user.id);
     }
     res.json({ group: dto });
   })
@@ -2032,7 +2033,8 @@ api.post(
     const uid = int(req.params.uid);
     if (!g || !canKickMute(g, req.user.id)) throw forbidden();
     if (uid === req.user.id || !getMember(g.id, uid)) throw bad('Thành viên không hợp lệ');
-    if (g.type === 'private' && getMember(g.id, uid).role === 'admin') throw forbidden('Hãy gỡ quyền admin trước khi xóa');
+    if (isCreator(g, uid)) throw forbidden('Không thể xóa người tạo nhóm');
+    if (g.type === 'private' && getMember(g.id, uid).role === 'admin' && !isCreator(g, req.user.id)) throw forbidden('Hãy gỡ quyền admin trước khi xóa');
     const reason = str(req.body.reason, 300) || 'Vi phạm quy tắc cộng đồng';
     removeMember(g.id, uid);
     if (g.type !== 'private') db.prepare('INSERT OR IGNORE INTO bans (group_id, user_id) VALUES (?,?)').run(g.id, uid);
@@ -2202,6 +2204,9 @@ api.post('/dm/:uid', wrap((req, res) => {
 // Group riêng tư
 // ============================================================================
 const isPrivAdmin = (gid, uid) => getMember(gid, uid)?.role === 'admin';
+const isCreator = (g, uid) => g.type === 'private' && !!g.created_by && g.created_by === uid;
+// người tạo nhóm riêng luôn là admin của nhóm (trả lại quyền cho người đã bị gỡ trước đây)
+db.prepare("UPDATE members SET role = 'admin' WHERE role != 'admin' AND EXISTS (SELECT 1 FROM groups g WHERE g.id = members.group_id AND g.type = 'private' AND g.created_by = members.user_id)").run();
 function requirePrivAdmin(gid, uid) {
   const g = getGroup(gid);
   if (!g || g.type !== 'private') throw notFound('Không tìm thấy nhóm');
@@ -2356,6 +2361,7 @@ api.delete('/private/:id/admins/:uid', wrap((req, res) => {
   const g = requirePrivAdmin(int(req.params.id), req.user.id);
   const admins = db.prepare("SELECT COUNT(*) c FROM members WHERE group_id=? AND role='admin'").get(g.id).c;
   if (admins <= 1) throw bad('Nhóm cần ít nhất 1 admin');
+  if (isCreator(g, int(req.params.uid))) throw forbidden('Không thể gỡ quyền admin của người tạo nhóm');
   db.prepare("UPDATE members SET role='member' WHERE group_id=? AND user_id=?").run(g.id, int(req.params.uid));
   res.json({ ok: true });
 }));
