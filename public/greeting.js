@@ -1,5 +1,5 @@
 // Lời chào khi mở app (ảnh ngẫu nhiên từ kho ảnh chung) và tab Quản trị để cấu hình
-import { $, $$, esc, api, openModal, closeModal, toast, fail, confirmBox, actions, imageToDataUrl } from './core.js';
+import { $, $$, esc, api, S, openModal, closeModal, toast, fail, confirmBox, actions, imageToDataUrl } from './core.js';
 import { t } from './i18n.js';
 
 const OCC = { any: 'Bất kỳ lúc nào', morning: 'Buổi sáng', noon: 'Buổi trưa', afternoon: 'Buổi chiều', evening: 'Buổi tối', weekend: 'Cuối tuần' };
@@ -25,14 +25,28 @@ export async function showGreeting() {
     const { greeting: g } = await api('GET', `/greeting?h=${d.getHours()}&d=${d.getDay()}&not=${last}`);
     if (!g || document.getElementById('modal')) return;
     try { localStorage.setItem(LAST_KEY, String(g.id)); localStorage.setItem(SLOT_KEY, slot); } catch { /* bỏ qua */ }
+    // đo xem người dùng có đọc không: thời gian mở và cách đóng (bấm nút, nút X, chạm ngoài/Esc, rời app)
+    const t0 = Date.now();
+    let how = null, done = false;
+    const vidP = api('POST', `/greeting/${g.id}/view`, { chars: String(g.text || '').length }).then((r) => r.viewId).catch(() => null);
+    const report = (h) => {
+      if (done) return;
+      done = true;
+      const ms = Date.now() - t0;
+      vidP.then((vid) => vid && fetch(`/api/greeting/views/${vid}/close`, { method: 'POST', keepalive: true,
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${S.token}` }, body: JSON.stringify({ ms, how: h }) }).catch(() => {}));
+    };
+    const onHide = () => { if (document.visibilityState === 'hidden') { report('left'); document.removeEventListener('visibilitychange', onHide); } };
+    document.addEventListener('visibilitychange', onHide);
     const m = openModal(`<div class="greet">
       <div class="greet-pic${g.imageUrl ? '' : ' none'}">${g.imageUrl ? `<img src="${esc(g.imageUrl)}" alt="">` : ''}
         <button type="button" class="greet-x" data-close aria-label="${esc(t('gr.close'))}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
       <div class="greet-body">
         <div class="greet-text">${esc(g.text)}</div>
-        <button type="button" class="btn primary" data-close>${esc(t('gr.go'))}</button></div></div>`);
+        <button type="button" class="btn primary" data-close>${esc(t('gr.go'))}</button></div></div>`, { onClose: () => { document.removeEventListener('visibilitychange', onHide); report(how || 'outside'); } });
     $('.modal', m).classList.add('greet-modal');
-    $$('[data-close]', m).forEach((b) => { b.onclick = closeModal; });
+    $('.greet-x', m).onclick = () => { how = 'x'; closeModal(); };
+    $('.greet-body [data-close]', m).onclick = () => { how = 'button'; closeModal(); };
   } catch { /* bỏ qua */ }
 }
 
@@ -43,7 +57,20 @@ const refresh = () => { const b = $('#tabbody'); if (b) adminGreetings(b).catch(
 export async function adminGreetings(body) {
   const r = await api('GET', '/admin/greetings');
   ai = r.ai;
-  body.innerHTML = `<section class="card col"><div class="row between"><b>Lời chào khi mở app</b><span class="small muted">${r.greetings.length} lời</span></div>
+  const pct = (n, d) => (d ? `${Math.round((n / d) * 100)}%` : '—');
+  const sec = (ms) => (ms == null ? '—' : `${(ms / 1000).toFixed(1).replace('.', ',')} giây`);
+  const st = r.stats || { shown: 0, closed: 0, read: 0, skipped: 0, users: 0, how: {} };
+  const HOW = { button: 'Bấm "Vào chat"', x: 'Bấm nút X', outside: 'Chạm ra ngoài', left: 'Rời app khi đang mở' };
+  const statLine = (s) => (s.shown ? `Hiện ${s.shown} lần · đọc ${pct(s.read, s.closed)} · lướt qua ${pct(s.skipped, s.closed)} · thời gian mở (trung vị) ${sec(s.medianMs)}` : 'Chưa hiện lần nào trong 30 ngày');
+  body.innerHTML = `<section class="card col"><div class="row between"><b>Người dùng có đọc lời chào không? (30 ngày gần nhất)</b></div>
+      ${st.shown ? `<div class="stat-row c3">
+        <div class="stat-tile"><b>${pct(st.read, st.closed)}</b><span class="small">đã đọc</span><span class="tiny muted">mở đủ lâu để đọc hết lời</span></div>
+        <div class="stat-tile"><b>${pct(st.skipped, st.closed)}</b><span class="small">lướt qua</span><span class="tiny muted">đóng trong 1,5 giây</span></div>
+        <div class="stat-tile"><b>${sec(st.medianMs)}</b><span class="small">thời gian mở (trung vị)</span></div></div>
+      <div class="small muted">Hiện ${st.shown} lần cho ${st.users} người. Cách đóng: ${Object.entries(st.how).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${HOW[k] || k} ${pct(n, st.closed)}`).join(' · ') || '—'}.</div>`
+        : '<div class="small muted">Chưa có dữ liệu. Số liệu bắt đầu được ghi từ bản cập nhật này.</div>'}
+      <div class="tiny muted">"Đã đọc" = popup mở ít nhất đủ thời gian đọc hết lời chào (khoảng 20 ký tự mỗi giây, tối thiểu 2 giây). "Lướt qua" = đóng trong vòng 1,5 giây.</div></section>
+    <section class="card col"><div class="row between"><b>Lời chào khi mở app</b><span class="small muted">${r.greetings.length} lời</span></div>
       <div class="small muted">Mỗi lần hiện, người dùng thấy ngẫu nhiên một lời chào kèm một ảnh ngẫu nhiên từ kho ảnh chung bên dưới (lời ưu tiên đúng dịp theo giờ của họ, không lặp lời vừa xem). Lời được tự dịch sang cả 6 ngôn ngữ khi lưu (viết bằng ngôn ngữ nào cũng được), người dùng thấy đúng ngôn ngữ họ đã cài đặt.</div>
       <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn primary" data-act="gr-draft"${ai ? '' : ' disabled'}>Tạo bằng AI</button><button class="btn" data-act="gr-edit">Thêm thủ công</button></div>
       ${ai ? '' : '<div class="tiny muted">Chưa cấu hình khoá AI nên chưa dùng được Tạo bằng AI.</div>'}</section>
@@ -55,7 +82,8 @@ export async function adminGreetings(body) {
       <div class="row" style="gap:10px;flex-wrap:wrap"><label class="btn" style="max-width:100%">Thêm ảnh<input id="gri-file" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden></label><span class="tiny muted" style="min-width:0">PNG, JPG hoặc WebP, chọn được nhiều ảnh</span></div></section>
     <section class="card col" style="gap:0">${r.greetings.map((g) => `<div class="row" style="min-height:64px;border-top:1px solid var(--line);padding:8px 0;gap:10px">
         <div class="grow" style="min-width:0"><div style="font-weight:600;overflow-wrap:anywhere">${esc(g.text)}</div>
-          <div class="tiny muted">${OCC[g.occasion]} · ${g.langs}/6 ngôn ngữ</div></div>
+          <div class="tiny muted">${OCC[g.occasion]} · ${g.langs}/6 ngôn ngữ</div>
+          <div class="tiny muted">${statLine(g.stats || { shown: 0 })}</div></div>
         <button class="btn sm" data-act="gr-toggle" data-id="${g.id}" data-on="${g.active ? 1 : 0}">${g.active ? 'Đang bật' : 'Đang tắt'}</button>
         <button class="btn sm" data-act="gr-edit" data-id="${g.id}" data-json="${esc(JSON.stringify(g))}">Sửa</button>
         <button class="btn sm danger" data-act="gr-del" data-id="${g.id}" aria-label="Xóa lời chào">Xóa</button></div>`).join('') || '<p class="small muted" style="margin:0">Chưa có lời chào nào.</p>'}</section>`;

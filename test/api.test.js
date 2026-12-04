@@ -3453,6 +3453,35 @@ test('Thẻ Cây Tình Yêu: phát thẻ theo giai đoạn cây và streak, bả
   for (const t of ['love_tree', 'tree_cards', 'user_cards', 'card_events', 'card_pending']) db.prepare(`DELETE FROM ${t}`).run();
 });
 
+test('Lời chào: ghi lần hiện, thời gian mở và cách đóng; Admin xem tỉ lệ đọc / lướt qua', async () => {
+  const { db } = await import('../server/db.js');
+  const adm = (await call('POST', '/auth/login', { email: 'admin@jkr.local', password: 'admin12345' })).data;
+  const u = await signup('greetReader', 1);
+  const g = (await call('POST', '/admin/greetings', { occasion: 'any', text: 'Chào buổi sáng nha, chúc một ngày thật vui với LingOrm' }, adm.token)).data.greeting;
+  const show = async (ms, how) => {
+    const { viewId } = (await call('POST', `/greeting/${g.id}/view`, { chars: 54 }, u.token)).data;
+    assert.ok(viewId);
+    if (ms != null) await call('POST', `/greeting/views/${viewId}/close`, { ms, how }, u.token);
+    return viewId;
+  };
+  await show(6000, 'button');   // đọc
+  await show(800, 'x');         // lướt qua
+  await show(3500, 'outside');  // đọc (54 ký tự cần 2,7 giây)
+  const open = await show(null); // chưa đóng
+  // người khác không đóng hộ được; đóng rồi thì không ghi đè
+  await call('POST', `/greeting/views/${open}/close`, { ms: 9000, how: 'button' }, adm.token);
+  assert.equal(db.prepare('SELECT ms FROM greeting_views WHERE id = ?').get(open).ms, null);
+  const r = (await call('GET', '/admin/greetings', null, adm.token)).data;
+  const st = r.greetings.find((x) => x.id === g.id).stats;
+  assert.equal(st.shown, 4);
+  assert.equal(st.closed, 3);
+  assert.equal(st.read, 2);
+  assert.equal(st.skipped, 1);
+  assert.deepEqual(st.how, { button: 1, x: 1, outside: 1 });
+  assert.equal((await call('GET', '/admin/greetings', null, u.token)).status, 403);
+  await call('DELETE', `/admin/greetings/${g.id}`, null, adm.token);
+});
+
 test('nhóm châu lục: tự vào theo nước đã chọn, tên theo ngôn ngữ, không rời được, đổi nước thì đổi nhóm châu lục; người cũ được thêm khi khởi động', async () => {
   const { db, syncContinentMembers } = await import('../server/db.js');
   const { continentOf } = await import('../server/geo.js');

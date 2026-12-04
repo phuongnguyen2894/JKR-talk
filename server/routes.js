@@ -1733,6 +1733,24 @@ db.exec(`CREATE TABLE IF NOT EXISTS greetings (
   image_url TEXT, active INTEGER NOT NULL DEFAULT 1, created_by INTEGER, created_at INTEGER NOT NULL)`);
 db.exec(`CREATE TABLE IF NOT EXISTS greeting_images (id INTEGER PRIMARY KEY AUTOINCREMENT, url TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL)`);
 const GREETING_OCC = ['any', 'morning', 'noon', 'afternoon', 'evening', 'weekend'];
+// Mỗi lần popup lời chào thực sự hiện: thời gian mở (ms) và cách đóng (button: bấm "Vào chat", x: nút đóng, outside: chạm ngoài/Esc, left: rời app khi đang mở)
+db.exec(`CREATE TABLE IF NOT EXISTS greeting_views (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, greeting_id INTEGER NOT NULL, user_id INTEGER NOT NULL, chars INTEGER NOT NULL DEFAULT 0,
+  shown_at INTEGER NOT NULL, ms INTEGER, how TEXT)`);
+db.exec('CREATE INDEX IF NOT EXISTS idx_greeting_views ON greeting_views (greeting_id, shown_at)');
+// "Đã đọc": mở đủ lâu để đọc hết lời chào (khoảng 20 ký tự mỗi giây, tối thiểu 2 giây); "lướt qua": đóng trong vòng 1,5 giây
+const greetReadMs = (chars) => Math.max(2000, chars * 50);
+function greetingStats(rows) {
+  const closed = rows.filter((r) => r.ms != null);
+  const ms = closed.map((r) => r.ms).sort((a, b) => a - b);
+  const how = {};
+  for (const r of closed) how[r.how] = (how[r.how] || 0) + 1;
+  return {
+    shown: rows.length, users: new Set(rows.map((r) => r.user_id)).size, closed: closed.length,
+    read: closed.filter((r) => r.ms >= greetReadMs(r.chars)).length, skipped: closed.filter((r) => r.ms < 1500).length,
+    medianMs: ms.length ? ms[Math.floor(ms.length / 2)] : null, how,
+  };
+}
 const greetingDto = (g) => ({ id: g.id, occasion: g.occasion, text: g.text, active: !!g.active, langs: Object.keys(JSON.parse(g.texts || '{}')).length, createdAt: g.created_at });
 function greetingFields(b, cur = {}) {
   const occasion = b.occasion === undefined ? cur.occasion || 'any' : String(b.occasion);
@@ -1752,7 +1770,11 @@ async function translateGreeting(id) {
   db.prepare('UPDATE greetings SET texts = ? WHERE id = ? AND text = ?').run(JSON.stringify(texts), id, g.text);
 }
 api.get('/admin/greetings', adminOnly, wrap((_req, res) => {
-  res.json({ greetings: db.prepare('SELECT * FROM greetings ORDER BY id DESC').all().map(greetingDto), images: db.prepare('SELECT id, url, active FROM greeting_images ORDER BY id DESC').all().map((i) => ({ id: i.id, url: i.url, active: !!i.active })), ai: aiReady() });
+  const since = now() - 30 * 86400_000;
+  const views = db.prepare('SELECT greeting_id, user_id, chars, ms, how FROM greeting_views WHERE shown_at >= ?').all(since);
+  const by = {};
+  for (const v of views) (by[v.greeting_id] ||= []).push(v);
+  res.json({ stats: greetingStats(views), greetings: db.prepare('SELECT * FROM greetings ORDER BY id DESC').all().map((g) => ({ ...greetingDto(g), stats: greetingStats(by[g.id] || []) })), images: db.prepare('SELECT id, url, active FROM greeting_images ORDER BY id DESC').all().map((i) => ({ id: i.id, url: i.url, active: !!i.active })), ai: aiReady() });
 }));
 api.post('/admin/greetings', adminOnly, wrap((req, res) => {
   const f = greetingFields(req.body || {});
@@ -1837,6 +1859,20 @@ api.get('/greeting', wrap((req, res) => {
   const imgs = db.prepare('SELECT url FROM greeting_images WHERE active = 1').all(); // ảnh ngẫu nhiên từ kho chung mỗi lần hiện
   const img = imgs.length ? imgs[Math.floor(Math.random() * imgs.length)].url : null;
   res.json({ greeting: { id: g.id, text, imageUrl: img } });
+}));
+// popup lời chào đã hiện thật (sau khi tải xong) và lúc đóng
+api.post('/greeting/:id/view', wrap((req, res) => {
+  const g = db.prepare('SELECT id FROM greetings WHERE id = ?').get(int(req.params.id));
+  if (!g) throw notFound();
+  const chars = Math.max(0, Math.min(2000, int(req.body?.chars) || 0));
+  const r = db.prepare('INSERT INTO greeting_views (greeting_id, user_id, chars, shown_at) VALUES (?, ?, ?, ?)').run(g.id, req.user.id, chars, now());
+  res.json({ viewId: Number(r.lastInsertRowid) });
+}));
+api.post('/greeting/views/:vid/close', wrap((req, res) => {
+  const how = ['button', 'x', 'outside', 'left'].includes(req.body?.how) ? req.body.how : 'outside';
+  const ms = Math.max(0, Math.min(600_000, int(req.body?.ms) || 0));
+  db.prepare('UPDATE greeting_views SET ms = ?, how = ? WHERE id = ? AND user_id = ? AND ms IS NULL').run(ms, how, int(req.params.vid), req.user.id);
+  res.json({ ok: true });
 }));
 
 // Chủ đề nóng: 38 tin nhắn nhận được nhiều tim nhất trong 24 giờ qua, ở các group công khai
