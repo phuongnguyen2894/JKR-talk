@@ -1,10 +1,19 @@
 // Game "Cây Tình Yêu LingOrm": cây riêng của mỗi người, nuôi bằng nút Thả tim (mỗi ngày 1 lần).
 // Hình là ảnh tĩnh 512×512 theo giai đoạn (cây mọc trên ô đất, không chậu); khi thả tim cây lắc nhẹ quanh gốc (256,440)
 // và có vài trái tim bay lên; hôm cây lớn thì hình cũ mờ dần sang hình mới. Tất cả làm bằng CSS.
-import { $, $$, esc, api, toast, fail, S } from './core.js';
+import { $, $$, esc, api, toast, fail, S, openModal, closeModal } from './core.js';
 import { t, fmtNum } from './i18n.js';
+import { renderAlbum, openCardPopup } from './cards.js';
 
 const img = (id) => `/tree/tree_${id}.webp`;
+// Cây tách lớp (sau → trước): đất cỏ, thân rễ, tán lá (chỉ lớp này lắc), cánh hoa/lấp lánh; py = điểm xoay của tán theo trục dọc (ảnh 512)
+const LAYERS = {
+  seed: [370], sprout: [310], sapling: [300], young: [290], bloom: [290], mature: [285, 1], grand: [275, 1], ancient: [270, 1],
+};
+function treeLayers(id) {
+  const [py, accents] = LAYERS[id] || [440];
+  return ['ground', 'trunk', 'canopy', ...(accents ? ['accents'] : [])].map((n) => `<img class="lt-${n}" src="/tree/tree_${id}_${n}.webp" alt=""${n === 'canopy' ? ` style="transform-origin:50% ${((py / 512) * 100).toFixed(3)}%"` : ''}>`).join('');
+}
 // icon tim tím (vẽ bằng SVG cho sắc nét ở mọi cỡ); done = có dấu tích
 let hid = 0;
 function heartSvg(size, done = false) {
@@ -24,7 +33,7 @@ let T = null, busy = false;
 function sceneHtml(tr, grew) {
   const old = grew && tr.stage > 0 && !reduced() ? `<img class="lt-old" src="${img(tr.stages[tr.stage - 1])}" alt="">` : '';
   return `<div class="lt-scene" role="img" aria-label="${esc(t('lt.sceneAria', { s: stageName(tr.stageId) }))}">
-    <div class="lt-art lt-tree" id="lt-tree"><img src="${img(tr.stageId)}" alt="">${old}</div>
+    <div class="lt-art lt-tree" id="lt-tree">${treeLayers(tr.stageId)}${old}</div>
     <div class="lt-fx" id="lt-fx" aria-hidden="true"></div>
   </div>`;
 }
@@ -45,7 +54,8 @@ function infoHtml(tr) {
     <div class="stat-grid">
       <div class="stat-tile"><b>${fmtNum(tr.hearts)}</b><span class="small">${t('lt.total')}</span></div>
       <div class="stat-tile"><b>${fmtNum(tr.streak)}</b><span class="small">${t('lt.streak')}</span><span class="tiny muted">${t('lt.best', { n: fmtNum(tr.bestStreak) })}</span></div>
-    </div>`;
+    </div>
+    ${tr.nextReward ? `<p class="small muted" style="margin:0">${t('cd.nextReward', { d: tr.nextReward.days, n: tr.nextReward.left })}</p>` : ''}`;
 }
 
 function stagesHtml(tr) {
@@ -57,14 +67,21 @@ function stagesHtml(tr) {
     <p class="tiny muted" style="margin:0">${t('lt.rule')}</p></section>`;
 }
 
+const tabsHtml = (tab) => `<div class="lt-tabs" role="tablist" aria-label="${esc(t('lt.title'))}">
+    <a role="tab" href="#/tree" aria-selected="${tab === 'tree'}">${t('cd.tabTree')}</a>
+    <a role="tab" href="#/tree/album" aria-selected="${tab === 'album'}">${t('cd.tabAlbum')}</a></div>`;
+const headHtml = () => `<div class="row between wrap"><h1 style="margin:0">${t('lt.title')} <span class="game-badge" style="background:#FEF3C7;color:#92400E">${t('gm.beta')}</span></h1>
+      <a class="btn sm" href="#/games">${t('lt.back')}</a></div>`;
 function draw(view, grew = false) {
   view.innerHTML = `<div class="page"><div class="page-inner">
-    <div class="row between wrap"><h1 style="margin:0">${t('lt.title')} <span class="game-badge" style="background:#FEF3C7;color:#92400E">${t('gm.beta')}</span></h1>
-      <a class="btn sm" href="#/games">${t('lt.back')}</a></div>
+    ${headHtml()}
+    ${tabsHtml('tree')}
     <section class="card col lt-card">${sceneHtml(T, grew)}<div id="lt-info" class="col" style="gap:12px">${infoHtml(T)}</div></section>
     ${stagesHtml(T)}
+    <label class="card row lt-auto"><input type="checkbox" id="lt-auto" ${popOff() ? '' : 'checked'}><span class="small">${t('lt.autoPop')}</span></label>
     ${S.me?.role === 'admin' ? toolsHtml(T) : ''}
   </div></div>`;
+  $('#lt-auto', view).onchange = (e) => setPopOff(!e.target.checked);
   $('#lt-heart', view).onclick = () => giveHeart(view);
   $$('[data-lt-test]', view).forEach((b) => (b.onclick = () => runTest(view, b.dataset.ltTest, b.dataset.stage)));
 }
@@ -74,29 +91,52 @@ function toolsHtml(tr) {
   return `<section class="card col lt-tools" aria-labelledby="lt-tools-h"><div class="h2" id="lt-tools-h" style="margin:0">${t('lt.tools')}</div>
     <p class="tiny muted" style="margin:0">${t('lt.toolsNote', { h: fmtNum(tr.hearts), d: esc(tr.lastDay || '—') })}</p>
     <div class="row wrap" style="gap:8px"><button type="button" class="btn sm" data-lt-test="nextDay">${t('lt.nextDay')}</button>
+      <button type="button" class="btn sm" data-lt-test="popup">${t('lt.tryPop')}</button>
+      <button type="button" class="btn sm" data-lt-test="popGift">Popup quà tặng</button>
+      <button type="button" class="btn sm" data-lt-test="popStage">Popup thẻ khi cây lớn</button>
+      <button type="button" class="btn sm" data-lt-test="popStreak">Popup thẻ theo streak</button>
       <button type="button" class="btn sm danger" data-lt-test="reset">${t('lt.reset')}</button></div>
     <div class="small">${t('lt.jump')}</div>
     <div class="row wrap" style="gap:6px">${tr.stages.map((id, i) => `<button type="button" class="btn sm" data-lt-test="stage" data-stage="${i}" ${i === tr.stage ? 'aria-pressed="true"' : ''}>${esc(stageName(id))}</button>`).join('')}</div>
   </section>`;
 }
 async function runTest(view, action, stage) {
+  if (action === 'popup') return openTreePopup(T, false);
+  if (action.startsWith('pop')) return previewCardPopup(action);
   if (busy) return;
   busy = true;
   try {
-    T = (await api('POST', '/tree/test', { action, stage: Number(stage) })).tree;
+    const r = await api('POST', '/tree/test', { action, stage: Number(stage) });
+    T = r.tree;
     draw(view, T.grew);
+    if (r.newCards?.length) setTimeout(() => openCardPopup(r.newCards), 400);
     if (T.grew) toast(t('lt.grew', { s: stageName(T.stageId) }), 6000);
     else toast(t('lt.testDone'));
   } catch (e) { fail(e); } finally { busy = false; }
 }
 
+// Xem thử popup nhận thẻ bằng ảnh trong kho (không ghi gì vào dữ liệu): quà tặng, cây lớn (3 thẻ), streak 7 ngày (SSS)
+async function previewCardPopup(kind) {
+  try {
+    const pool = (await api('GET', '/admin/cards')).cards.filter((c) => c.active);
+    if (!pool.length) return toast('Kho thẻ chưa có ảnh: thêm ảnh ở tab Album thẻ trước');
+    const by = (r) => pool.find((c) => c.rarity === r) || pool[0];
+    const me = { id: S.me.id, displayName: S.me.displayName, avatarColor: S.me.avatarColor, avatarUrl: S.me.avatarUrl };
+    const ev = (card, extra) => ({ id: 0, card, qty: 2, thanked: false, message: '', from: null, ...extra });
+    const events = kind === 'popGift' ? [ev(by('SS'), { source: 'gift', from: me, message: 'Tặng bạn thẻ này nè, chúc ngày vui 💜' })]
+      : kind === 'popStage' ? ['A', 'S', 'SSS'].map((r) => ev(by(r), { source: 'stage', stageId: 'ancient', value: 7 }))
+      : [ev(by('SSS'), { source: 'streak', value: 7 })];
+    openCardPopup(events, { preview: true });
+  } catch (e) { fail(e); }
+}
+
 // rung nhẹ quanh gốc cây và vài trái tim bay lên từ tán
 function celebrate() {
   if (reduced()) return;
-  const tree = $('#lt-tree'), fx = $('#lt-fx');
-  // hạt chưa có lá: nảy nhẹ; từ mầm trở lên: lắc nhẹ quanh gốc
-  const cls = T?.stageId === 'seed' ? 'pulse' : 'shake';
-  if (tree) { tree.classList.remove('shake', 'pulse'); void tree.offsetWidth; tree.classList.add(cls); }
+  const canopy = $('#lt-tree .lt-canopy'), fx = $('#lt-fx');
+  // chỉ tán lá lắc nhẹ (thân, rễ, đất đứng yên); hạt chưa có lá thì trái tim nảy nhẹ
+  const cls = T?.stageId === 'seed' ? 'pulse' : 'sway';
+  if (canopy) { canopy.classList.remove('sway', 'pulse'); void canopy.offsetWidth; canopy.classList.add(cls); }
   if (fx) {
     for (let i = 0; i < 6; i++) {
       const h = document.createElement('span');
@@ -114,19 +154,97 @@ async function giveHeart(view) {
   if (busy || !T.canHeart) return;
   busy = true;
   try {
-    T = (await api('POST', '/tree/heart')).tree;
+    const r = await api('POST', '/tree/heart');
+    T = r.tree;
     celebrate();
-    // hình cây không đổi trong ngày: đủ tim thì mai cây mới lớn
+    // hình cây không đổi trong ngày: đủ tim thì mai cây mới lớn; đạt mốc streak thì mở popup nhận thẻ
     setTimeout(() => {
       $('#lt-info', view).innerHTML = infoHtml(T);
       $('#lt-heart', view).onclick = () => giveHeart(view);
-      toast(T.growsTomorrow ? t('lt.tomorrowToast') : t('lt.thanks'), T.growsTomorrow ? 6000 : 3000);
-    }, reduced() ? 0 : 700);
+      if (r.newCards?.length) openCardPopup(r.newCards);
+      else toast(T.growsTomorrow ? t('lt.tomorrowToast') : t('lt.thanks'), T.growsTomorrow ? 6000 : 3000);
+    }, reduced() ? 0 : 900);
   } catch (e) { fail(e); } finally { busy = false; }
 }
 
 export async function renderTree(view) {
-  T = (await api('GET', '/tree')).tree;
+  if (location.hash.startsWith('#/tree/album')) {
+    view.innerHTML = `<div class="page"><div class="page-inner">${headHtml()}${tabsHtml('album')}
+      <div id="cd-album" class="col" style="gap:12px"></div><div id="cd-pool"></div></div></div>`;
+    return renderAlbum(view);
+  }
+  const r = await api('GET', '/tree');
+  T = r.tree;
   draw(view, T.grew);
-  if (T.grew) toast(t('lt.grew', { s: stageName(T.stageId) }), 6000); // cây đã lớn từ lần xem trước
+  if (r.newCards?.length) openCardPopup(r.newCards); // thẻ mới (cây vừa lớn...)
+  else if (T.grew) toast(t('lt.grew', { s: stageName(T.stageId) }), 6000); // cây đã lớn từ lần xem trước
+}
+
+// ---- Popup cây khi mở app lần đầu mỗi ngày ----------------------------------------------------------------------
+// Hiện thay cho lời chào ở lần mở app đó (không hiện cùng lúc); lời chào sẽ hiện ở lần mở sau.
+// Chỉ hiện khi hôm nay chưa thả tim; ngày tính theo giờ Việt Nam như phía máy chủ.
+const POP_DAY = 'jkr_tree_pop_day', POP_OFF = 'jkr_tree_pop_off';
+const vnDay = () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+function popOff() { try { return localStorage.getItem(POP_OFF) === '1'; } catch { return false; } }
+function setPopOff(off) { try { if (off) localStorage.setItem(POP_OFF, '1'); else localStorage.removeItem(POP_OFF); } catch { /* bỏ qua */ } }
+
+// trả về true nếu đã hiện popup (để app không hiện lời chào cùng lúc)
+export async function showTreePopup() {
+  try {
+    const today = vnDay();
+    if (location.hash.startsWith('#/tree')) return false; // đang mở sẵn trang cây
+    const acc = await api('GET', '/tree/access').catch(() => null);
+    if (!acc?.open) return false;
+    const { events } = await api('GET', '/cards/unseen').catch(() => ({ events: [] }));
+    if (events.length && !document.getElementById('modal')) { openCardPopup(events); return true; }
+    if (popOff() || localStorage.getItem(POP_DAY) === today) return false;
+    const tr = (await api('GET', '/tree')).tree;
+    localStorage.setItem(POP_DAY, today);
+    if (!tr.canHeart || document.getElementById('modal')) return false; // đã thả tim hôm nay (máy khác) hoặc đang có hộp thoại
+    openTreePopup(tr, tr.grew);
+    return true;
+  } catch { return false; }
+}
+
+function popText(tr) {
+  const last = tr.next == null, nextName = last ? '' : stageName(tr.stages[tr.stage + 1]);
+  if (tr.canHeart) return last ? t('lt.popMaxed') : t('lt.toNext', { n: tr.toNext, s: esc(nextName) });
+  return tr.growsTomorrow ? t('lt.tomorrow', { s: esc(nextName) }) : t('lt.thanksTomorrow');
+}
+function popBody(tr, grew) {
+  const streak = tr.streak ? `<span class="ltp-chip">🔥 ${t('lt.streakN', { n: fmtNum(tr.streak) })}</span>` : '';
+  return `<div class="ltp-head"><span class="ltp-eyebrow">${t('lt.title')}</span>${streak}</div>
+    <h2 class="ltp-title" id="ltp-h">${grew ? t('lt.grew', { s: esc(stageName(tr.stageId)) }) : tr.canHeart ? t('lt.popTitle') : t('lt.thanks')}</h2>
+    <p class="ltp-sub" id="ltp-sub">${esc(stageName(tr.stageId))} · ${popText(tr)}</p>
+    <button type="button" class="btn primary lt-heart" id="ltp-heart" ${tr.canHeart ? '' : 'disabled aria-disabled="true"'}>${heartSvg(26, !tr.canHeart)} ${tr.canHeart ? t('lt.heart') : t('lt.hearted')}</button>
+    <a class="btn sm ltp-view" href="#/tree" data-ltp-view>${t('lt.popView')}</a>`;
+}
+function openTreePopup(tr, grew) {
+  T = tr;
+  const m = openModal(`<div class="ltp" aria-labelledby="ltp-h">
+      <div class="ltp-scene">${sceneHtml(tr, grew)}
+        <button type="button" class="greet-x" data-ltp-close aria-label="${esc(t('gr.close'))}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+      <div class="ltp-body" id="ltp-body">${popBody(tr, grew)}</div></div>`);
+  $('.modal', m).classList.add('greet-modal', 'ltp-modal');
+  const bind = () => {
+    $('[data-ltp-close]', m).onclick = closeModal;
+    $('[data-ltp-view]', m).onclick = () => closeModal();
+    $('#ltp-heart', m).onclick = async () => {
+      if (busy || !T.canHeart) return;
+      busy = true;
+      try {
+        const r = await api('POST', '/tree/heart');
+        T = r.tree;
+        celebrate();
+        setTimeout(() => {
+          if (r.newCards?.length) return openCardPopup(r.newCards); // đạt mốc streak: chuyển sang popup nhận thẻ
+          $('#ltp-body', m).innerHTML = popBody(T, false);
+          bind();
+          $('[data-ltp-close]', m)?.focus();
+        }, reduced() ? 0 : 700);
+      } catch (e) { fail(e); } finally { busy = false; }
+    };
+  };
+  bind();
+  $('#ltp-heart', m)?.focus();
 }

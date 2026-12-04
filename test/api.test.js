@@ -3372,6 +3372,87 @@ test('Cây Tình Yêu: chỉ Admin (thử nghiệm), thả tim mỗi ngày 1 l�
   db.prepare('DELETE FROM love_tree').run();
 });
 
+test('Thẻ Cây Tình Yêu: phát thẻ theo giai đoạn cây và streak, bảo đảm hạng, hàng chờ khi kho trống, tặng thẻ khi có từ 2 thẻ', async () => {
+  const { db, now } = await import('../server/db.js');
+  const { dayOf } = await import('../server/stats.js');
+  const cards = await import('../server/cards.js');
+  const { streakRewards, nextStreakMilestone, setCardRandom } = cards;
+  for (const t of ['love_tree', 'tree_cards', 'user_cards', 'card_events', 'card_pending']) db.prepare(`DELETE FROM ${t}`).run();
+  setCardRandom(() => 0); // luôn tung ra hạng thấp nhất và ảnh đầu tiên của hạng
+  const adm = (await call('POST', '/auth/login', { email: 'admin@jkr.local', password: 'admin12345' })).data;
+  const me = adm.user.id, day = 86400_000;
+  // mốc streak
+  assert.deepEqual([3, 7, 14, 30, 35, 60, 210, 5].map((n) => streakRewards(n)), [[0], [1], [0, 0], [2, 0], [0], [2], [0, 2], []]);
+  assert.deepEqual([0, 3, 7, 14, 30, 35].map(nextStreakMilestone), [3, 7, 14, 30, 35, 42]);
+  // kho trống: lên giai đoạn 3 thì 3 thẻ nằm trong hàng chờ
+  const j = (await call('POST', '/tree/test', { action: 'stage', stage: 3 }, adm.token)).data;
+  assert.equal(j.newCards.length, 0);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM card_pending').get().n, 3);
+  // kho thẻ: chỉ Admin thêm được
+  const u = await signup('cardUser', 1);
+  assert.equal((await call('POST', '/admin/cards', { rarity: 'A', imageUrl: '/uploads/a1.jpg' }, u.token)).status, 403);
+  assert.equal((await call('POST', '/admin/cards', { rarity: 'B', imageUrl: '/uploads/a1.jpg' }, adm.token)).status, 400);
+  const cA = (await call('POST', '/admin/cards', { rarity: 'A', imageUrl: '/uploads/a1.jpg', title: 'Thẻ A', posY: 30 }, adm.token)).data.card;
+  const cS = (await call('POST', '/admin/cards', { rarity: 'S', imageUrl: '/uploads/s1.jpg' }, adm.token)).data.card;
+  // có ảnh rồi: mở album thì hàng chờ được giao; giai đoạn 3 bảo đảm 1 thẻ S
+  const al = (await call('GET', '/cards', null, adm.token)).data;
+  assert.equal(al.pending, 0);
+  assert.equal(al.stats.total, 3);
+  assert.equal(al.cards.find((c) => c.id === cS.id).qty, 1);
+  assert.equal(al.cards.find((c) => c.id === cA.id).qty, 2);
+  const unseen = (await call('GET', '/cards/unseen', null, adm.token)).data.events;
+  assert.deepEqual(unseen.map((e) => e.source), ['stage', 'stage', 'stage']);
+  assert.equal(unseen[2].stageId, 'young');
+  await call('POST', '/cards/seen', { ids: unseen.map((e) => e.id) }, adm.token);
+  assert.equal((await call('GET', '/cards/unseen', null, adm.token)).data.events.length, 0);
+  // streak: thả tim đúng ngày thứ 7 liên tiếp được 1 thẻ bảo đảm S trở lên
+  db.prepare('UPDATE love_tree SET streak = 6, last_day = ? WHERE user_id = ?').run(dayOf(Date.now() - day), me);
+  const h = (await call('POST', '/tree/heart', {}, adm.token)).data;
+  assert.equal(h.tree.streak, 7);
+  assert.equal(h.newCards.length, 1);
+  assert.equal(h.newCards[0].source, 'streak');
+  assert.equal(h.newCards[0].value, 7);
+  assert.equal(h.newCards[0].card.rarity, 'S');
+  assert.equal(h.tree.nextReward.days, 14);
+  assert.equal(h.tree.nextReward.left, 7);
+  // bảo hiểm: 14 thẻ liền không ra SS+ thì thẻ kế chắc chắn SS
+  const cSS = (await call('POST', '/admin/cards', { rarity: 'SS', imageUrl: '/uploads/ss1.jpg' }, adm.token)).data.card;
+  db.prepare('UPDATE love_tree SET pity_ss = 14 WHERE user_id = ?').run(me);
+  db.prepare("INSERT INTO card_pending (user_id, source, min_rank, created_at) VALUES (?, 'streak:3', 0, ?)").run(me, now());
+  cards.syncCards(me);
+  assert.equal(db.prepare('SELECT qty FROM user_cards WHERE user_id = ? AND card_id = ?').get(me, cSS.id).qty, 1);
+  assert.equal(db.prepare('SELECT pity_ss FROM love_tree WHERE user_id = ?').get(me).pity_ss, 0);
+  // tặng thẻ: chỉ cho bạn bè đang chơi; phải có từ 2 thẻ; mỗi ngày 1 lần
+  const b = await signup('cardFriend', 1);
+  db.prepare("UPDATE users SET role = 'admin', lvl = 1 WHERE id = ?").run(b.id);
+  assert.equal((await call('POST', `/cards/${cA.id}/gift`, { to: b.id }, adm.token)).status, 403, 'chưa là bạn bè');
+  const [lo, hi] = me < b.id ? [me, b.id] : [b.id, me];
+  db.prepare('INSERT INTO friends (a, b, created_at) VALUES (?,?,?)').run(lo, hi, now());
+  const tg = (await call('GET', `/cards/${cA.id}/targets`, null, adm.token)).data.friends;
+  assert.equal(tg.find((f) => f.user.id === b.id).blocked, null);
+  assert.equal((await call('POST', `/cards/${cSS.id}/gift`, { to: b.id }, adm.token)).status, 400, 'chỉ có 1 thẻ thì không tặng được');
+  assert.equal((await call('POST', `/cards/${cA.id}/gift`, { to: b.id, message: 'x'.repeat(101) }, adm.token)).status, 400);
+  const g = (await call('POST', `/cards/${cA.id}/gift`, { to: b.id, message: 'Tặng bạn nè' }, adm.token)).data;
+  assert.equal(g.qty, 1);
+  assert.equal(g.giftsLeft, 0);
+  assert.equal((await call('POST', `/cards/${cS.id}/gift`, { to: b.id }, adm.token)).status, 429, 'mỗi ngày tặng 1 thẻ');
+  const got = (await call('GET', '/cards/unseen', null, b.token)).data.events;
+  assert.equal(got.length, 1);
+  assert.equal(got[0].source, 'gift');
+  assert.equal(got[0].from.id, me);
+  assert.equal(got[0].message, 'Tặng bạn nè');
+  assert.equal(got[0].qty, 1);
+  assert.equal((await call('POST', `/cards/thank/${got[0].id}`, {}, b.token)).data.thanked, true);
+  assert.ok(db.prepare("SELECT 1 FROM notifications WHERE user_id = ? AND type = 'card_thanks'").get(me));
+  assert.ok(db.prepare("SELECT 1 FROM notifications WHERE user_id = ? AND type = 'card_gift'").get(b.id));
+  // Admin ẩn thẻ khỏi kho: không rơi nữa nhưng người đã có vẫn giữ
+  assert.equal((await call('PATCH', `/admin/cards/${cA.id}`, { active: false }, adm.token)).data.card.active, false);
+  assert.equal((await call('GET', '/cards', null, b.token)).data.cards[0].id, cA.id);
+  setCardRandom(null);
+  db.prepare("UPDATE users SET role = 'user' WHERE id = ?").run(b.id);
+  for (const t of ['love_tree', 'tree_cards', 'user_cards', 'card_events', 'card_pending']) db.prepare(`DELETE FROM ${t}`).run();
+});
+
 test('nhóm châu lục: tự vào theo nước đã chọn, tên theo ngôn ngữ, không rời được, đổi nước thì đổi nhóm châu lục; người cũ được thêm khi khởi động', async () => {
   const { db, syncContinentMembers } = await import('../server/db.js');
   const { continentOf } = await import('../server/geo.js');

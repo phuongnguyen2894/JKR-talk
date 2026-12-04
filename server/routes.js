@@ -22,6 +22,7 @@ import { mountMuayThai } from './muaythai.js';
 import { mountPvp } from './pvp.js';
 import { mountPets } from './pets.js';
 import { mountTree } from './tree.js';
+import { mountCards } from './cards.js';
 import { ensureCaptions, moreCaptions, captionFor, recordUse, captionTopics, selectedTopicLabel, setSelectedTopicLabel, sigFor, refreshTopics, tagTopicMap, setTagTopicMap, autoTopicFor, tagLabels } from './captions.js';
 import { emojiMeta, EMOJI_LIMIT, EMOJI_MAX_PER_MESSAGE, REACTION_MAX_PER_USER, checkReactionKey, checkEmojiFile, checkEmojiName, addEmoji, countCustomTokens, visibleEmoji, activeEmoji, usageOf } from './emoji.js';
 import { statusOf, pendingLevelUp, recompute, touchDaily, onMessage, onHeart, onNewsPost, onTrendClick, award, duplicateTrendLink, missingTrendTag, revokeTrendCoins, TREND_LINK_HOURS, TITLES, normalizeXLink, userTitles, titlesStatus, shopStatus, buyItem, setAppearance, dropTitleRewards } from './levels.js';
@@ -2812,6 +2813,7 @@ mountMuayThai(api, wrap, adminOnly, checkUploadUrl, UPLOAD_DIR);
 mountPvp(api, wrap);
 mountPets(api, wrap, adminOnly, checkUploadUrl);
 mountTree(api, wrap);
+mountCards(api, wrap, adminOnly, checkUploadUrl);
 
 // ---- lỗi ---------------------------------------------------------------------
 api.use((_req, _res, next) => next(new HttpError(404, 'Không tìm thấy')));

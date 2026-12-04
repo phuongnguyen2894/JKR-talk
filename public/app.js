@@ -11,7 +11,7 @@ import { renderHot } from './hot.js';
 import { renderMuayThai } from './muaythai.js';
 import { renderGames } from './games.js';
 import { renderPets } from './pets.js';
-import { renderTree } from './tree.js';
+import { renderTree, showTreePopup } from './tree.js';
 import { renderWelcome } from './welcome.js';
 import { renderTopics } from './topics.js';
 import { registerSW, syncPush, unsubscribeThisDevice, maybeAskPush, pushBannerHtml, refreshPushState } from './push.js';
@@ -253,7 +253,7 @@ async function boot() {
     if (shared && S.me?.role === 'admin') await sendShared(shared); // chia sẻ một chạm: tạm chỉ Admin
     root.innerHTML = '';
     await route();
-    if (S.me.introPending) showIntro(); else if (meRes.levelUp) showLevelUp(meRes.levelUp); else showGreeting();
+    if (S.me.introPending) showIntro(); else if (meRes.levelUp) showLevelUp(meRes.levelUp); else showTreePopup().then((shown) => { if (!shown) showGreeting(); });
     // xin bật thông báo: vừa đăng nhập/đăng ký thì hỏi ngay, còn lại mỗi ngày một lần (đợi đóng các hộp thoại trên)
     let fresh = false;
     try { fresh = sessionStorage.getItem('jkr_fresh_login') === '1'; sessionStorage.removeItem('jkr_fresh_login'); } catch { /* bỏ qua */ }
