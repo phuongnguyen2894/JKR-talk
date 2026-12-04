@@ -616,6 +616,20 @@ api.put('/admin/trend/caption-topic', adminOnly, wrap(async (req, res) => {
   hub.sendMany(memberIds(trendGroupId()), { type: 'trend_caps' }); // máy đang mở Đẩy trend tải lại caption theo chủ đề mới
   res.json({ selected: selectedTopicLabel(), byTag: tagTopicMap() });
 }));
+// Những tin (trong danh sách hỏi) có link X mà người này đã bấm: hiện dấu tích tím cạnh link
+api.get('/trend/clicked', wrap((req, res) => {
+  rateLimit(`tclicked:${req.user.id}`, 60, 60_000);
+  const ids = [...new Set(String(req.query.ids || '').split(',').map((x) => Number(x)).filter((x) => Number.isInteger(x) && x > 0))].slice(0, 100);
+  const has = db.prepare("SELECT 1 FROM coin_log WHERE user_id = ? AND kind = 'xlink' AND ref = ?");
+  const clicked = [];
+  for (const id of ids) {
+    const m = db.prepare('SELECT body FROM messages WHERE id = ? AND deleted = 0 AND group_id = ?').get(id, trendGroupId());
+    if (!m) continue;
+    const keys = [...String(m.body).matchAll(/https?:\/\/\S+/g)].map((x) => normalizeXLink(x[0])).filter(Boolean);
+    if (keys.some((k) => has.get(req.user.id, k))) clicked.push(id);
+  }
+  res.json({ clicked });
+}));
 // Bấm vào link X được gửi trong Đẩy trend: +1 xu tím, mỗi link tính một lần
 api.post('/trend/click', wrap((req, res) => {
   rateLimit(`xclick:${req.user.id}`, 60, 60_000);

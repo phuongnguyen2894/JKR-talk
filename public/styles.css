@@ -845,3 +845,19 @@ input.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2
 .fs-results{margin:10px 0;max-height:46vh;overflow:auto}
 .fs-name{background:none;border:0;text-align:left;font-weight:600;font-size:15px;padding:0;color:inherit;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fs-rel{flex:none}
+
+/* ---- Đẩy trend: link gọn để thấy được nhiều link trên màn hình; dấu tích tím cạnh link đã bấm ---- */
+.trend-msgs { gap: 5px; }
+.trend-msgs .msg .bubble, .trend-msgs .msg .text { font-size: 12.5px; line-height: 1.3; }
+.trend-msgs .msg.own .bubble { padding: 3px 9px; }
+.trend-msgs .msg .bubble a, .trend-msgs .msg .text a { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.trend-msgs .msg .bmedia { width: min(280px, 100%); margin-top: 3px; gap: 4px; }
+.trend-msgs .lp { display: grid; grid-template-columns: 1fr; grid-template-areas: "t" "s"; gap: 2px 8px; max-width: 280px; padding: 5px 7px 5px 8px; border-left-width: 3px; }
+.trend-msgs .lp:has(> img) { grid-template-columns: 56px 1fr; grid-template-areas: "img t" "img s"; }
+.trend-msgs .lp > img { grid-area: img; width: 56px; height: 56px; max-height: none; border-radius: 6px; align-self: center; }
+.trend-msgs .lp-t { grid-area: t; font-size: 11.5px; gap: 1px; line-height: 1.3; }
+.trend-msgs .lp-t b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trend-msgs .lp-d { -webkit-line-clamp: 2; white-space: normal; }
+.trend-msgs .lp-s { grid-area: s; font-size: 10px; }
+.xdone { display: inline-flex; flex: none; color: var(--accent); margin: 0 3px; }
+.xdone svg { display: block; }

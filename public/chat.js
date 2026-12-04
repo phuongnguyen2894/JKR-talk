@@ -101,7 +101,7 @@ function drawChat(view) {
   // tin liền nhau của cùng một người (cách nhau dưới 5 phút, không có dòng ngày xen giữa): ẩn avatar và tên ở các tin sau
   const box = $('#msgs');
   if (box) { new MutationObserver(() => groupMsgs(box)).observe(box, { childList: true }); groupMsgs(box); }
-  if (box && g.type === 'trend') { let t = 0; new MutationObserver(() => { clearTimeout(t); t = setTimeout(loadCaps, 700); }).observe(box, { childList: true }); }
+  if (box && g.type === 'trend') { box.classList.add('trend-msgs'); let t = 0; new MutationObserver(() => { clearTimeout(t); t = setTimeout(() => { loadCaps(); loadClicked(); }, 700); }).observe(box, { childList: true }); loadClicked(); }
 }
 const GROUP_MS = 5 * 60_000;
 function groupMsgs(box) {
@@ -437,6 +437,27 @@ function onlyEmoji(body) {
   if (!/^(?:\s*:[a-z0-9_]{2,32}:\s*){1,5}$/.test(body)) return '';
   return [...body.matchAll(/:([a-z0-9_]{2,32}):/g)].every((x) => S.emojiByName?.[x[1]]) ? ' emoji-only' : '';
 }
+// Đẩy trend: dấu tích tím cạnh link X mà mình đã bấm
+const xDoneHtml = () => `<span class="xdone" role="img" aria-label="${tr('ch.linkDone')}" title="${tr('ch.linkDone')}"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="currentColor"/><path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
+const xDone = (id) => (C?.group?.type === 'trend' && C.clicked?.has(id) ? xDoneHtml() : '');
+function markDone(id) {
+  if (!C) return;
+  (C.clicked ||= new Set()).add(id);
+  const row = $(`#msgs .msg[data-mid="${id}"] .bline > .row`);
+  if (row && !row.querySelector('.xdone')) row.insertAdjacentHTML('afterbegin', xDoneHtml());
+}
+async function loadClicked() {
+  const mine = C;
+  if (!mine || mine.group.type !== 'trend' || !S.me) return;
+  mine.clickAsked ||= new Set();
+  const ids = [...$$('#msgs .msg')].filter((el) => [...el.querySelectorAll('a[href]')].some((a) => X_STATUS.test(a.href))).map((el) => Number(el.dataset.mid)).filter((id) => id && !mine.clickAsked.has(id)).slice(-100);
+  if (!ids.length) return;
+  ids.forEach((id) => mine.clickAsked.add(id));
+  try {
+    const r = await api('GET', `/trend/clicked?ids=${ids.join(',')}`);
+    if (C === mine) r.clicked.forEach(markDone);
+  } catch { ids.forEach((id) => mine.clickAsked.delete(id)); }
+}
 function msgHtml(m) {
   const own = mine(m);
   const quote = m.reply && !m.reply.deleted ? `<button type="button" class="quote" data-act="goto-msg" data-id="${m.reply.id}" aria-label="${tr('ch.gotoReplied')}">↪ ${esc(m.reply.displayName)}: ${m.reply.deleted ? tr('ch.deleted') : m.reply.body ? esc(m.reply.body) : m.reply.hasImage ? tr('a.photoTag') : ''}</button>` : '';
@@ -468,7 +489,7 @@ function msgHtml(m) {
     ${own ? '' : m.user.deleted ? avatar(m.user) : `<button class="av-btn" style="background:none;border:0;padding:0" data-act="profile" data-id="${m.user.id}" aria-label="${tr('ch.viewProfile', { n: esc(m.user.displayName) })}">${avatarR(m.user, rr)}</button>`}
     <div class="body">
       <div class="meta">${own ? '' : who}<span class="tiny muted time">${fmtTime(m.createdAt)}</span></div>
-      ${fwdTag}${quote}${media ? `${text}<div class="bline"><div class="bmedia">${media}</div><div class="row">${reactBtn}${acts}</div></div>` : `<div class="bline">${text}<div class="row">${reactBtn}${acts}</div></div>`}
+      ${fwdTag}${quote}${media ? `${text}<div class="bline"><div class="bmedia">${media}</div><div class="row">${xDone(m.id)}${reactBtn}${acts}</div></div>` : `<div class="bline">${text}<div class="row">${xDone(m.id)}${reactBtn}${acts}</div></div>`}
       ${reactsHtml(m, { own, can: canAct() })}
     </div></div>`;
 }
@@ -1021,5 +1042,6 @@ document.addEventListener('click', (e) => {
     setTimeout(() => { a.href = orig; }, 1000);
   }
   if (captioned) toast(tr('ch.capCopied'));
+  markDone(mid);
   api('POST', '/trend/click', { messageId: mid, url: orig, captioned }).then((r) => { if (r.coins) toast(`+${r.coins} ${tr('coin').toLowerCase()}`); }).catch(() => {});
 });

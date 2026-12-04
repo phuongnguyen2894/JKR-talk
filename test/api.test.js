@@ -3530,3 +3530,15 @@ test('tìm người kết bạn theo tên hiển thị: không dấu, theo quy�
   await call('POST', `/blocks/${a.id}`, {}, b.token);
   assert.ok(!(await q('dang thuy')).some((u) => u.id === b.id)); // bị chặn thì không hiện
 });
+
+test('Đẩy trend: biết link X nào mình đã bấm (hiện dấu tích)', async () => {
+  const adm = (await call('POST', '/auth/login', { email: 'admin@jkr.local', password: 'admin12345' })).data;
+  const u = await signup('clickU', 1);
+  const tg = (await call('GET', '/groups/mine', null, adm.token)).data.groups.find((g) => g.type === 'trend');
+  const a = (await call('POST', `/groups/${tg.id}/messages`, { body: 'https://x.com/ck/status/9900001' }, adm.token)).data.message.id;
+  const b = (await call('POST', `/groups/${tg.id}/messages`, { body: 'https://x.com/ck/status/9900002' }, adm.token)).data.message.id;
+  assert.deepEqual((await call('GET', `/trend/clicked?ids=${a},${b}`, null, u.token)).data.clicked, []);
+  await call('POST', '/trend/click', { messageId: a, url: 'https://x.com/ck/status/9900001' }, u.token);
+  assert.deepEqual((await call('GET', `/trend/clicked?ids=${a},${b}`, null, u.token)).data.clicked, [a]);
+  assert.deepEqual((await call('GET', `/trend/clicked?ids=${a},${b}`, null, adm.token)).data.clicked, [], 'chỉ tính người đã bấm');
+});
