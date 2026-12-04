@@ -23,6 +23,12 @@ export function setToken(t) {
   try { t ? localStorage.setItem('jkr_token', t) : localStorage.removeItem('jkr_token'); } catch {}
 }
 
+// Tải lại trang bằng một địa chỉ mới (thêm ?_r=...): WebView trên Android (Zalo, Facebook, app đã cài) có thể lấy lại trang cũ
+// từ cache khi gọi location.reload(), trang cũ trỏ tới file JS của bản trước đã bị xóa nên app không mở được
+export function freshReload() {
+  const q = new URLSearchParams(location.search); q.set('_r', Date.now().toString(36));
+  location.replace(`${location.pathname}?${q}${location.hash}`);
+}
 // Khi máy chủ có bản mới (đã triển khai lại) mà trang đang mở là bản cũ: nhắc tải lại để tránh lỗi lệch phiên bản
 let seenVersion = null;
 function checkVersion(v) {
@@ -33,7 +39,7 @@ function checkVersion(v) {
   bar.id = 'updbar'; bar.setAttribute('role', 'status');
   bar.innerHTML = `<span>${t('c.newVersion')}</span><button type="button" class="btn sm primary" id="updbtn">${t('c.reload')}</button>`;
   document.body.appendChild(bar);
-  document.getElementById('updbtn').onclick = () => location.reload();
+  document.getElementById('updbtn').onclick = freshReload;
 }
 export async function api(method, url, body) {
   const res = await fetch('/api' + url, {

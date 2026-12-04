@@ -2,6 +2,22 @@
 (function () { var f = document.getElementById("gfont"); if (f) document.addEventListener("DOMContentLoaded", function () { f.media = "all"; }); })();
 // Khóa giao diện: không phóng to/thu nhỏ, không kéo ngang (iOS Safari bỏ qua user-scalable=no nên cần chặn bằng JS)
 (() => {
+  // Tải lại bằng địa chỉ mới để không lấy trang cũ trong cache (xem freshReload trong core.js)
+  const fresh = () => { try { const q = new URLSearchParams(location.search); q.set('_r', Date.now().toString(36)); location.replace(location.pathname + '?' + q + location.hash); } catch { location.reload(); } };
+  let failed = false;
+  // file JS của app không tải được (trang cũ trỏ tới file của bản trước): tự tải lại một lần bằng địa chỉ mới
+  window.addEventListener('error', (e) => {
+    const el = e.target;
+    if (!el || el.tagName !== 'SCRIPT' || !/\/assets\//.test(el.src || '')) return;
+    failed = true;
+    let tried = false; try { tried = sessionStorage.getItem('jkr_fresh') === '1'; sessionStorage.setItem('jkr_fresh', '1'); } catch { /* bỏ qua */ }
+    if (!tried) fresh();
+  }, true);
+  // đã tải xong bằng địa chỉ mới: bỏ ?_r khỏi thanh địa chỉ, cho phép tự tải lại lần sau
+  window.addEventListener('load', () => {
+    if (!failed) try { sessionStorage.removeItem('jkr_fresh'); } catch { /* bỏ qua */ }
+    if (/[?&]_r=/.test(location.search)) { const q = new URLSearchParams(location.search); q.delete('_r'); history.replaceState(history.state, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); }
+  });
   // màn hình chờ: sau 12 giây mà app chưa vẽ xong (mạng chậm / tải lỗi) thì hiện nút Tải lại
   setTimeout(() => {
     const s = document.getElementById('splash-slow');
@@ -11,6 +27,7 @@
     const T = { vi: ['Mạng đang chậm…', 'Tải lại'], en: ['Slow connection…', 'Reload'], th: ['เครือข่ายช้า…', 'โหลดใหม่'], zh: ['网络较慢…', '重新加载'], es: ['Conexión lenta…', 'Recargar'], pt: ['Conexão lenta…', 'Recarregar'] }[l] || ['Slow connection…', 'Reload'];
     s.firstChild.textContent = T[0] + ' '; s.lastChild.textContent = T[1];
     s.hidden = false;
+    s.lastChild.onclick = (e) => { e.preventDefault(); fresh(); };
   }, 12000);
   const stop = (e) => e.preventDefault();
   // iOS: cử chỉ chụm hai ngón
