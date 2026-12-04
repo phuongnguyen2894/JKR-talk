@@ -443,3 +443,30 @@ export function newsGallery(urls, act = 'news-zoom') {
   if (!list.length) return '';
   return `<div class="news-gallery g${list.length}">${list.map((u) => `<img src="${esc(u)}" alt="" data-act="${act}" data-src="${esc(u)}" loading="lazy" decoding="async">`).join('')}</div>`;
 }
+
+// ---- Khung cảnh game đang tải ảnh: hiện vòng xoay thay vì khung trống (cây, nuôi thú, popup thẻ) -------------------
+// Tự áp dụng cho mọi .lt-scene, .pt-scene, .tcp-scene được thêm vào trang; ảnh đã có sẵn trong bộ nhớ đệm thì không hiện gì.
+const SCENE_SEL = '.lt-scene, .pt-scene, .tcp-scene';
+function watchScene(el) {
+  if (el.dataset.ld) return;
+  el.dataset.ld = '1';
+  const waits = [...el.querySelectorAll('img')].filter((i) => !i.complete)
+    .map((i) => new Promise((r) => { i.addEventListener('load', r, { once: true }); i.addEventListener('error', r, { once: true }); }));
+  const bg = (el.style.backgroundImage.match(/url\(["']?(.*?)["']?\)/) || [])[1];
+  if (bg) { const im = new Image(); im.src = bg; if (!im.complete) waits.push(new Promise((r) => { im.onload = im.onerror = r; })); }
+  if (!waits.length) return;
+  el.classList.add('is-loading');
+  el.insertAdjacentHTML('beforeend', `<span class="ld-spin" role="status" aria-label="${tOr('c.loading', 'Đang tải…')}"></span>`);
+  Promise.race([Promise.all(waits), new Promise((r) => setTimeout(r, 15000))]).then(() => {
+    el.classList.remove('is-loading');
+    el.querySelector(':scope > .ld-spin')?.remove();
+  });
+}
+function scanScenes(node) {
+  if (node.nodeType !== 1) return;
+  if (node.matches(SCENE_SEL)) watchScene(node);
+  node.querySelectorAll?.(SCENE_SEL).forEach(watchScene);
+}
+if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined') {
+  new MutationObserver((list) => { for (const m of list) m.addedNodes.forEach(scanScenes); }).observe(document.documentElement, { childList: true, subtree: true });
+}

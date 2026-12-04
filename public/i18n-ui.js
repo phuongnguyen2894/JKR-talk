@@ -661,6 +661,7 @@ export const UI = {
   "cd.next": ["Thẻ tiếp ({i}/{n})", "Next card ({i}/{n})", "การ์ดถัดไป ({i}/{n})", "下一张（{i}/{n}）", "Siguiente ({i}/{n})", "Próximo ({i}/{n})"],
   "cd.viewAlbum": ["Xem album", "View album", "ดูอัลบั้ม", "查看卡册", "Ver álbum", "Ver álbum"],
   "cd.nextReward": ["Mốc thẻ tiếp theo: {d} ngày liên tiếp (còn {n} ngày)", "Next card reward: {d}-day streak ({n} days to go)", "รางวัลการ์ดถัดไป: ต่อเนื่อง {d} วัน (อีก {n} วัน)", "下一个卡片奖励：连续 {d} 天（还差 {n} 天）", "Próxima carta: racha de {d} días (faltan {n})", "Próximo card: sequência de {d} dias (faltam {n})"],
+  "c.loading": ["Đang tải…", "Loading…", "กำลังโหลด…", "加载中…", "Cargando…", "Carregando…"],
   "lt.thanks": ["Cây đã nhận tim của bạn 💜", "Your tree got your heart 💜", "ต้นไม้ได้รับหัวใจของคุณแล้ว 💜", "树收到了你的爱心 💜", "Tu árbol recibió tu corazón 💜", "Sua árvore recebeu seu coração 💜"],
   "lt.st.seed": ["Hạt giống", "Seed", "เมล็ด", "种子", "Semilla", "Semente"],
   "lt.st.sprout": ["Mầm non", "Sprout", "หน่ออ่อน", "嫩芽", "Brote", "Broto"],
