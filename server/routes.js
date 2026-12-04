@@ -1623,7 +1623,7 @@ const readNoAutoRemove = () => { try { const a = JSON.parse(db.prepare("SELECT v
 const autoRemoveOn = (tag) => !readNoAutoRemove().some((t) => t.toLowerCase() === String(tag).toLowerCase());
 api.get('/trend/tags', wrap(async (_req, res) => {
   const tags = readTags();
-  res.json({ tags, max: TAG_MAX, off: readNoAutoRemove().filter((t) => tags.includes(t)), labels: tags.length > 1 ? await tagLabels(tags) : {} });
+  res.json({ tags, max: TAG_MAX, off: readNoAutoRemove().filter((t) => tags.includes(t)), labels: tags.length ? await tagLabels(tags) : {} });
 }));
 // Gỡ hashtag: xóa luôn các link đã đăng cho hashtag đó (không trừ xu: link được đăng đúng lúc đó, chỉ là hashtag hết dùng).
 // Gồm mọi tin đang gắn một hashtag không còn trong danh sách (kể cả tin của hashtag đã gỡ từ trước), và tin cũ chưa gắn chat

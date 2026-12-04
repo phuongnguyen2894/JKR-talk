@@ -144,7 +144,7 @@ function tagBarHtml() {
     <button class="icon-btn" data-act="trend-info" aria-label="${tr('ch.trendInfo')}" title="${tr('ch.trendInfo')}">${icon('info', 18)}</button>
     <button class="btn sm" data-act="cap-toggle" aria-pressed="${capOn()}" title="${tr('ch.capTitle')}">${tr('ch.autoCap')}: ${capOn() ? tr('ch.on') : tr('ch.off')}</button>
     ${admin ? `<button class="btn sm" data-act="tags-edit">${tr('ch.edit')}</button>` : ''}
-    ${hasTags || admin ? `<div class="tag-row">${(C.tags || []).map((t) => `<a class="tag-chip" href="${xTagUrl(t)}" target="_blank" rel="noopener noreferrer" aria-label="${tr('ch.openTag', { t: esc(t) })}">#${esc(t)} ${icon('share', 13)}</a>`).join('') || `<span class="tiny muted">${tr('ch.noTags')}</span>`}</div>` : ''}</div>`;
+    ${hasTags || admin ? `<div class="tag-row">${(C.tags || []).map((t) => `<a class="tag-chip" href="${xTagUrl(t)}" target="_blank" rel="noopener noreferrer" aria-label="${tr('ch.openTag', { t: esc(t) })}" title="#${esc(t)}">${C.tagLabel?.[t] ? esc(C.tagLabel[t]) : `#${esc(t)}`} ${icon('share', 13)}</a>`).join('') || `<span class="tiny muted">${tr('ch.noTags')}</span>`}</div>` : ''}</div>`;
 }
 // luật Đẩy trend: trước đây hiện ngay trên ô nhắn tin, giờ mở bằng nút ⓘ ở thanh hashtag
 actions['trend-info'] = () => {

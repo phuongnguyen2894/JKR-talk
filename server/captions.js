@@ -54,6 +54,12 @@ export function autoTopicFor(topics, tag) {
   hits.sort((a, b) => hashtagsOf(a).length - hashtagsOf(b).length);
   return hits[0] || null;
 }
+// Một hashtag: chủ đề Admin chọn ở ô chủ đề chung; để Tự động thì chủ đề đang bật có hashtag đó, không có thì chủ đề đang bật đầu tiên
+async function singleTopic(tag) {
+  const topics = await captionTopics();
+  const label = selectedTopicLabel();
+  return topics.find((t) => t.label === label) || autoTopicFor(topics, tag) || topics.find((t) => t.enabled) || null;
+}
 async function topicForTag(tag) {
   const topics = await captionTopics();
   const label = tagTopicMap()[tag];
@@ -63,6 +69,7 @@ async function topicForTag(tag) {
 // Không có chủ đề thì để trống (tab hiện hashtag). Hai hashtag cùng chủ đề thì thêm số: L, L 2.
 export async function tagLabels(tags) {
   const topics = await captionTopics(), map = tagTopicMap(), seen = {}, out = {};
+  if (tags.length === 1) { const t = await singleTopic(tags[0]); return t ? { [tags[0]]: t.label } : {}; }
   for (const tag of tags) {
     const t = (map[tag] && topics.find((x) => x.label === map[tag] && x.enabled)) || autoTopicFor(topics, tag);
     if (!t) continue;
@@ -74,6 +81,7 @@ export async function tagLabels(tags) {
 // chủ đề cho một bài trong Đẩy trend: theo chat con của bài (tin chưa có hashtag hoặc hashtag đã gỡ thì thuộc chat đầu)
 async function activeTopic(messageId) {
   const tags = trendTags();
+  if (tags.length === 1) return singleTopic(tags[0]);
   if (tags.length < 2) return globalTopic();
   const m = messageId ? db.prepare('SELECT tag FROM messages WHERE id = ?').get(messageId) : null;
   return topicForTag(tags.includes(m?.tag) ? m.tag : tags[0]);

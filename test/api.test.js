@@ -2882,10 +2882,13 @@ test('caption theo hashtag: mỗi chat hashtag dùng chủ đề caption riêng 
   assert.equal((await call('PUT', '/admin/trend/caption-topic', { byTag: { TAG1: 'T3' } }, adm.token)).status, 200);
   assert.ok((await capsOf(p1)).every((t) => /^Caption T3 /.test(t)), 'đổi chủ đề thì caption của link cũ tạo lại');
   assert.equal((await call('GET', '/admin/trend/caption-topic', null, adm.token)).data.byTag.TAG1, 'T3');
-  // còn một hashtag (gỡ TAG1: link của TAG1 bị xóa, link tag2 còn): quay về chủ đề chung
+  // còn một hashtag (gỡ TAG1: link của TAG1 bị xóa, link tag2 còn): ô chủ đề chung để Tự động thì dùng chủ đề có hashtag đó
   await call('PUT', '/admin/trend/tags', { tags: ['tag2'] }, adm.token);
   await call('PUT', '/admin/trend/caption-topic', { byTag: {}, label: '' }, adm.token);
-  assert.ok((await capsOf(p2)).every((t) => /^Caption T1 /.test(t)));
+  assert.ok((await capsOf(p2)).every((t) => /^Caption T3 /.test(t)), 'một hashtag, Tự động: chủ đề có #tag2');
+  await call('PUT', '/admin/trend/caption-topic', { label: 'T1' }, adm.token);
+  assert.ok((await capsOf(p2)).every((t) => /^Caption T1 /.test(t)), 'một hashtag, Admin chọn chủ đề chung: dùng chủ đề đó');
+  await call('PUT', '/admin/trend/caption-topic', { label: '' }, adm.token);
   await call('PUT', '/admin/trend/tags', { tags: [] }, adm.token);
 });
 
@@ -2937,7 +2940,9 @@ test('Đẩy trend: tab hiện tên chủ đề caption thay cho hashtag (trùng
   const r = (await call('GET', '/trend/tags', null, u.token)).data;
   assert.deepEqual(r.labels, { tag1: 'T1', tag2: 'T3', tag9: 'T3 2' });
   await call('PUT', '/admin/trend/tags', { tags: ['tag1'] }, adm.token);
-  assert.deepEqual((await call('GET', '/trend/tags', null, u.token)).data.labels, {}, 'một hashtag: không có tab');
+  assert.deepEqual((await call('GET', '/trend/tags', null, u.token)).data.labels, { tag1: 'T1' }, 'một hashtag: vẫn hiện tên chủ đề');
+  await call('PUT', '/admin/trend/tags', { tags: ['nomatch'] }, adm.token);
+  assert.deepEqual((await call('GET', '/trend/tags', null, u.token)).data.labels, { nomatch: 'T1' }, 'một hashtag không khớp: chủ đề đang bật đầu tiên (chủ đề caption thật sự dùng)');
   await call('PUT', '/admin/trend/tags', { tags: [] }, adm.token);
 });
 
