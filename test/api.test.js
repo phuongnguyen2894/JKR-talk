@@ -3412,6 +3412,11 @@ test('Thẻ Cây Tình Yêu: phát thẻ theo giai đoạn cây và streak, bả
   assert.equal(al.stats.total, 3);
   assert.equal(al.cards.find((c) => c.id === cS.id).qty, 1);
   assert.equal(al.cards.find((c) => c.id === cA.id).qty, 2);
+  assert.equal(al.missing, 0, 'có đủ thẻ trong kho: không còn thẻ chưa sưu tầm');
+  const cX = (await call('POST', '/admin/cards', { rarity: 'SS', imageUrl: '/uploads/x1.jpg' }, adm.token)).data.card;
+  assert.equal((await call('GET', '/cards', null, adm.token)).data.missing, 1, 'thẻ mới trong kho chưa có: hiện mặt sau');
+  await call('PATCH', `/admin/cards/${cX.id}`, { active: false }, adm.token);
+  assert.equal((await call('GET', '/cards', null, adm.token)).data.missing, 0, 'thẻ đã tắt không tính');
   const unseen = (await call('GET', '/cards/unseen', null, adm.token)).data.events;
   assert.deepEqual(unseen.map((e) => e.source), ['stage', 'stage', 'stage']);
   assert.equal(unseen[2].stageId, 'young');

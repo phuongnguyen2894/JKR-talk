@@ -19,6 +19,10 @@ export function cardHtml(c, { size = 'sm', qty = 0, gifted = false } = {}) {
   </span>`;
 }
 
+// Mặt sau thẻ (giống nhau cho mọi hạng): dùng cho thẻ chưa sưu tầm trong album
+const BACK_ART = `<svg viewBox="0 0 120 128" aria-hidden="true"><path d="M57 84 C55 96 52 106 44 116 L50 116 C56 110 59 104 60 98 C61 104 64 110 70 116 L76 116 C68 106 65 96 63 84 Z" fill="#E9E0FF"/><path d="M60 90 C22 66 8 44 20 26 C30 12 50 14 60 30 C70 14 90 12 100 26 C112 44 98 66 60 90 Z" fill="#E9E0FF"/></svg>`;
+export const cardBackHtml = (size = 'sm') => `<span class="tc tc-back tc-${size}"><span class="tc-back-medal">${BACK_ART}</span><span class="tc-back-name">LINGORM</span></span>`;
+
 // ---- Album ------------------------------------------------------------------------------------------------------
 let A = null, F = 'all';
 export async function renderAlbum(box) {
@@ -32,7 +36,7 @@ function drawAlbum(box) {
   const chip = (k, label, n) => `<button type="button" class="tc-chip" data-f="${k}" aria-pressed="${F === k}">${label} <span>${n}</span></button>`;
   $('#cd-album', box).innerHTML = `
     <div class="tc-stats">
-      <div class="stat-tile"><b>${fmtNum(A.stats.distinct)}</b><span class="small">${t('cd.statDistinct')}</span></div>
+      <div class="stat-tile"><b>${fmtNum(A.stats.distinct)}${A.missing ? `<span class="tc-of">/${fmtNum(A.stats.distinct + A.missing)}</span>` : ''}</b><span class="small">${t('cd.statDistinct')}</span></div>
       <div class="stat-tile"><b>${fmtNum(A.stats.received)}</b><span class="small">${t('cd.statReceived')}</span></div>
       <div class="stat-tile"><b>${A.stats.giftsLeft}/${A.stats.giftsPerDay}</b><span class="small">${t('cd.statGifts')}</span></div>
     </div>
@@ -40,8 +44,9 @@ function drawAlbum(box) {
     <div class="row wrap" role="group" aria-label="${esc(t('cd.filter'))}" style="gap:6px">${chip('all', t('cd.all'), A.cards.length)}${RANKS.map((r) => chip(r, r, counts[r])).join('')}</div>
     <section class="card col" style="gap:10px">
       <div class="row between"><div class="h2" style="margin:0">${F === 'all' ? t('cd.allCards') : t('cd.rankCards', { r: F })}</div><span class="small muted">${t('cd.newest')}</span></div>
-      ${list.length ? `<div class="tc-grid">${list.map((c) => `<button type="button" class="tc-btn" data-card="${c.id}" aria-label="${esc(t('cd.rank', { r: c.rarity }) + (c.title ? ` · ${c.title}` : '') + (c.qty > 1 ? ` · ×${c.qty}` : ''))}">${cardHtml(c, { qty: c.qty, gifted: c.gifted })}</button>`).join('')}</div>`
+      ${list.length || (F === 'all' && A.missing) ? `<div class="tc-grid">${list.map((c) => `<button type="button" class="tc-btn" data-card="${c.id}" aria-label="${esc(t('cd.rank', { r: c.rarity }) + (c.title ? ` · ${c.title}` : '') + (c.qty > 1 ? ` · ×${c.qty}` : ''))}">${cardHtml(c, { qty: c.qty, gifted: c.gifted })}</button>`).join('')}${F === 'all' ? Array.from({ length: A.missing || 0 }, () => `<button type="button" class="tc-btn" data-missing aria-label="${esc(t('cd.notYet'))}">${cardBackHtml()}</button>`).join('') : ''}</div>`
         : `<p class="small muted" style="margin:0">${t('cd.empty')}</p>`}
+      ${F === 'all' && A.missing ? `<p class="small muted" style="margin:0">${t('cd.missingNote', { n: A.missing })}</p>` : ''}
     </section>
     <div class="tc-legend small muted">
       <span><i class="tc-sw tc-A"></i>A</span><span><i class="tc-sw tc-S"></i>S</span><span><i class="tc-sw tc-SS"></i>SS</span><span><i class="tc-sw tc-SSS"></i>SSS</span>
@@ -50,6 +55,7 @@ function drawAlbum(box) {
     </div>`;
   $$('[data-f]', box).forEach((b) => (b.onclick = () => { F = b.dataset.f; drawAlbum(box); }));
   $$('[data-card]', box).forEach((b) => (b.onclick = () => openDetail(Number(b.dataset.card), box)));
+  $$('[data-missing]', box).forEach((b) => (b.onclick = () => toast(t('cd.notYetHow'))));
 }
 
 function sourceText(e) {

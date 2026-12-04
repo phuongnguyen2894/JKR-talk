@@ -151,6 +151,8 @@ export function album(uid, t = now()) {
       giftsLeft: Math.max(0, GIFT_PER_DAY - giftsSentToday(uid, dayOf(t))), giftsPerDay: GIFT_PER_DAY,
     },
     pending: db.prepare('SELECT COUNT(*) n FROM card_pending WHERE user_id = ?').get(uid).n,
+    // thẻ trong kho (đang bật) mà người này chưa có: album hiện mặt sau, không lộ hạng hay ảnh
+    missing: db.prepare('SELECT COUNT(*) n FROM tree_cards c WHERE c.active = 1 AND NOT EXISTS (SELECT 1 FROM user_cards uc WHERE uc.card_id = c.id AND uc.user_id = ? AND uc.qty > 0)').get(uid).n,
   };
 }
 export function cardDetail(uid, cardId) {
