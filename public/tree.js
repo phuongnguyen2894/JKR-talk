@@ -1,23 +1,19 @@
 // Game "Cây Tình Yêu LingOrm": cây riêng của mỗi người, nuôi bằng nút Thả tim (mỗi ngày 1 lần).
-// Hình là ảnh tĩnh theo giai đoạn; khi thả tim cây rung nhẹ và có vài trái tim bay lên (làm bằng CSS).
+// Hình là ảnh tĩnh 512×512 theo giai đoạn (cây mọc trên ô đất, không chậu); khi thả tim cây lắc nhẹ quanh gốc (256,440)
+// và có vài trái tim bay lên; hôm cây lớn thì hình cũ mờ dần sang hình mới. Tất cả làm bằng CSS.
 import { $, $$, esc, api, toast, fail, S } from './core.js';
 import { t, fmtNum } from './i18n.js';
 
-const W = 384, H = 480; // khung gốc của mọi lớp hình
-const FRUITS = [[96, 230, 'pink'], [132, 142, 'purple'], [192, 205, 'pink'], [252, 146, 'purple'], [288, 230, 'pink']]; // điểm treo quả (anchors.json)
-const pct = (v, of) => `${((v / of) * 100).toFixed(3)}%`;
+const img = (id) => `/tree/tree_${id}.webp`;
 const reduced = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } };
 const stageName = (id) => t(`lt.st.${id}`);
 let T = null, busy = false;
 
-function sceneHtml(tr) {
-  const fruits = tr.stageId === 'fruit'
-    ? FRUITS.map(([x, y, c]) => `<img class="lt-fruit" src="/tree/fruit_${c}.png" alt="" style="left:${pct(x - 32, W)};top:${pct(y - 6, H)};width:${pct(64, W)}">`).join('')
-    : '';
+// grew: vừa lớn từ giai đoạn trước, cho hình cũ mờ dần
+function sceneHtml(tr, grew) {
+  const old = grew && tr.stage > 0 && !reduced() ? `<img class="lt-old" src="${img(tr.stages[tr.stage - 1])}" alt="">` : '';
   return `<div class="lt-scene" role="img" aria-label="${esc(t('lt.sceneAria', { s: stageName(tr.stageId) }))}">
-    <img class="lt-layer" src="/tree/pot.png" alt="">
-    <div class="lt-tree" id="lt-tree"><img class="lt-layer" src="/tree/tree_${tr.stageId}.png" alt="">${fruits}</div>
-    <img class="lt-layer" src="/tree/pot_front.png" alt="">
+    <div class="lt-art lt-tree" id="lt-tree"><img src="${img(tr.stageId)}" alt="">${old}</div>
     <div class="lt-fx" id="lt-fx" aria-hidden="true"></div>
   </div>`;
 }
@@ -44,17 +40,17 @@ function infoHtml(tr) {
 function stagesHtml(tr) {
   return `<section class="card col"><div class="h2" style="margin:0">${t('lt.journey')}</div>
     <ol class="lt-steps">${tr.stages.map((id, i) => `<li class="${i < tr.stage ? 'done' : i === tr.stage ? 'cur' : 'todo'}" ${i === tr.stage ? 'aria-current="step"' : ''}>
-      <span class="lt-thumb"><img src="/tree/pot.png" alt="" loading="lazy"><img src="/tree/tree_${id}.png" alt="" loading="lazy"></span>
+      <span class="lt-thumb"><img class="lt-art" src="${img(id)}" alt="" loading="lazy"></span>
       <span class="small"><b>${esc(stageName(id))}</b></span>
       <span class="tiny muted">${i === 0 ? t('lt.start') : t('lt.needN', { n: tr.thresholds[i] })}</span></li>`).join('')}</ol>
     <p class="tiny muted" style="margin:0">${t('lt.rule')}</p></section>`;
 }
 
-function draw(view) {
+function draw(view, grew = false) {
   view.innerHTML = `<div class="page"><div class="page-inner">
     <div class="row between wrap"><h1 style="margin:0">${t('lt.title')} <span class="game-badge" style="background:#FEF3C7;color:#92400E">${t('gm.beta')}</span></h1>
       <a class="btn sm" href="#/games">${t('lt.back')}</a></div>
-    <section class="card col lt-card">${sceneHtml(T)}<div id="lt-info" class="col" style="gap:12px">${infoHtml(T)}</div></section>
+    <section class="card col lt-card">${sceneHtml(T, grew)}<div id="lt-info" class="col" style="gap:12px">${infoHtml(T)}</div></section>
     ${stagesHtml(T)}
     ${S.me?.role === 'admin' ? toolsHtml(T) : ''}
   </div></div>`;
@@ -77,7 +73,7 @@ async function runTest(view, action, stage) {
   busy = true;
   try {
     T = (await api('POST', '/tree/test', { action, stage: Number(stage) })).tree;
-    draw(view);
+    draw(view, T.grew);
     if (T.grew) toast(t('lt.grew', { s: stageName(T.stageId) }), 6000);
     else toast(t('lt.testDone'));
   } catch (e) { fail(e); } finally { busy = false; }
@@ -93,7 +89,7 @@ function celebrate() {
       const h = document.createElement('span');
       h.className = 'lt-float';
       h.textContent = i % 3 === 1 ? '💗' : '💜';
-      h.style.left = `${30 + Math.random() * 40}%`;
+      h.style.left = `${32 + Math.random() * 36}%`;
       h.style.animationDelay = `${i * 90}ms`;
       fx.appendChild(h);
       setTimeout(() => h.remove(), 1800 + i * 90);
@@ -118,6 +114,6 @@ async function giveHeart(view) {
 
 export async function renderTree(view) {
   T = (await api('GET', '/tree')).tree;
-  draw(view);
+  draw(view, T.grew);
   if (T.grew) toast(t('lt.grew', { s: stageName(T.stageId) }), 6000); // cây đã lớn từ lần xem trước
 }

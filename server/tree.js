@@ -1,12 +1,13 @@
 // Game "Cây Tình Yêu LingOrm": mỗi người một cây riêng, nuôi bằng nút Thả tim, mỗi ngày 1 lần (ngày theo giờ Việt Nam).
 // Tổng số tim quyết định giai đoạn cây; đủ tim thì cây lớn vào NGÀY HÔM SAU (tim của hôm nay chưa tính vào hình cây).
-// Không hái quả, không sưu tập, không thưởng xu. Bản thử nghiệm: chỉ Admin hệ thống thấy và chơi được.
+// Không chậu, không quả, không sưu tập, không thưởng xu. Bản thử nghiệm: chỉ Admin hệ thống thấy và chơi được.
 import { db, now } from './db.js';
 import { HttpError, forbidden, isSystemAdmin } from './lib.js';
 import { dayOf } from './stats.js';
 
-export const TREE_STAGES = ['seed', 'sprout', 'young', 'grown', 'bloom', 'fruit'];
-export const TREE_AT = [0, 1, 3, 7, 14, 21]; // tổng số tim cần để đạt từng giai đoạn
+// 8 giai đoạn (bộ ảnh 512×512, gốc cây tại (256,440)); mấy giai đoạn đầu lớn nhanh, về sau theo mốc tháng, khoảng 100 ngày thành cổ thụ
+export const TREE_STAGES = ['seed', 'sprout', 'sapling', 'young', 'bloom', 'mature', 'grand', 'ancient'];
+export const TREE_AT = [0, 1, 3, 7, 14, 30, 60, 100]; // tổng số tim cần để đạt từng giai đoạn
 
 db.exec(`CREATE TABLE IF NOT EXISTS love_tree (
   user_id INTEGER PRIMARY KEY, hearts INTEGER NOT NULL DEFAULT 0, last_day TEXT, streak INTEGER NOT NULL DEFAULT 0,

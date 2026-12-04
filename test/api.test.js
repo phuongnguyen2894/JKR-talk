@@ -3340,17 +3340,18 @@ test('Cây Tình Yêu: chỉ Admin (thử nghiệm), thả tim mỗi ngày 1 l�
   assert.equal(d3.streak, 3);
   assert.equal(d3.stageId, 'sprout', 'đủ 3 tim nhưng hôm nay chưa lớn');
   assert.equal(d3.growsTomorrow, true);
-  assert.equal(viewTree(uid, t0 + 3 * day).stageId, 'young');
+  assert.equal(viewTree(uid, t0 + 3 * day).stageId, 'sapling');
   const skip = heartTree(uid, t0 + 4 * day);
   assert.equal(skip.streak, 1);
   assert.equal(skip.hearts, 4);
   assert.equal(skip.bestStreak, 3);
-  assert.deepEqual([0, 1, 2, 3, 6, 7, 13, 14, 20, 21, 99].map(stageOf), [0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5]);
+  assert.deepEqual([0, 1, 2, 3, 6, 7, 13, 14, 29, 30, 59, 60, 99, 100, 500].map(stageOf), [0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7]);
   // công cụ thử của Admin: nhảy giai đoạn, sang ngày mai, đặt lại; người thường không gọi được
   assert.equal((await call('POST', '/tree/test', { action: 'reset' }, u.token)).status, 403);
-  const jump = (await call('POST', '/tree/test', { action: 'stage', stage: 5 }, adm.token)).data.tree;
-  assert.equal(jump.stageId, 'fruit');
-  assert.equal(jump.hearts, 21);
+  const jump = (await call('POST', '/tree/test', { action: 'stage', stage: 7 }, adm.token)).data.tree;
+  assert.equal(jump.stageId, 'ancient');
+  assert.equal(jump.hearts, 100);
+  assert.equal(jump.stages.length, 8);
   assert.equal(jump.canHeart, true);
   assert.equal(jump.grew, false, 'nhảy giai đoạn không hiện thông báo cây đã lớn');
   await call('POST', '/tree/test', { action: 'stage', stage: 1 }, adm.token);
@@ -3362,7 +3363,7 @@ test('Cây Tình Yêu: chỉ Admin (thử nghiệm), thả tim mỗi ngày 1 l�
   const h2 = (await call('POST', '/tree/heart', {}, adm.token)).data.tree;
   assert.equal(h2.growsTomorrow, true);
   const nd2 = (await call('POST', '/tree/test', { action: 'nextDay' }, adm.token)).data.tree;
-  assert.equal(nd2.stageId, 'young');
+  assert.equal(nd2.stageId, 'sapling');
   assert.equal(nd2.grew, true);
   assert.equal((await call('POST', '/tree/test', { action: 'xyz' }, adm.token)).status, 400);
   const rs = (await call('POST', '/tree/test', { action: 'reset' }, adm.token)).data.tree;

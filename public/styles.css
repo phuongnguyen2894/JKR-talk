@@ -725,13 +725,16 @@ input.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2
 
 /* ---- Cây Tình Yêu ---- */
 .lt-card { gap: 16px; }
-.lt-scene { position: relative; width: min(100%, 300px); aspect-ratio: 384 / 480; margin: 0 auto; border-radius: 16px; overflow: hidden;
-  background: radial-gradient(120% 80% at 50% 30%, #FFFFFF 0%, #F3ECFF 60%, #E9DDFF 100%); }
-.lt-layer, .lt-tree { position: absolute; inset: 0; width: 100%; height: 100%; }
-.lt-tree { transform-origin: 50% 79.2%; }
-.lt-tree.shake { animation: lt-shake 0.7s ease-in-out; }
-@keyframes lt-shake { 0%,100% { transform: rotate(0); } 20% { transform: rotate(-2deg); } 45% { transform: rotate(1.6deg); } 70% { transform: rotate(-0.8deg); } 85% { transform: rotate(0.4deg); } }
-.lt-fruit { position: absolute; height: auto; }
+.lt-scene { position: relative; width: min(100%, 320px); aspect-ratio: 448 / 440; margin: 0 auto; border-radius: 16px; overflow: hidden;
+  background: radial-gradient(70% 16% at 50% 100%, #DCCBF7 0 70%, transparent 71%), linear-gradient(180deg, #FFFFFF 0%, #F5EEFF 55%, #ECE1FF 100%); }
+/* ảnh 512×512, chỉ hiện vùng x 32–480, y 24–464 của ảnh; gốc cây ở (256,440) */
+.lt-art { position: absolute; left: -7.143%; top: -5.455%; width: 114.286%; height: 116.364%; max-width: none; }
+.lt-tree img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.lt-tree { transform-origin: 50% 85.9375%; }
+.lt-tree.shake { animation: lt-shake 0.76s cubic-bezier(0.37, 0, 0.63, 1); }
+@keyframes lt-shake { 0%,100% { transform: rotate(0); } 25% { transform: rotate(-2deg); } 55% { transform: rotate(1.6deg); } 80% { transform: rotate(-1deg); } }
+.lt-old { animation: lt-fade 1.4s ease-in 0.3s forwards; }
+@keyframes lt-fade { to { opacity: 0; visibility: hidden; } }
 .lt-fx { position: absolute; inset: 0; pointer-events: none; }
 .lt-float { position: absolute; top: 40%; font-size: 22px; opacity: 0; animation: lt-float 1.6s ease-out forwards; }
 @keyframes lt-float { 0% { transform: translateY(0) scale(0.6); opacity: 0; } 15% { opacity: 1; } 100% { transform: translateY(-120px) scale(1.1); opacity: 0; } }
@@ -740,15 +743,13 @@ input.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2
 .lt-bar i { display: block; height: 100%; background: linear-gradient(90deg, #A78BFA, #EC4899); border-radius: 5px; }
 .lt-heart { min-height: 52px; font-size: 17px; justify-content: center; }
 .lt-heart[disabled] { opacity: 1; background: var(--soft); border-color: var(--soft); color: var(--soft-ink); cursor: default; }
-.lt-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.lt-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 6px; }
 .lt-steps li { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center; }
-.lt-thumb { width: 100%; aspect-ratio: 384 / 420; border-radius: 10px; background: var(--soft); overflow: hidden; display: block; position: relative; }
-.lt-thumb img { position: absolute; left: 0; top: 0; width: 100%; height: auto; transform: translateY(-12.5%); }
-.lt-steps li.todo .lt-thumb img { filter: grayscale(1); opacity: 0.35; }
+.lt-thumb { width: 100%; aspect-ratio: 448 / 440; border-radius: 10px; background: var(--soft); overflow: hidden; display: block; position: relative; }
+.lt-steps li.todo .lt-thumb img { filter: brightness(0); opacity: 0.18; }
 .lt-steps li.cur .lt-thumb { outline: 2px solid var(--accent); outline-offset: 1px; }
-@media (max-width: 420px) { .lt-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (prefers-color-scheme: dark) { .lt-scene { background: radial-gradient(120% 80% at 50% 30%, #3A2F63 0%, #241C42 60%, #1A1430 100%); } }
-@media (prefers-reduced-motion: reduce) { .lt-tree.shake, .lt-float { animation: none; } }
+@media (prefers-color-scheme: dark) { .lt-scene { background: radial-gradient(70% 16% at 50% 100%, #4A3B78 0 70%, transparent 71%), linear-gradient(180deg, #2E2552 0%, #241C42 60%, #1C1636 100%); } .lt-steps li.todo .lt-thumb img { filter: brightness(0) invert(1); opacity: 0.14; } }
+@media (prefers-reduced-motion: reduce) { .lt-tree.shake, .lt-float { animation: none; } .lt-old { display: none; } }
 
 .mc-pill { display: inline-flex; align-items: center; margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; line-height: 1.5; vertical-align: middle; white-space: nowrap; background: var(--soft); color: var(--soft-ink); }
 .mc-pill > span[aria-hidden] { display: inline-flex; align-items: center; gap: 4px; }
