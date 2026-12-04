@@ -22,9 +22,46 @@ export async function renderFriends(view) {
 
 const reloadHere = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
 
+// Thêm bạn: tìm theo tên hiển thị, gửi lời mời ngay trong danh sách kết quả
+const relBtn = (u) => ({
+  none: `<button class="btn primary sm" data-act="friend-add-inline" data-id="${u.id}">${t('ch.addFriend')}</button>`,
+  sent: `<span class="small muted">${t('so.waiting')}</span>`,
+  received: `<button class="btn primary sm" data-act="fr-accept" data-id="${u.requestId}">${t('so.accept')}</button>`,
+  friend: `<span class="small muted">${t('so.isFriend')}</span>`,
+}[u.relation] || '');
+let sent = false;
 actions['add-friend-hint'] = () => {
-  openModal(`<h2>${t('so.addFriend')}</h2><p class="small">${t('so.addHow')}</p><div class="btns"><button class="btn primary" data-close>${t('ch.gotIt')}</button></div>`);
+  sent = false;
+  openModal(`<h2>${t('so.addFriend')}</h2>
+    <input class="input" id="fsq" type="search" maxlength="50" autocomplete="off" placeholder="${t('so.searchPh')}">
+    <div id="fsr" class="list fs-results"><p class="small muted">${t('so.searchMin')}</p></div>
+    <p class="small muted">${t('so.addHow')}</p>
+    <div class="btns"><button class="btn" data-close>${t('so.close')}</button></div>`, { onClose: () => { if (sent && location.hash.startsWith('#/friends')) reloadHere(); } });
   $('#modal [data-close]').onclick = closeModal;
+  const inp = $('#fsq'), out = $('#fsr');
+  let timer = 0, seq = 0;
+  const run = async () => {
+    const q = inp.value.trim();
+    if (q.length < 2) { out.innerHTML = `<p class="small muted">${t('so.searchMin')}</p>`; return; }
+    const my = ++seq;
+    out.innerHTML = `<p class="small muted">${t('cmt.loading')}</p>`;
+    try {
+      const { users } = await api('GET', `/users/search?q=${encodeURIComponent(q)}`);
+      if (my !== seq) return;
+      out.innerHTML = users.map((u) => `<div class="card">${avatar(u, '')}<button class="grow fs-name" data-act="profile" data-id="${u.id}">${esc(u.displayName)}</button><span class="fs-rel">${relBtn(u)}</span></div>`).join('')
+        || `<p class="small muted">${t('so.noResults')}</p>`;
+    } catch (e) { if (my === seq) out.innerHTML = `<p class="small muted">${esc(e.message)}</p>`; }
+  };
+  inp.oninput = () => { clearTimeout(timer); timer = setTimeout(run, 300); };
+  setTimeout(() => inp.focus(), 50);
+};
+actions['friend-add-inline'] = async (el) => {
+  try {
+    await api('POST', '/friends/request', { userId: Number(el.dataset.id) });
+    el.closest('.fs-rel').innerHTML = `<span class="small muted">${t('so.waiting')}</span>`;
+    toast(t('so.reqSent'));
+    sent = true;
+  } catch (e) { fail(e); }
 };
 actions['friend-add'] = async (el) => {
   try { await api('POST', '/friends/request', { userId: Number(el.dataset.id) }); closeModal(); toast(t('so.reqSent')); } catch (e) { fail(e); }

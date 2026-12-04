@@ -3507,3 +3507,21 @@ test('nhóm châu lục: tự vào theo nước đã chọn, tên theo ngôn ng�
   const m = db.prepare('SELECT last_read_id FROM members WHERE group_id = ? AND user_id = ?').get(sa, old.id);
   assert.equal(m.last_read_id, db.prepare('SELECT MAX(id) id FROM messages WHERE group_id = ?').get(sa).id);
 });
+
+test('tìm người kết bạn theo tên hiển thị: không dấu, theo quyền nhận lời mời', async () => {
+  const a = await signup('searcherA', 1), b = await signup('timkiemB', 1);
+  await call('PATCH', '/me', { displayName: 'Đặng Thùy Linh' }, b.token);
+  const q = async (s, tk = a.token) => (await call('GET', `/users/search?q=${encodeURIComponent(s)}`, null, tk)).data.users;
+  assert.ok((await q('dang thuy')).some((u) => u.id === b.id && u.relation === 'none'));
+  assert.ok((await q('THÙY')).some((u) => u.id === b.id));
+  assert.equal((await q('d')).length, 0); // ít nhất 2 ký tự
+  assert.ok(!(await q('Đặng Thùy', b.token)).some((u) => u.id === b.id)); // không tự thấy mình
+  await call('POST', '/friends/request', { userId: b.id }, a.token);
+  assert.equal((await q('dang thuy')).find((u) => u.id === b.id).relation, 'sent');
+  assert.equal((await q('searchera', b.token)).find((u) => u.id === a.id).relation, 'received');
+  const c = await signup('anCSearch', 1);
+  await call('PATCH', '/me', { friendPolicy: 'none' }, c.token);
+  assert.ok(!(await q('ancsearch')).some((u) => u.id === c.id)); // không nhận lời mời thì không hiện
+  await call('POST', `/blocks/${a.id}`, {}, b.token);
+  assert.ok(!(await q('dang thuy')).some((u) => u.id === b.id)); // bị chặn thì không hiện
+});

@@ -2030,6 +2030,44 @@ api.post(
 // ============================================================================
 // Bạn bè, chặn, nhắn tin 1-1
 // ============================================================================
+// Tìm người để kết bạn theo tên hiển thị (không dấu, không phân biệt hoa thường).
+// Chỉ trả về người có thể nhận lời mời của mình (theo friend_policy, không chặn, không phải admin hệ thống).
+const foldName = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().trim();
+api.get(
+  '/users/search',
+  wrap((req, res) => {
+    rateLimit(`us:${req.user.id}`, 60, 60_000);
+    const me = req.user.id;
+    const q = foldName(req.query.q).slice(0, 50);
+    if (q.length < 2) return res.json({ users: [] });
+    const hits = [];
+    for (const u of db.prepare("SELECT * FROM users WHERE status = 'active' AND role != 'admin' AND id != ?").all(me)) {
+      const n = foldName(u.display_name);
+      const at = n.indexOf(q);
+      if (at < 0) continue;
+      hits.push({ u, rank: n === q ? 0 : at === 0 ? 1 : n.includes(' ' + q) ? 2 : 3 });
+    }
+    hits.sort((a, b) => a.rank - b.rank || a.u.display_name.localeCompare(b.u.display_name, 'vi'));
+    const users = [];
+    for (const { u } of hits) {
+      if (users.length >= 20) break;
+      if (isBlockedEither(me, u.id)) continue;
+      const friend = areFriends(me, u.id);
+      const pending = friend ? null : db.prepare("SELECT * FROM friend_requests WHERE status='pending' AND ((from_id=? AND to_id=?) OR (from_id=? AND to_id=?))").get(me, u.id, u.id, me);
+      if (!friend && !pending) {
+        if (u.friend_policy === 'none') continue;
+        if (u.friend_policy === 'shared' && !shareGroup(me, u.id)) continue;
+      }
+      users.push({
+        ...publicUser(u, me),
+        relation: friend ? 'friend' : pending ? (pending.from_id === me ? 'sent' : 'received') : 'none',
+        requestId: pending?.id,
+      });
+    }
+    res.json({ users });
+  })
+);
+
 api.get(
   '/users/:id',
   wrap((req, res) => {

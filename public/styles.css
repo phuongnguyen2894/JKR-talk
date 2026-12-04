@@ -841,3 +841,7 @@ input.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2
 .ld-spin { position: absolute; left: 50%; top: 50%; width: 36px; height: 36px; margin: -18px 0 0 -18px; border-radius: 50%; border: 3.5px solid color-mix(in srgb, var(--accent) 22%, transparent); border-top-color: var(--accent); animation: ld-spin .8s linear infinite; z-index: 5; }
 @keyframes ld-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .ld-spin { animation-duration: 2.4s; } }
+/* Thêm bạn: tìm theo tên */
+.fs-results{margin:10px 0;max-height:46vh;overflow:auto}
+.fs-name{background:none;border:0;text-align:left;font-weight:600;font-size:15px;padding:0;color:inherit;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fs-rel{flex:none}
