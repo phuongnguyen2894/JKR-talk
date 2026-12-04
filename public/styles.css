@@ -732,9 +732,9 @@ input.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2
 .lt-tree img { position: absolute; inset: 0; width: 100%; height: 100%; }
 .lt-tree { transform-origin: 50% 85.9375%; }
 .lt-canopy.sway { animation: lt-sway 0.9s cubic-bezier(0.37, 0, 0.63, 1); }
-@keyframes lt-sway { 0%,100% { transform: rotate(0); } 24.4% { transform: rotate(-0.8deg); } 50% { transform: rotate(0.7deg); } 75.6% { transform: rotate(-0.35deg); } }
-.lt-canopy.pulse { animation: lt-pulse 0.9s cubic-bezier(0.37, 0, 0.63, 1); }
-@keyframes lt-pulse { 0%,100% { transform: scale(1); } 30% { transform: scale(1.05); } 60% { transform: scale(0.98); } 80% { transform: scale(1.01); } }
+@keyframes lt-sway { 0%,100% { transform: skewX(0); } 24.4% { transform: skewX(-1.2deg); } 50% { transform: skewX(1deg); } 75.6% { transform: skewX(-0.5deg); } }
+.lt-tree.pulse { animation: lt-pulse 0.9s cubic-bezier(0.37, 0, 0.63, 1); }
+@keyframes lt-pulse { 0%,100% { transform: scale(1); } 30% { transform: scale(1.04); } 60% { transform: scale(0.99); } 80% { transform: scale(1.01); } }
 .lt-heart .lt-hicon { flex: none; }
 .lt-float .lt-hicon { display: block; }
 .lt-old { animation: lt-fade 1.4s ease-in 0.3s forwards; }
@@ -753,7 +753,7 @@ input.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2
 .lt-steps li.todo .lt-thumb img { filter: brightness(0); opacity: 0.18; }
 .lt-steps li.cur .lt-thumb { outline: 2px solid var(--accent); outline-offset: 1px; }
 @media (prefers-color-scheme: dark) { .lt-scene { background: radial-gradient(70% 16% at 50% 100%, #4A3B78 0 70%, transparent 71%), linear-gradient(180deg, #2E2552 0%, #241C42 60%, #1C1636 100%); } .lt-steps li.todo .lt-thumb img { filter: brightness(0) invert(1); opacity: 0.14; } }
-@media (prefers-reduced-motion: reduce) { .lt-canopy.sway, .lt-canopy.pulse, .lt-float { animation: none; } .lt-old { display: none; } }
+@media (prefers-reduced-motion: reduce) { .lt-canopy.sway, .lt-tree.pulse, .lt-float { animation: none; } .lt-old { display: none; } }
 
 .mc-pill { display: inline-flex; align-items: center; margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; line-height: 1.5; vertical-align: middle; white-space: nowrap; background: var(--soft); color: var(--soft-ink); }
 .mc-pill > span[aria-hidden] { display: inline-flex; align-items: center; gap: 4px; }

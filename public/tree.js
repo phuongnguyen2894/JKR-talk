@@ -6,9 +6,10 @@ import { t, fmtNum } from './i18n.js';
 import { renderAlbum, openCardPopup } from './cards.js';
 
 const img = (id) => `/tree/tree_${id}.webp`;
-// Cây tách lớp (sau → trước): đất cỏ, thân rễ, tán lá (chỉ lớp này lắc), cánh hoa/lấp lánh; py = điểm xoay của tán theo trục dọc (ảnh 512)
+// Cây tách lớp (sau → trước): đất cỏ, thân rễ, tán lá (chỉ lớp này đung đưa), cánh hoa/lấp lánh.
+// py = dòng giữa chỗ nối tán–thân (ảnh 512): tán nghiêng (skew) quanh dòng này nên chỗ nối gần như đứng yên, chỉ ngọn đung đưa.
 const LAYERS = {
-  seed: [370], sprout: [310], sapling: [300], young: [290], bloom: [290], mature: [285, 1], grand: [275, 1], ancient: [270, 1],
+  seed: [370], sprout: [335], sapling: [330], young: [320], bloom: [320], mature: [315, 1], grand: [310, 1], ancient: [305, 1],
 };
 function treeLayers(id) {
   const [py, accents] = LAYERS[id] || [440];
@@ -134,10 +135,11 @@ async function previewCardPopup(kind) {
 // root: vùng chứa cây vừa được thả tim (trang cây hoặc popup), vì popup có thể mở ngay trên trang cây
 function celebrate(root = document) {
   if (reduced()) return;
-  const canopy = $('.lt-tree .lt-canopy', root), fx = $('.lt-fx', root);
-  // chỉ tán lá lắc nhẹ (thân, rễ, đất đứng yên); hạt chưa có lá thì trái tim nảy nhẹ
+  const fx = $('.lt-fx', root);
+  // từ mầm trở lên: chỉ tán lá đung đưa (thân, rễ, đất đứng yên); hạt chưa có lá thì cả cụm hạt nảy nhẹ (không tách lớp nên không lộ chỗ nối)
+  const el = T?.stageId === 'seed' ? $('.lt-tree', root) : $('.lt-tree .lt-canopy', root);
   const cls = T?.stageId === 'seed' ? 'pulse' : 'sway';
-  if (canopy) { canopy.classList.remove('sway', 'pulse'); void canopy.offsetWidth; canopy.classList.add(cls); }
+  if (el) { el.classList.remove('sway', 'pulse'); void el.offsetWidth; el.classList.add(cls); }
   if (fx) {
     for (let i = 0; i < 6; i++) {
       const h = document.createElement('span');
