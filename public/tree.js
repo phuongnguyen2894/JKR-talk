@@ -131,9 +131,10 @@ async function previewCardPopup(kind) {
 }
 
 // rung nhẹ quanh gốc cây và vài trái tim bay lên từ tán
-function celebrate() {
+// root: vùng chứa cây vừa được thả tim (trang cây hoặc popup), vì popup có thể mở ngay trên trang cây
+function celebrate(root = document) {
   if (reduced()) return;
-  const canopy = $('#lt-tree .lt-canopy'), fx = $('#lt-fx');
+  const canopy = $('.lt-tree .lt-canopy', root), fx = $('.lt-fx', root);
   // chỉ tán lá lắc nhẹ (thân, rễ, đất đứng yên); hạt chưa có lá thì trái tim nảy nhẹ
   const cls = T?.stageId === 'seed' ? 'pulse' : 'sway';
   if (canopy) { canopy.classList.remove('sway', 'pulse'); void canopy.offsetWidth; canopy.classList.add(cls); }
@@ -156,7 +157,7 @@ async function giveHeart(view) {
   try {
     const r = await api('POST', '/tree/heart');
     T = r.tree;
-    celebrate();
+    celebrate(view);
     // hình cây không đổi trong ngày: đủ tim thì mai cây mới lớn; đạt mốc streak thì mở popup nhận thẻ
     setTimeout(() => {
       $('#lt-info', view).innerHTML = infoHtml(T);
@@ -235,7 +236,7 @@ function openTreePopup(tr, grew) {
       try {
         const r = await api('POST', '/tree/heart');
         T = r.tree;
-        celebrate();
+        celebrate(m);
         setTimeout(() => {
           if (r.newCards?.length) return openCardPopup(r.newCards); // đạt mốc streak: chuyển sang popup nhận thẻ
           $('#ltp-body', m).innerHTML = popBody(T, false);
