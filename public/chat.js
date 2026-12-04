@@ -299,11 +299,11 @@ function composerHtml() {
   return `
     ${C.replyTo ? `<div class="replybar"><span class="grow small">${tr('ch.reply')} <b>${esc(C.replyTo.name)}</b>: ${esc(C.replyTo.text)}</span><button class="link-btn" data-act="cancel-reply" aria-label="${tr('ch.cancelReply')}">${icon('x', 14)}</button></div>` : ''}
     ${C.images.length ? `<div class="preview-row">${C.images.map((u, i) => `<div class="preview"><img src="${esc(u)}" alt="${tr('ch.imgToSend', { n: i + 1 })}"><button type="button" data-act="remove-image" data-i="${i}" aria-label="${tr('ch.removeImg', { n: i + 1 })}">${icon('x', 14)}</button></div>`).join('')}</div>` : ''}
-    ${C.emoji ? composerPanelHtml() : ''}
+    ${C.emoji && g.type !== 'trend' ? composerPanelHtml() : ''}
     <form id="msgform" autocomplete="off">
       <input type="file" id="file" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden>
       ${g.type === 'trend' ? '' : `<button type="button" class="icon-btn" data-act="pick-image" aria-label="${tr('ch.sendImg')}">${icon('image', 22)}</button>`}
-      <button type="button" class="icon-btn" data-act="emoji-toggle" aria-label="${tr('ch.pickEmoji')}" aria-expanded="${C.emoji}">${icon('smile', 22)}</button>
+      ${g.type === 'trend' ? '' : `<button type="button" class="icon-btn" data-act="emoji-toggle" aria-label="${tr('ch.pickEmoji')}" aria-expanded="${C.emoji}">${icon('smile', 22)}</button>`}
       <label for="msg" class="sr-only">${tr('ch.message')}</label>
       <input class="input" id="msg" type="text" maxlength="2000" placeholder="${tr('ch.msgTo', { g: esc(C.tag ? '#' + C.tag : g.name) })}">
       <button class="btn primary" style="width:48px;padding:0" aria-label="${tr('cmt.send')}">${icon('send', 20)}</button>
