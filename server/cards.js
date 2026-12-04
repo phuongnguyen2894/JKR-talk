@@ -3,7 +3,7 @@
 // Ảnh thẻ do Admin tải lên kho; khi rơi thẻ thì chọn hạng theo tỉ lệ (tăng theo giai đoạn cây) rồi chọn ngẫu nhiên 1 ảnh của hạng đó.
 // Phần thưởng chưa giao được (kho chưa có ảnh phù hợp) nằm trong hàng chờ và được giao khi kho có ảnh.
 import { db, now } from './db.js';
-import { HttpError, bad, forbidden, notFound, getUser, areFriends, isBlockedEither, notify, publicUser } from './lib.js';
+import { HttpError, bad, forbidden, notFound, getUser, areFriends, isBlockedEither, notify, publicUser, log } from './lib.js';
 import { dayOf } from './stats.js';
 import { canUseTree, shownStage, treeHooks, TREE_STAGES } from './tree.js';
 
@@ -256,5 +256,20 @@ export function mountCards(api, wrap, adminOnly, checkUploadUrl) {
       b.rarity != null ? rarityOk(b.rarity) : c.rarity, b.title != null ? String(b.title).trim().slice(0, 40) : c.title,
       b.posY != null ? posOk(b.posY) : c.pos_y, b.active != null ? (b.active ? 1 : 0) : c.active, c.id);
     res.json({ card: cardDto(db.prepare('SELECT * FROM tree_cards WHERE id = ?').get(c.id)) });
+  }));
+  // Xóa hẳn thẻ: mất khỏi kho và khỏi album của mọi người đang có
+  api.delete('/admin/cards/:id', adminOnly, wrap((req, res) => {
+    const c = db.prepare('SELECT * FROM tree_cards WHERE id = ?').get(Number(req.params.id));
+    if (!c) throw notFound('Thẻ không tồn tại');
+    const owners = db.prepare('SELECT COUNT(*) n FROM user_cards WHERE card_id = ? AND qty > 0').get(c.id).n;
+    db.exec('BEGIN');
+    try {
+      db.prepare('DELETE FROM user_cards WHERE card_id = ?').run(c.id);
+      db.prepare('DELETE FROM card_events WHERE card_id = ?').run(c.id);
+      db.prepare('DELETE FROM tree_cards WHERE id = ?').run(c.id);
+      db.exec('COMMIT');
+    } catch (e) { db.exec('ROLLBACK'); throw e; }
+    log(req.user.id, 'delete_card', { reason: `${c.rarity} #${c.id}${c.title ? ` ${c.title}` : ''}, ${owners} người có` });
+    res.json({ ok: true, owners });
   }));
 }

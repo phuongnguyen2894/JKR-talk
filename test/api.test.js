@@ -3140,8 +3140,8 @@ test('Lời chào khi mở app: Admin cấu hình, người dùng nhận đúng 
   const noon = await call('POST', '/admin/greetings', { text: 'Trưa rồi ăn cơm nhé', occasion: 'noon' }, adm.token);
   const aft = await call('POST', '/admin/greetings', { text: 'Chiều rồi uống trà nhé', occasion: 'afternoon' }, adm.token);
   assert.equal((await call('GET', '/greeting?h=12&d=3', null, u.token)).data.greeting.id, noon.data.greeting.id, 'trưa 11 đến 14 giờ');
-  assert.equal((await call('GET', '/greeting?h=14&d=3', null, u.token)).data.greeting.id, aft.data.greeting.id, 'chiều 14 đến 18 giờ');
-  assert.equal((await call('GET', '/greeting?h=17&d=3', null, u.token)).data.greeting.id, aft.data.greeting.id);
+  for (const h of [14, 17, 18, 21]) assert.equal((await call('GET', `/greeting?h=${h}&d=3`, null, u.token)).data.greeting, null, '14 đến 22 giờ không chào');
+  for (let i = 0; i < 10; i++) assert.notEqual((await call('GET', '/greeting?h=6&d=3', null, u.token)).data.greeting?.id, aft.data.greeting.id, 'lời buổi chiều không còn hiện');
   const off = await call('POST', '/admin/greetings', { text: 'Lời đang tắt', active: false }, adm.token);
   assert.equal((await call('GET', '/greeting?h=12&d=3', null, u.token)).data.greeting.imageUrl, null, 'kho ảnh trống thì không có ảnh');
   const png1 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
@@ -3153,14 +3153,18 @@ test('Lời chào khi mở app: Admin cấu hình, người dùng nhận đúng 
   assert.equal((await call('GET', '/greeting?h=12&d=3', null, u.token)).data.greeting.imageUrl, null, 'ảnh đã tắt không hiện');
   assert.equal((await call('DELETE', `/admin/greeting-images/${gi.data.image.id}`, null, adm.token)).status, 200);
   for (let i = 0; i < 80 && !db.prepare('SELECT texts FROM greetings WHERE id = ?').get(eve.data.greeting.id).texts; i++) await new Promise((r) => setTimeout(r, 50));
-  const g1 = (await call('GET', '/greeting?h=21&d=3', null, u.token)).data.greeting;
+  const g1 = (await call('GET', '/greeting?h=22&d=3', null, u.token)).data.greeting;
   assert.equal(g1.id, eve.data.greeting.id, 'buổi tối ưu tiên lời buổi tối');
   assert.equal(g1.text, '[Vietnamese] Chúc ngủ ngon nhé', 'người dùng tiếng Việt cũng nhận bản dịch sang tiếng Việt (lời gốc có thể viết bằng ngôn ngữ khác)');
   const g2 = (await call('GET', '/greeting?h=10&d=3', null, u.token)).data.greeting;
   assert.equal(g2.id, any.data.greeting.id, 'ban ngày dùng lời bất kỳ lúc nào');
   for (let i = 0; i < 20; i++) assert.notEqual((await call('GET', '/greeting?h=10&d=3', null, u.token)).data.greeting?.id, off.data.greeting.id, 'lời đã tắt không hiện');
   await call('PATCH', '/me', { language: 'en' }, u.token);
-  assert.equal((await call('GET', '/greeting?h=21&d=3', null, u.token)).data.greeting.text, '[English] Chúc ngủ ngon nhé', 'đúng ngôn ngữ người dùng');
+  assert.equal((await call('GET', '/greeting?h=23&d=3', null, u.token)).data.greeting.text, '[English] Chúc ngủ ngon nhé', 'đúng ngôn ngữ người dùng');
+  assert.equal((await call('PATCH', '/me', { greetOff: true }, u.token)).data.user.greetOff, true);
+  assert.equal((await call('GET', '/greeting?h=23&d=3', null, u.token)).data.greeting, null, 'người dùng đã tắt lời chào');
+  assert.equal((await call('PATCH', '/me', { greetOff: false }, u.token)).data.user.greetOff, false);
+  assert.ok((await call('GET', '/greeting?h=23&d=3', null, u.token)).data.greeting, 'bật lại thì có lời chào');
   const ed = await call('PATCH', `/admin/greetings/${any.data.greeting.id}`, { active: false }, adm.token);
   assert.equal(ed.data.greeting.active, false);
   assert.equal((await call('DELETE', `/admin/greetings/${eve.data.greeting.id}`, null, adm.token)).status, 200);
@@ -3318,14 +3322,13 @@ test('Admin hệ thống xóa được tin của người khác trong nhóm Toà
   }
 });
 
-test('Cây Tình Yêu: chỉ Admin (thử nghiệm), thả tim mỗi ngày 1 lần, đủ tim thì hôm sau cây mới lớn, chuỗi ngày liên tiếp', async () => {
+test('Cây Tình Yêu: mở cho mọi người, thả tim mỗi ngày 1 lần, đủ tim thì hôm sau cây mới lớn, chuỗi ngày liên tiếp', async () => {
   const { db } = await import('../server/db.js');
   const { heartTree, viewTree, stageOf } = await import('../server/tree.js');
   const adm = (await call('POST', '/auth/login', { email: 'admin@jkr.local', password: 'admin12345' })).data;
   const u = await signup('treeUser', 1);
-  assert.equal((await call('GET', '/tree/access', null, u.token)).data.open, false);
-  assert.equal((await call('GET', '/tree', null, u.token)).status, 403);
-  assert.equal((await call('POST', '/tree/heart', {}, u.token)).status, 403);
+  assert.equal((await call('GET', '/tree/access', null, u.token)).data.open, true, 'mở cho mọi người');
+  assert.equal((await call('GET', '/tree', null, u.token)).status, 200);
   assert.equal((await call('GET', '/tree/access', null, adm.token)).data.open, true);
   const tr = (await call('GET', '/tree', null, adm.token)).data.tree;
   assert.equal(tr.stageId, 'seed');
@@ -3465,6 +3468,15 @@ test('Thẻ Cây Tình Yêu: phát thẻ theo giai đoạn cây và streak, bả
   // Admin ẩn thẻ khỏi kho: không rơi nữa nhưng người đã có vẫn giữ
   assert.equal((await call('PATCH', `/admin/cards/${cA.id}`, { active: false }, adm.token)).data.card.active, false);
   assert.equal((await call('GET', '/cards', null, b.token)).data.cards[0].id, cA.id);
+  // Admin xóa hẳn thẻ: mất khỏi kho và album mọi người
+  db.prepare("UPDATE users SET role = 'user' WHERE id = ?").run(b.id);
+  assert.equal((await call('DELETE', `/admin/cards/${cA.id}`, null, b.token)).status, 403, 'chỉ Admin');
+  const del = await call('DELETE', `/admin/cards/${cA.id}`, null, adm.token);
+  assert.equal(del.status, 200); assert.ok(del.data.owners >= 1);
+  assert.ok(!(await call('GET', '/cards', null, b.token)).data.cards.some((c) => c.id === cA.id), 'mất khỏi album');
+  assert.ok(!(await call('GET', '/admin/cards', null, adm.token)).data.cards.some((c) => c.id === cA.id), 'mất khỏi kho');
+  assert.ok(!db.prepare('SELECT 1 FROM card_events WHERE card_id = ?').get(cA.id));
+  assert.equal((await call('DELETE', `/admin/cards/${cA.id}`, null, adm.token)).status, 404);
   setCardRandom(null);
   db.prepare("UPDATE users SET role = 'user' WHERE id = ?").run(b.id);
   for (const t of ['love_tree', 'tree_cards', 'user_cards', 'card_events', 'card_pending']) db.prepare(`DELETE FROM ${t}`).run();

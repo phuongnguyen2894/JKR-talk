@@ -679,7 +679,7 @@ api.patch(
       if (!['everyone', 'shared', 'none'].includes(b.friendPolicy)) throw bad('Giá trị không hợp lệ');
       set('friend_policy', b.friendPolicy);
     }
-    for (const [k, col] of [['showOnline', 'show_online'], ['shareLocation', 'share_location'], ['newsPush', 'news_push'], ['hideSuggestions', 'hide_suggestions']])
+    for (const [k, col] of [['showOnline', 'show_online'], ['shareLocation', 'share_location'], ['newsPush', 'news_push'], ['hideSuggestions', 'hide_suggestions'], ['greetOff', 'greet_off']])
       if (b[k] !== undefined) set(col, b[k] ? 1 : 0);
     if (sets.length) db.prepare(`UPDATE users SET ${sets.join(', ')} WHERE id = ?`).run(...vals, req.user.id);
     res.json({ user: selfUser(getUser(req.user.id)) });
@@ -1852,14 +1852,15 @@ api.post('/admin/greetings/draft', adminOnly, wrap(async (req, res) => {
 }));
 // Người dùng: một lời chào, ưu tiên đúng dịp (theo giờ địa phương của họ), không lặp lời vừa xem, ở đúng ngôn ngữ của họ
 api.get('/greeting', wrap((req, res) => {
-  const all = db.prepare('SELECT * FROM greetings WHERE active = 1').all();
-  if (!all.length) return res.json({ greeting: null });
+  if (req.user.greet_off) return res.json({ greeting: null });
   const h = Number(req.query.h), d = Number(req.query.d);
+  if (h >= 14 && h < 22) return res.json({ greeting: null }); // 14-22 giờ không chào
+  const all = db.prepare("SELECT * FROM greetings WHERE active = 1 AND occasion != 'afternoon'").all();
+  if (!all.length) return res.json({ greeting: null });
   const now1 = [];
   if (h >= 5 && h < 11) now1.push('morning');
   if (h >= 11 && h < 14) now1.push('noon');
-  if (h >= 14 && h < 18) now1.push('afternoon');
-  if (h >= 18 || h < 5) now1.push('evening');
+  if (h >= 22 || h < 5) now1.push('evening'); // bỏ buổi chiều; buổi tối chỉ từ 22 giờ
   if (d === 0 || d === 6) now1.push('weekend');
   const exact = all.filter((g) => now1.includes(g.occasion));
   let pool = exact.length ? exact : all.filter((g) => g.occasion === 'any');
@@ -1883,7 +1884,7 @@ api.post('/greeting/:id/view', wrap((req, res) => {
   res.json({ viewId: Number(r.lastInsertRowid) });
 }));
 api.post('/greeting/views/:vid/close', wrap((req, res) => {
-  const how = ['button', 'x', 'outside', 'left'].includes(req.body?.how) ? req.body.how : 'outside';
+  const how = ['button', 'x', 'outside', 'left', 'off'].includes(req.body?.how) ? req.body.how : 'outside';
   const ms = Math.max(0, Math.min(600_000, int(req.body?.ms) || 0));
   db.prepare('UPDATE greeting_views SET ms = ?, how = ? WHERE id = ? AND user_id = ? AND ms IS NULL').run(ms, how, int(req.params.vid), req.user.id);
   res.json({ ok: true });

@@ -871,3 +871,4 @@ input.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2
 .tc-back-name { position: relative; font-size: 7.5px; font-weight: 800; letter-spacing: .22em; padding-left: .22em; color: #E9E0FF; line-height: 1; }
 .tc-lg .tc-back-name { font-size: 13px; }
 .tc-of { font-size: .6em; font-weight: 700; opacity: .6; }
+.greet-off { align-self: center; font-size: 13px; color: var(--muted); min-height: 36px; }

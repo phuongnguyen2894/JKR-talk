@@ -339,6 +339,7 @@ try {
 } catch { /* đã có cột */ }
 // intro_state: lời giới thiệu bản thân sau khi đăng ký (NULL = chưa, 'sent' = đã gửi vào nhóm quốc gia, 'skipped' = bỏ qua)
 try { db.exec('ALTER TABLE users ADD COLUMN intro_state TEXT'); } catch { /* đã có cột */ }
+try { db.exec('ALTER TABLE users ADD COLUMN greet_off INTEGER NOT NULL DEFAULT 0'); } catch { /* đã có cột */ } // người dùng tắt lời chào khi mở app
 for (const c of ['coins_spent INTEGER NOT NULL DEFAULT 0', 'frame TEXT', 'name_color TEXT']) { try { db.exec(`ALTER TABLE users ADD COLUMN ${c}`); } catch { /* đã có cột */ } }
 db.exec(`
 CREATE TABLE IF NOT EXISTS user_items (

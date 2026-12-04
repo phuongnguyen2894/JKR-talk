@@ -2,13 +2,16 @@
 import { $, $$, esc, api, S, openModal, closeModal, toast, fail, confirmBox, actions, imageToDataUrl } from './core.js';
 import { t } from './i18n.js';
 
-const OCC = { any: 'Bất kỳ lúc nào', morning: 'Buổi sáng', noon: 'Buổi trưa', afternoon: 'Buổi chiều', evening: 'Buổi tối', weekend: 'Cuối tuần' };
+const OCC = { any: 'Bất kỳ lúc nào', morning: 'Buổi sáng (5-11 giờ)', noon: 'Buổi trưa (11-14 giờ)', evening: 'Buổi tối (sau 22 giờ)', weekend: 'Cuối tuần' };
+const OCC_ALL = { ...OCC, afternoon: 'Buổi chiều (không còn hiện)' };
 const LAST_KEY = 'jkr_greet_last';
 const SLOT_KEY = 'jkr_greet_slot';
-// Khung giờ hiện tại (sáng 5-11, trưa 11-14, chiều 14-18, tối 18-5) kèm ngày; 0-5 giờ vẫn tính là tối của hôm trước
+// Khung giờ hiện tại (sáng 5-11, trưa 11-14, tối 22-5) kèm ngày; 0-5 giờ vẫn tính là tối của hôm trước.
+// 14-22 giờ không chào (đã bỏ lời chào buổi chiều)
 function slotNow(d) {
   const h = d.getHours();
-  const name = h >= 5 && h < 11 ? 'm' : h >= 11 && h < 14 ? 'n' : h >= 14 && h < 18 ? 'a' : 'e';
+  if (h >= 14 && h < 22) return null;
+  const name = h >= 5 && h < 11 ? 'm' : h >= 11 && h < 14 ? 'n' : 'e';
   const day = new Date(d.getFullYear(), d.getMonth(), d.getDate() - (h < 5 ? 1 : 0));
   return `${day.getFullYear()}-${day.getMonth() + 1}-${day.getDate()}:${name}`;
 }
@@ -18,7 +21,9 @@ export async function showGreeting() {
   try {
     const d = new Date();
     // mỗi khung giờ chỉ hiện một lần (ở lần mở app đầu tiên trong khung giờ đó)
+    if (S.me?.greetOff) return;
     const slot = slotNow(d);
+    if (!slot) return;
     try { if (localStorage.getItem(SLOT_KEY) === slot) return; } catch { /* bỏ qua */ }
     let last = 0;
     try { last = Number(localStorage.getItem(LAST_KEY)) || 0; } catch { /* bỏ qua */ }
@@ -43,10 +48,15 @@ export async function showGreeting() {
         <button type="button" class="greet-x" data-close aria-label="${esc(t('gr.close'))}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
       <div class="greet-body">
         <div class="greet-text">${esc(g.text)}</div>
-        <button type="button" class="btn primary" data-close>${esc(t('gr.go'))}</button></div></div>`, { onClose: () => { document.removeEventListener('visibilitychange', onHide); report(how || 'outside'); } });
+        <button type="button" class="btn primary" data-close>${esc(t('gr.go'))}</button>
+        <button type="button" class="link-btn greet-off" data-greet-off>${esc(t('gr.off'))}</button></div></div>`, { onClose: () => { document.removeEventListener('visibilitychange', onHide); report(how || 'outside'); } });
     $('.modal', m).classList.add('greet-modal');
     $('.greet-x', m).onclick = () => { how = 'x'; closeModal(); };
     $('.greet-body [data-close]', m).onclick = () => { how = 'button'; closeModal(); };
+    $('[data-greet-off]', m).onclick = async () => {
+      how = 'off'; closeModal();
+      try { S.me = (await api('PATCH', '/me', { greetOff: true })).user; toast(t('gr.offDone')); } catch (er) { fail(er); }
+    };
   } catch { /* bỏ qua */ }
 }
 
@@ -60,7 +70,7 @@ export async function adminGreetings(body) {
   const pct = (n, d) => (d ? `${Math.round((n / d) * 100)}%` : '—');
   const sec = (ms) => (ms == null ? '—' : `${(ms / 1000).toFixed(1).replace('.', ',')} giây`);
   const st = r.stats || { shown: 0, closed: 0, read: 0, skipped: 0, users: 0, how: {} };
-  const HOW = { button: 'Bấm "Vào chat"', x: 'Bấm nút X', outside: 'Chạm ra ngoài', left: 'Rời app khi đang mở' };
+  const HOW = { button: 'Bấm "Vào chat"', x: 'Bấm nút X', outside: 'Chạm ra ngoài', left: 'Rời app khi đang mở', off: 'Tắt lời chào' };
   const statLine = (s) => (s.shown ? `Hiện ${s.shown} lần · đọc ${pct(s.read, s.closed)} · lướt qua ${pct(s.skipped, s.closed)} · thời gian mở (trung vị) ${sec(s.medianMs)}` : 'Chưa hiện lần nào trong 30 ngày');
   body.innerHTML = `<section class="card col"><div class="row between"><b>Người dùng có đọc lời chào không? (30 ngày gần nhất)</b></div>
       ${st.shown ? `<div class="stat-row c3">
@@ -82,7 +92,7 @@ export async function adminGreetings(body) {
       <div class="row" style="gap:10px;flex-wrap:wrap"><label class="btn" style="max-width:100%">Thêm ảnh<input id="gri-file" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden></label><span class="tiny muted" style="min-width:0">PNG, JPG hoặc WebP, chọn được nhiều ảnh</span></div></section>
     <section class="card col" style="gap:0">${r.greetings.map((g) => `<div class="row" style="min-height:64px;border-top:1px solid var(--line);padding:8px 0;gap:10px">
         <div class="grow" style="min-width:0"><div style="font-weight:600;overflow-wrap:anywhere">${esc(g.text)}</div>
-          <div class="tiny muted">${OCC[g.occasion]} · ${g.langs}/6 ngôn ngữ</div>
+          <div class="tiny muted">${OCC_ALL[g.occasion]} · ${g.langs}/6 ngôn ngữ</div>
           <div class="tiny muted">${statLine(g.stats || { shown: 0 })}</div></div>
         <button class="btn sm" data-act="gr-toggle" data-id="${g.id}" data-on="${g.active ? 1 : 0}">${g.active ? 'Đang bật' : 'Đang tắt'}</button>
         <button class="btn sm" data-act="gr-edit" data-id="${g.id}" data-json="${esc(JSON.stringify(g))}">Sửa</button>
@@ -106,7 +116,7 @@ const selOpts = (map, cur) => Object.entries(map).map(([k, v]) => `<option value
 actions['gr-edit'] = (el, pre) => {
   const g = pre || (el?.dataset.json ? JSON.parse(el.dataset.json) : { occasion: 'any', text: '' });
   const m = openModal(`<form id="grf" class="col"><h2>${g.id ? 'Sửa lời chào' : 'Thêm lời chào'}</h2>
-    <div class="field"><label for="gr-occ">Dịp</label><select class="input" id="gr-occ">${selOpts(OCC, g.occasion)}</select></div>
+    <div class="field"><label for="gr-occ">Dịp</label><select class="input" id="gr-occ">${selOpts(g.occasion === 'afternoon' ? OCC_ALL : OCC, g.occasion)}</select></div>
     <div class="field"><label for="gr-text">Lời chào (viết bằng ngôn ngữ nào cũng được, app tự dịch sang 6 ngôn ngữ)</label><textarea class="input" id="gr-text" rows="4" maxlength="400">${esc(g.text)}</textarea></div>
     <div id="gr-err" class="small" style="color:var(--danger);font-weight:600" role="alert"></div>
     <div class="btns"><button type="button" class="btn" data-close>Hủy</button><button class="btn primary">Lưu</button></div></form>`);

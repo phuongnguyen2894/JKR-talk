@@ -1,5 +1,5 @@
 // Thẻ của game Cây Tình Yêu LingOrm: khung thẻ theo hạng, album, chi tiết, tặng thẻ, popup nhận thẻ, kho thẻ (Admin).
-import { $, $$, esc, api, toast, fail, S, openModal, closeModal, avatar, imageToDataUrl } from './core.js';
+import { $, $$, esc, api, toast, fail, S, openModal, closeModal, avatar, imageToDataUrl, confirmBox } from './core.js';
 import { t, fmtNum } from './i18n.js';
 
 const RANKS = ['SSS', 'SS', 'S', 'A'];
@@ -207,8 +207,14 @@ function editCard(c, box) {
     <div class="field"><label for="tce-t">Tên thẻ (không bắt buộc)</label><input class="input" id="tce-t" maxlength="40" value="${esc(v.title || '')}"></div>
     <div class="field"><label for="tce-y">Vị trí ảnh theo chiều dọc (kéo để chọn vùng hiện trên thẻ)</label><input id="tce-y" type="range" min="0" max="100" value="${v.posY}"></div>
     ${c.id ? `<label class="row" style="gap:8px"><input type="checkbox" id="tce-a" ${v.active ? 'checked' : ''}> Đang bật (tắt thì thẻ không rơi nữa, người đã có vẫn giữ)</label>` : ''}
-    <div class="btns"><button type="button" class="btn" data-close>Hủy</button><button class="btn primary">Lưu</button></div></form>`);
+    <div class="btns">${c.id ? '<button type="button" class="btn danger" id="tce-del" style="margin-right:auto">Xóa thẻ</button>' : ''}<button type="button" class="btn" data-close>Hủy</button><button class="btn primary">Lưu</button></div></form>`);
   $('[data-close]', m).onclick = closeModal;
+  if (c.id) $('#tce-del', m).onclick = async () => {
+    closeModal();
+    const who = c.owners ? `${c.owners} người đang có thẻ này sẽ mất thẻ khỏi album.` : 'Chưa ai có thẻ này.';
+    if (!(await confirmBox('Xóa hẳn thẻ này?', `${who} Không hoàn tác được. Nếu chỉ muốn thẻ không rơi nữa, hãy tắt thẻ thay vì xóa.`, 'Xóa thẻ', true))) return editCard(c, box);
+    try { await api('DELETE', `/admin/cards/${c.id}`); toast('Đã xóa thẻ'); renderAlbum(box).catch(fail); } catch (er) { fail(er); }
+  };
   const prev = () => { $('#tce-sm', m).innerHTML = cardHtml(v); $('#tce-lg', m).innerHTML = cardHtml(v, { size: 'lg' }); };
   $('#tce-r', m).onchange = (e) => { v.rarity = e.target.value; prev(); };
   $('#tce-y', m).oninput = (e) => { v.posY = Number(e.target.value); prev(); };

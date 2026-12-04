@@ -138,6 +138,7 @@ export function selfUser(u) {
     shareLocation: !!u.share_location,
     newsPush: !!u.news_push,
     hideSuggestions: !!u.hide_suggestions,
+    greetOff: !!u.greet_off,
     coins: u.coins || 0,
     balance: Math.max(0, (u.coins || 0) - (u.coins_spent || 0) + (u.game_net || 0)),
     homeChangedAt: u.home_changed_at,

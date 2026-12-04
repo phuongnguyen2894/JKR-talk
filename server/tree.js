@@ -1,6 +1,6 @@
 // Game "Cây Tình Yêu LingOrm": mỗi người một cây riêng, nuôi bằng nút Thả tim, mỗi ngày 1 lần (ngày theo giờ Việt Nam).
 // Tổng số tim quyết định giai đoạn cây; đủ tim thì cây lớn vào NGÀY HÔM SAU (tim của hôm nay chưa tính vào hình cây).
-// Không chậu, không quả, không sưu tập, không thưởng xu. Bản thử nghiệm: chỉ Admin hệ thống thấy và chơi được.
+// Không chậu, không quả, không sưu tập, không thưởng xu. Mở cho mọi người dùng.
 import { db, now } from './db.js';
 import { HttpError, forbidden, isSystemAdmin } from './lib.js';
 import { dayOf } from './stats.js';
@@ -14,7 +14,7 @@ db.exec(`CREATE TABLE IF NOT EXISTS love_tree (
   best_streak INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`);
 try { db.exec('ALTER TABLE love_tree ADD COLUMN seen_stage INTEGER NOT NULL DEFAULT 0'); } catch { /* đã có cột */ } // giai đoạn người chơi đã thấy, để báo "cây đã lớn"
 
-export const canUseTree = (uid) => isSystemAdmin(uid); // thử nghiệm: chỉ Admin
+export const canUseTree = (_uid) => true; // đã mở cho mọi người
 // Phần mở rộng (thẻ) gắn vào: mỗi hàm (uid, tree) có thể thêm trường vào tree và trả về dữ liệu kèm theo phản hồi
 export const treeHooks = { view: [], heart: [] };
 const runHooks = (name, uid, tree) => Object.assign({}, ...treeHooks[name].map((h) => h(uid, tree) || {}));
@@ -80,7 +80,7 @@ export function testTree(uid, action, stage, t = now()) {
 }
 
 export function mountTree(api, wrap) {
-  api.get('/tree/access', wrap((req, res) => res.json({ open: canUseTree(req.user.id), beta: true })));
+  api.get('/tree/access', wrap((req, res) => res.json({ open: canUseTree(req.user.id), beta: false })));
   api.use('/tree', (req, _res, next) => { if (!canUseTree(req.user.id)) throw forbidden('Game Cây Tình Yêu LingOrm chưa mở cho bạn'); next(); });
   api.get('/tree', wrap((req, res) => { const tree = viewTree(req.user.id); res.json({ tree, ...runHooks('view', req.user.id, tree) }); }));
   api.post('/tree/heart', wrap((req, res) => { const tree = heartTree(req.user.id); res.json({ tree, ...runHooks('heart', req.user.id, tree) }); }));

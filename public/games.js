@@ -9,7 +9,7 @@ export const GAMES = [
 // Nuôi thú: chỉ hiện khi được mở cho người dùng (lúc thử nghiệm chỉ Admin thấy)
 const PETS = { id: 'pets', name: 'gm.pets', hash: '#/pets', icon: 'star', color: 'linear-gradient(135deg,#0E7490,#22C55E)',
   desc: 'gm.petsDesc' };
-// Cây Tình Yêu: thử nghiệm, chỉ Admin thấy
+// Cây Tình Yêu: mở cho mọi người
 const TREE = { id: 'tree', name: 'gm.tree', hash: '#/tree', icon: 'heart', color: 'linear-gradient(135deg,#7C3AED,#EC4899)',
   desc: 'gm.treeDesc' };
 const tx = (s) => (s.startsWith('gm.') ? t(s) : s);

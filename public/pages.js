@@ -276,6 +276,7 @@ export async function renderSettings(view) {
       <label class="check"><input type="checkbox" id="sl" ${u.shareLocation ? 'checked' : ''}> ${t('set.shareLoc')}</label>
       <label class="check"><input type="checkbox" id="np" ${u.newsPush ? 'checked' : ''}> ${t('set.newsPush')}</label>
       <label class="check"><input type="checkbox" id="hs" ${u.hideSuggestions ? 'checked' : ''}> ${t('set.hideSug')}</label>
+      <label class="check"><input type="checkbox" id="gro" ${u.greetOff ? '' : 'checked'}> ${t('set.greetOn')}</label>
       <button class="btn" id="savepriv">${t('set.savePriv')}</button></section>
     ${S.me.role === 'admin' ? `<section class="card col" id="sharesec"><div class="h2" style="margin:0">${t('sh.title')}</div><p class="small muted" style="margin:0">${t('sh.shareIntro')}</p><div id="shareslot"></div></section>` : ''}
     <section class="card col"><div class="h2" style="margin:0">${t('set.account')}</div>
@@ -311,7 +312,7 @@ export async function renderSettings(view) {
       toast(tr('pg.pwChanged'));
     } catch (er) { fail(er); }
   };
-  $('#savepriv').onclick = () => save({ friendPolicy: $('#fp').value, showOnline: $('#so').checked, shareLocation: $('#sl').checked, newsPush: $('#np').checked, hideSuggestions: $('#hs').checked });
+  $('#savepriv').onclick = () => save({ friendPolicy: $('#fp').value, showOnline: $('#so').checked, shareLocation: $('#sl').checked, newsPush: $('#np').checked, hideSuggestions: $('#hs').checked, greetOff: !$('#gro').checked });
   const pickHome = () => {
     const cc = $('#hc') ? $('#hc').value : 'VN';
     const subs = cc === 'VN' ? [] : (myCountries.find((c) => c.code === cc)?.subdivisions || []);

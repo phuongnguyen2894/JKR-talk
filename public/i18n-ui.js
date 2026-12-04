@@ -869,5 +869,8 @@ export const UI = {
   "in.skip": ["Bỏ qua", "Skip", "ข้าม", "跳过", "Omitir", "Pular"],
   "gr.go": ["Vào chat", "Open chat", "เข้าแชท", "进入聊天", "Ir al chat", "Ir para o chat"],
   "gr.close": ["Đóng", "Close", "ปิด", "关闭", "Cerrar", "Fechar"],
+  "gr.off": ["Không hiện lời chào nữa", "Don't show greetings again", "ไม่ต้องแสดงคำทักทายอีก", "不再显示问候", "No volver a mostrar saludos", "Não mostrar mais saudações"],
+  "gr.offDone": ["Đã tắt lời chào. Bật lại trong Cài đặt", "Greetings turned off. Turn them back on in Settings", "ปิดคำทักทายแล้ว เปิดอีกครั้งได้ในการตั้งค่า", "已关闭问候，可在设置中重新开启", "Saludos desactivados. Actívalos de nuevo en Ajustes", "Saudações desativadas. Ative de novo nas Configurações"],
+  "set.greetOn": ["Hiện lời chào khi mở app", "Show a greeting when I open the app", "แสดงคำทักทายเมื่อเปิดแอป", "打开应用时显示问候", "Mostrar un saludo al abrir la app", "Mostrar uma saudação ao abrir o app"],
   "in.sent": ["Đã gửi lời giới thiệu 💜", "Intro posted 💜", "ส่งคำแนะนำตัวแล้ว 💜", "自我介绍已发送 💜", "Presentación publicada 💜", "Apresentação publicada 💜"],
 };

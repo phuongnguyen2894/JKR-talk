@@ -71,7 +71,7 @@ function stagesHtml(tr) {
 const tabsHtml = (tab) => `<div class="lt-tabs" role="tablist" aria-label="${esc(t('lt.title'))}">
     <a role="tab" href="#/tree" aria-selected="${tab === 'tree'}">${t('cd.tabTree')}</a>
     <a role="tab" href="#/tree/album" aria-selected="${tab === 'album'}">${t('cd.tabAlbum')}</a></div>`;
-const headHtml = () => `<div class="row between wrap"><h1 style="margin:0">${t('lt.title')} <span class="game-badge" style="background:#FEF3C7;color:#92400E">${t('gm.beta')}</span></h1>
+const headHtml = () => `<div class="row between wrap"><h1 style="margin:0">${t('lt.title')}</h1>
       <a class="btn sm" href="#/games">${t('lt.back')}</a></div>`;
 function draw(view, grew = false) {
   view.innerHTML = `<div class="page"><div class="page-inner">
