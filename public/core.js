@@ -41,6 +41,19 @@ function checkVersion(v) {
   document.body.appendChild(bar);
   document.getElementById('updbtn').onclick = freshReload;
 }
+// Quay lại app từ nền (iOS/Android giữ nguyên trang cũ khi chỉ chuyển app) mà máy chủ đã có bản mới: tự tải lại bản mới.
+// Không tự tải khi đang mở hộp thoại hay đang gõ dở (khi đó vẫn hiện thanh "Có bản mới" để người dùng tự bấm).
+const typingDraft = () => [...document.querySelectorAll('textarea, [contenteditable="true"]')].some((el) => (el.value ?? el.textContent ?? '').trim() && el.offsetParent);
+fetch('/api/version', { cache: 'no-store' }).then((r) => r.json()).then(({ v }) => { if (seenVersion === null && v) seenVersion = v; }).catch(() => {});
+document.addEventListener('visibilitychange', async () => {
+  if (document.hidden || seenVersion === null) return;
+  try {
+    const { v } = await (await fetch('/api/version', { cache: 'no-store' })).json();
+    if (!v || v === seenVersion) return;
+    if (document.getElementById('modal') || typingDraft()) return checkVersion(v);
+    freshReload();
+  } catch { /* mất mạng: bỏ qua */ }
+});
 export async function api(method, url, body) {
   const res = await fetch('/api' + url, {
     method,

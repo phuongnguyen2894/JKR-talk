@@ -387,6 +387,11 @@ CREATE TABLE IF NOT EXISTS stat_hours (
   PRIMARY KEY (day, hour, kind, actor)
 );
 CREATE TABLE IF NOT EXISTS visitor_links (vid TEXT PRIMARY KEY, user_id INTEGER NOT NULL, linked_at INTEGER NOT NULL);
+-- Người chơi game theo ngày (giờ Bangkok): opened = có mở game, acted = có làm hành động chính (Cây Tình Yêu: thả tim)
+CREATE TABLE IF NOT EXISTS game_days (
+  game TEXT NOT NULL, day TEXT NOT NULL, user_id INTEGER NOT NULL, opens INTEGER NOT NULL DEFAULT 0, acted INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (game, day, user_id)
+);
 `);
 const hasTable = (n) => !!db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(n);
 if (hasTable('daily_users')) {

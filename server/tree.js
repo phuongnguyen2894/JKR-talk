@@ -21,6 +21,24 @@ const runHooks = (name, uid, tree) => Object.assign({}, ...treeHooks[name].map((
 export const stageOf = (hearts) => TREE_AT.reduce((s, need, i) => (hearts >= need ? i : s), 0);
 const prevDay = (day) => dayOf(Date.parse(`${day}T12:00:00+07:00`) - 86400_000);
 
+// Ghi người chơi theo ngày cho thống kê DAU của game
+export function logGameDay(game, uid, acted = false, t = now()) {
+  db.prepare('INSERT INTO game_days (game, day, user_id, opens, acted) VALUES (?, ?, ?, ?, ?) ON CONFLICT(game, day, user_id) DO UPDATE SET opens = opens + excluded.opens, acted = MAX(acted, excluded.acted)')
+    .run(game, dayOf(t), uid, acted ? 0 : 1, acted ? 1 : 0);
+}
+// Lần đầu có bảng: dựng lại số liệu cũ (ước tính) từ love_tree: ngày mở đầu tiên, ngày thả tim gần nhất, và hôm trước đó nếu chuỗi >= 2
+if (!db.prepare("SELECT 1 FROM game_days WHERE game = 'tree' LIMIT 1").get()) {
+  const ins = db.prepare("INSERT INTO game_days (game, day, user_id, opens, acted) VALUES ('tree', ?, ?, 1, ?) ON CONFLICT(game, day, user_id) DO UPDATE SET acted = MAX(acted, excluded.acted)");
+  for (const r of db.prepare('SELECT * FROM love_tree').all()) {
+    ins.run(dayOf(r.created_at), r.user_id, 0);
+    if (r.last_day) {
+      ins.run(r.last_day, r.user_id, 1);
+      let d = r.last_day;
+      for (let i = 1; i < r.streak; i++) { d = prevDay(d); ins.run(d, r.user_id, 1); }
+    }
+  }
+}
+
 function treeOf(uid) {
   let r = db.prepare('SELECT * FROM love_tree WHERE user_id = ?').get(uid);
   if (!r) {
@@ -82,8 +100,8 @@ export function testTree(uid, action, stage, t = now()) {
 export function mountTree(api, wrap) {
   api.get('/tree/access', wrap((req, res) => res.json({ open: canUseTree(req.user.id), beta: false })));
   api.use('/tree', (req, _res, next) => { if (!canUseTree(req.user.id)) throw forbidden('Game Cây Tình Yêu LingOrm chưa mở cho bạn'); next(); });
-  api.get('/tree', wrap((req, res) => { const tree = viewTree(req.user.id); res.json({ tree, ...runHooks('view', req.user.id, tree) }); }));
-  api.post('/tree/heart', wrap((req, res) => { const tree = heartTree(req.user.id); res.json({ tree, ...runHooks('heart', req.user.id, tree) }); }));
+  api.get('/tree', wrap((req, res) => { const tree = viewTree(req.user.id); logGameDay('tree', req.user.id); res.json({ tree, ...runHooks('view', req.user.id, tree) }); }));
+  api.post('/tree/heart', wrap((req, res) => { const tree = heartTree(req.user.id); logGameDay('tree', req.user.id, true); res.json({ tree, ...runHooks('heart', req.user.id, tree) }); }));
   api.post('/tree/test', wrap((req, res) => {
     if (!isSystemAdmin(req.user.id)) throw forbidden();
     const tree = testTree(req.user.id, String(req.body?.action || ''), req.body?.stage);

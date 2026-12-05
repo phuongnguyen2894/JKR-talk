@@ -170,6 +170,21 @@ export async function renderStats(body, d = days) {
         ${[...cv.series].reverse().filter((x) => x.guests).map((x) => `<div class="stat-row" role="row"><span role="cell">${dm(x.day)}</span><b role="cell">${fmt(x.guests)}</b><span role="cell">${fmt(x.registered)}</span><span role="cell">${fpct(x.rate)}</span></div>`).join('') || '<p class="small muted" style="margin:0">Chưa có dữ liệu.</p>'}
       </div></details>
       <p class="tiny muted" style="margin:0">Tính theo người: một người dùng nhiều trình duyệt (ví dụ Safari và app trên màn hình chính iPhone) chỉ tính một lần khi đã đăng nhập. Khách được tính vào ngày đầu tiên vào app; "đăng ký" là tạo tài khoản từ ngày đó trở đi, kể cả những ngày sau. Khách chưa đăng ký mà dùng nhiều trình duyệt có thể bị đếm nhiều lần.</p></section>` : '';
+  const gt = raw.games?.tree;
+  const treeBlock = gt ? `<section class="card col"><div class="h2" style="margin:0">Game Cây Tình Yêu</div>
+      <div class="stat-grid">
+        ${tile(fmt(gt.summary.openedToday), 'Mở game hôm nay (DAU)', `hôm qua ${fmt(gt.summary.openedYesterday)}`)}
+        ${tile(fmt(gt.summary.actedToday), 'Thả tim hôm nay', `hôm qua ${fmt(gt.summary.actedYesterday)}`)}
+        ${tile(fmt(gt.summary.wau), 'Mở game trong 7 ngày')}
+        ${tile(fmt(gt.summary.mau), 'Mở game trong 30 ngày', `${fmt(gt.summary.players)} người đã từng chơi`)}
+      </div>
+      <div class="h2" style="margin:8px 0 0">Người mở game mỗi ngày</div>${bars(gt.series, 'opened', { label: 'Người mở game Cây Tình Yêu mỗi ngày' })}
+      <div class="h2" style="margin:8px 0 0">Người thả tim mỗi ngày</div>${bars(gt.series, 'acted', { label: 'Người thả tim mỗi ngày' })}
+      <details><summary class="small">Số liệu theo ngày</summary><div class="stat-table" role="table" aria-label="Cây Tình Yêu theo ngày">
+        <div class="stat-row head" role="row"><span role="columnheader">Ngày</span><span role="columnheader">Mở game</span><span role="columnheader">Thả tim</span><span role="columnheader">Lượt mở</span></div>
+        ${[...gt.series].reverse().filter((x) => x.opened || x.acted).map((x) => `<div class="stat-row" role="row"><span role="cell">${dm(x.day)}</span><b role="cell">${fmt(x.opened)}</b><span role="cell">${fmt(x.acted)}</span><span role="cell">${fmt(x.opens)}</span></div>`).join('') || '<p class="small muted" style="margin:0">Chưa có dữ liệu.</p>'}
+      </div></details>
+      <p class="tiny muted" style="margin:0">Tính theo người, ngày theo giờ Bangkok (GMT+7). "Mở game" = có vào trang Cây Tình Yêu trong ngày; "Thả tim" = có thả tim trong ngày. Ghi chính xác từ 5/12/2026; số liệu trước đó dựng lại từ dữ liệu cây nên chỉ là ước tính.</p></section>` : '';
   const rt = raw.retention;
   const rp = (v, cnt) => (v == null ? '<span class="muted">—</span>' : `${fpct(v)}${cnt != null ? ` <span class="tiny muted">(${cnt})</span>` : ''}`);
   const retBlock = rt ? `<section class="card col"><div class="h2" style="margin:0">Tỉ lệ quay lại sau khi tạo tài khoản</div>
@@ -184,7 +199,7 @@ export async function renderStats(body, d = days) {
         ${rt.cohorts.map((c) => `<div class="stat-row d5" role="row"><span role="cell">${dm(c.day)}</span><b role="cell">${fmt(c.accounts)}</b><span role="cell">${rp(c.d1)}</span><span role="cell">${rp(c.w7)}</span><span role="cell">${rp(c.w30)}</span></div>`).join('') || '<p class="small muted" style="margin:0">Chưa có tài khoản mới trong khoảng này.</p>'}
       </div>
       <p class="tiny muted" style="margin:0">Tính các tài khoản tạo trong ${days} ngày qua (từ ${esc(dm(rt.since))}). "Quay lại" = có mở app vào một ngày sau ngày tạo tài khoản (giờ Việt Nam). D1 là đúng ngày hôm sau; "7 ngày" và "30 ngày" là có quay lại ít nhất một lần trong khoảng đó. Dấu — là chưa đủ ngày để tính.</p></section>` : '';
-  body.innerHTML = `${liveBlock}${signupBlock}${mapBlock(wm, jc)}${convBlock}${retBlock}${comparison}
+  body.innerHTML = `${liveBlock}${signupBlock}${mapBlock(wm, jc)}${convBlock}${retBlock}${treeBlock}${comparison}
     <div class="pillnav" role="group" aria-label="Xem số liệu của">${Object.entries(SEG_NAMES).map(([k, n]) => `<button data-seg="${k}" aria-pressed="${seg === k}">${n}</button>`).join('')}</div>
     <div class="pillnav" role="group" aria-label="Khoảng thời gian">${[7, 30, 90].map((n) => `<button data-sd="${n}" aria-pressed="${days === n}">${n} ngày</button>`).join('')}</div>
     <div class="stat-grid">

@@ -212,8 +212,25 @@ export function statsReport(days = 30) {
     summary: { ...conv, rate: convRate(conv), today: convBy[today] ? convRate(convBy[today]) : 0, todayGuests: convBy[today]?.guests || 0, todayRegistered: convBy[today]?.registered || 0 },
     series: list.map((d) => ({ day: d, guests: convBy[d]?.guests || 0, registered: convBy[d]?.registered || 0, loggedIn: convBy[d]?.loggedIn || 0, rate: convBy[d] ? convRate(convBy[d]) : 0 })),
   };
+  // Game Cây Tình Yêu: số người mở game và số người thả tim mỗi ngày
+  const gRows = db.prepare("SELECT day, COUNT(*) opened, SUM(acted > 0) acted, SUM(opens) opens FROM game_days WHERE game = 'tree' AND day >= ? GROUP BY day").all(from);
+  const gBy = Object.fromEntries(gRows.map((r) => [r.day, r]));
+  const gWin = (n) => db.prepare("SELECT COUNT(DISTINCT user_id) c FROM game_days WHERE game = 'tree' AND day >= ?").get(dayOf(Date.now() - (n - 1) * 86400_000)).c;
+  const treeSeries = list.map((d) => ({ day: d, opened: gBy[d]?.opened || 0, acted: gBy[d]?.acted || 0, opens: gBy[d]?.opens || 0 }));
+  const games = {
+    tree: {
+      since: db.prepare("SELECT MIN(day) d FROM game_days WHERE game = 'tree'").get().d || null,
+      summary: {
+        openedToday: treeSeries.at(-1).opened, actedToday: treeSeries.at(-1).acted,
+        openedYesterday: treeSeries.at(-2)?.opened || 0, actedYesterday: treeSeries.at(-2)?.acted || 0,
+        wau: gWin(7), mau: gWin(30),
+        players: db.prepare('SELECT COUNT(*) c FROM love_tree').get().c,
+      },
+      series: treeSeries,
+    },
+  };
   return {
-    days, from, today: list[list.length - 1], totalUsers, trackedSince, segments, signups: signupStats, retention, conversion,
+    days, from, today: list[list.length - 1], totalUsers, trackedSince, segments, signups: signupStats, retention, conversion, games,
     // giữ các trường cũ (số liệu tổng hợp) để bản giao diện cũ đang mở chưa tải lại vẫn hiển thị được
     ...segments.all, summary: { ...segments.all.summary, totalUsers, trackedSince },
   };
@@ -221,6 +238,6 @@ export function statsReport(days = 30) {
 
 export function purgeStats() {
   const cut = dayOf(Date.now() - KEEP_DAYS * 86400_000);
-  for (const t of ['stat_actors', 'stat_pages', 'stat_hours']) db.prepare(`DELETE FROM ${t} WHERE day < ?`).run(cut);
+  for (const t of ['stat_actors', 'stat_pages', 'stat_hours', 'game_days']) db.prepare(`DELETE FROM ${t} WHERE day < ?`).run(cut);
   db.prepare('DELETE FROM visitor_links WHERE linked_at < ?').run(Date.now() - KEEP_DAYS * 86400_000);
 }

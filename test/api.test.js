@@ -3340,6 +3340,12 @@ test('Cây Tình Yêu: mở cho mọi người, thả tim mỗi ngày 1 lần, �
   assert.equal(r1.canHeart, false);
   assert.equal(r1.streak, 1);
   assert.equal((await call('POST', '/tree/heart', {}, adm.token)).status, 409, 'một ngày chỉ thả tim 1 lần');
+  // thống kê DAU của game: u chỉ mở, admin mở và thả tim
+  const gs = (await call('GET', '/admin/stats', null, adm.token)).data.games.tree;
+  assert.ok(gs.summary.openedToday >= 2, 'hai người đã mở game hôm nay');
+  assert.equal(gs.summary.actedToday, 1, 'một người đã thả tim hôm nay');
+  assert.equal(gs.series.at(-1).acted, 1);
+  assert.equal(db.prepare("SELECT opens FROM game_days WHERE game = 'tree' AND user_id = ?").get(u.id).opens, 1);
   const uid = adm.user.id, day = 86400_000, t0 = Date.now();
   // hôm sau mở game: cây đã lớn và được báo một lần
   const v1 = viewTree(uid, t0 + day);

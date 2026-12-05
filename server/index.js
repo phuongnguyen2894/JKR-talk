@@ -49,6 +49,7 @@ app.get('/healthz', (_req, res) => {
 // phiên bản đang chạy: máy khách so sánh để nhắc tải lại khi có bản mới
 const APP_VERSION = String(Date.now());
 app.use('/api', (_req, res, next) => { res.setHeader('X-App-Version', APP_VERSION); next(); });
+app.get('/api/version', (_req, res) => { res.setHeader('Cache-Control', 'no-store'); res.json({ v: APP_VERSION }); }); // app hỏi khi quay lại từ nền
 app.use('/api', api);
 
 // ---- link chia sẻ chủ đề: /t/:id → trang nhỏ có thẻ xem trước (Facebook, Messenger, Zalo…) rồi chuyển vào app ----
