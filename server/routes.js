@@ -891,6 +891,7 @@ function groupDto(g, uid, member) {
   return dto;
 }
 
+const PLACE_TYPES = ['global', 'continent', 'country', 'region', 'province'];
 api.get(
   '/groups/mine',
   wrap((req, res) => {
@@ -912,6 +913,11 @@ api.get(
       if (g.type === 'dm' && isBlockedEither(req.user.id, dto.peer.id)) continue;
       dto.unread = Math.min(r.unread, 99);
       dto.lastId = r.last_id || 0;
+      // nhóm theo nơi chốn: hiện như một đoạn chat (tin mới nhất, số người)
+      if (PLACE_TYPES.includes(g.type)) {
+        dto.lastMsg = lastMsgOf(g.id, req.user.id);
+        dto.memberCount = db.prepare('SELECT COUNT(*) c FROM members WHERE group_id = ?').get(g.id).c;
+      }
       out.push(dto);
     }
     out.sort((a, b) => order[a.type] - order[b.type] || a.name.localeCompare(b.name, 'vi'));

@@ -872,3 +872,32 @@ input.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2
 .tc-lg .tc-back-name { font-size: 13px; }
 .tc-of { font-size: .6em; font-weight: 700; opacity: .6; }
 .greet-off { align-self: center; font-size: 13px; color: var(--muted); min-height: 36px; }
+
+/* Nhóm theo nơi chốn: danh sách đoạn chat */
+.mob-sub { display: none; margin: 2px 8px 6px; font-size: 14px; color: var(--muted); }
+.gc-list { display: flex; flex-direction: column; margin: 0 -4px 4px; }
+.gc-row { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 10px; color: inherit; text-decoration: none; min-height: 52px; }
+.gc-row:hover, .gc-row[aria-current="page"] { background: var(--soft); }
+.gc-av { flex: 0 0 40px; width: 40px; height: 40px; border-radius: 50%; background: var(--soft); color: var(--accent); display: flex; align-items: center; justify-content: center; }
+.gc-row:hover .gc-av, .gc-row[aria-current="page"] .gc-av { background: var(--surface); }
+.gc-av svg { flex: none; }
+.gc-mid { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.gc-top, .gc-bot { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.gc-bot { align-items: center; }
+.gc-name { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.gc-ppl { font-size: 12px; color: var(--muted); white-space: nowrap; flex: none; }
+.gc-time { margin-left: auto; font-size: 12px; color: var(--muted); white-space: nowrap; flex: none; }
+.gc-last { flex: 1; min-width: 0; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gc-last b { font-weight: 600; }
+.gc-hi { color: var(--accent); font-weight: 500; }
+.gc-row.unread .gc-name { font-weight: 700; }
+.gc-row.unread .gc-last { color: var(--text); }
+.gc-row.unread .gc-time { color: var(--accent); font-weight: 600; }
+@media (max-width: 899px) {
+  .mob-sub { display: block; }
+  .gc-row { gap: 12px; padding: 9px 8px; min-height: 64px; }
+  .gc-av { flex-basis: 52px; width: 52px; height: 52px; }
+  .gc-av svg { width: 26px; height: 26px; }
+  .gc-name { font-size: 16px; }
+  .gc-last { font-size: 14px; }
+}

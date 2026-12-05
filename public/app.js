@@ -51,16 +51,21 @@ function renderSide() {
   const item = (g) => `<a class="nav-item" href="#/chat/${g.id}" ${g.id === activeId ? 'aria-current="page"' : ''}>
     ${g.type === 'dm' ? avatar(g.peer, '" style="width:20px;height:20px;font-size:11px') : icon(GROUP_ICON[g.type])}
     <span class="name">${esc(g.name)}${g.muted ? ` <span class="tiny muted">${t('nav.muted')}</span>` : ''}</span>${g.unread ? `<span class="badge" aria-label="${t('nav.unread', { n: g.unread })}">${cap(g.unread)}</span>` : ''}</a>`;
+  // nhóm theo nơi chốn: một danh sách đoạn chat (biểu tượng chat, số người, tin mới nhất, giờ, số tin chưa đọc)
+  const hm = (at) => { const d = new Date(at), n = new Date(); return d.toDateString() === n.toDateString() ? d.toLocaleTimeString(getLang(), { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString(getLang(), { day: '2-digit', month: '2-digit' }); };
+  const chatRow = (g) => `<a class="gc-row${g.unread ? ' unread' : ''}" href="#/chat/${g.id}" ${g.id === activeId ? 'aria-current="page"' : ''}>
+    <span class="gc-av" aria-hidden="true">${icon('chats', 22)}</span>
+    <span class="gc-mid"><span class="gc-top"><span class="gc-name">${esc(g.name)}</span>${g.memberCount != null ? `<span class="gc-ppl">${t('nav.people', { n: Number(g.memberCount).toLocaleString(getLang()) })}</span>` : ''}${g.muted ? `<span class="gc-ppl">${t('nav.muted')}</span>` : ''}${g.lastMsg ? `<span class="gc-time">${hm(g.lastMsg.at)}</span>` : ''}</span>
+    <span class="gc-bot">${g.lastMsg ? `<span class="gc-last"><b>${esc(g.lastMsg.user)}:</b> ${esc(g.lastMsg.text)}</span>` : `<span class="gc-last gc-hi">${t('nav.sayHi')}</span>`}${g.unread ? `<span class="badge" aria-label="${t('nav.unread', { n: g.unread })}">${cap(g.unread)}</span>` : ''}</span></span></a>`;
+  const placeChats = S.groups.filter((g) => ['global', 'continent', 'country', 'region', 'province'].includes(g.type)).map(chatRow).join('');
   const tg = S.groups.find((g) => g.type === 'trend');
   const sec = (title, type) => {
     const list = S.groups.filter((g) => g.type === type);
     return list.length ? `<div class="sec">${title}</div>${list.map(item).join('')}` : '';
   };
   const nav = (hash, name, label, ic, badge) => `<a class="nav-item" href="${hash}" ${r.name === name ? 'aria-current="page"' : ''}>${icon(ic)}<span class="name">${label}</span>${badge ? `<span class="badge">${cap(badge)}</span>` : ''}</a>`;
-  side.innerHTML = `<div class="brand"><span class="logo">JK</span>JKR talks</div><h1 class="mob-title">${t('nav.yourGroups')}</h1>${pushBannerHtml()}
-    ${S.groups.filter((g) => g.type === 'global').map(item).join('')}
-    ${sec(t('nav.continent'), 'continent')}
-    ${sec(t('nav.country'), 'country')}${sec(t('nav.region'), 'region')}${sec(t('nav.province'), 'province')}
+  side.innerHTML = `<div class="brand"><span class="logo">JK</span>JKR talks</div><h1 class="mob-title">${t('nav.groupChats')}</h1><p class="mob-sub">${t('nav.groupChatsSub')}</p>${pushBannerHtml()}
+    <div class="gc-list">${placeChats}</div>
     <div class="sec">${t('nav.topics')}</div>${topicItems(item, activeId)}
     ${nav('#/topics', 'topics', t('nav.allTopics'), 'search')}
     ${sec(t('nav.private'), 'private')}

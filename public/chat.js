@@ -535,11 +535,12 @@ export function onSocket(ev) {
     }
     const g = S.groups.find((x) => x.id === m.groupId);
     if (!g) return refreshGroups();
+    if ('lastMsg' in g) g.lastMsg = { user: m.user.displayName, text: (m.body || '').replace(/\s+/g, ' ').trim().slice(0, 90) || '📷', at: m.createdAt };
     if (!mine(m)) {
       g.unread = Math.min((g.unread || 0) + 1, 99);
       if (!mutedNow(g)) { S.hooks.toastMsg?.(g, m); }
       S.hooks.renderSide?.();
-    }
+    } else if ('lastMsg' in g) S.hooks.renderSide?.();
   } else if (ev.type === 'pin' && C && C.gid === ev.groupId) {
     C.group.pinned = ev.message;
     redrawPin();

@@ -185,21 +185,7 @@ export async function renderStats(body, d = days) {
         ${[...gt.series].reverse().filter((x) => x.opened || x.acted).map((x) => `<div class="stat-row" role="row"><span role="cell">${dm(x.day)}</span><b role="cell">${fmt(x.opened)}</b><span role="cell">${fmt(x.acted)}</span><span role="cell">${fmt(x.opens)}</span></div>`).join('') || '<p class="small muted" style="margin:0">Chưa có dữ liệu.</p>'}
       </div></details>
       <p class="tiny muted" style="margin:0">Tính theo người, ngày theo giờ Bangkok (GMT+7). "Mở game" = có vào trang Cây Tình Yêu trong ngày; "Thả tim" = có thả tim trong ngày. Ghi chính xác từ 5/12/2026; số liệu trước đó dựng lại từ dữ liệu cây nên chỉ là ước tính.</p></section>` : '';
-  const rt = raw.retention;
-  const rp = (v, cnt) => (v == null ? '<span class="muted">—</span>' : `${fpct(v)}${cnt != null ? ` <span class="tiny muted">(${cnt})</span>` : ''}`);
-  const retBlock = rt ? `<section class="card col"><div class="h2" style="margin:0">Tỉ lệ quay lại sau khi tạo tài khoản</div>
-      <div class="stat-grid">
-        ${tile(rt.summary.d1 == null ? '—' : fpct(rt.summary.d1), 'Quay lại ngay hôm sau (D1)', `trên ${fmt(rt.summary.d1n)} tài khoản`)}
-        ${tile(rt.summary.w7 == null ? '—' : fpct(rt.summary.w7), 'Quay lại trong 7 ngày đầu', `trên ${fmt(rt.summary.w7n)} tài khoản đủ 7 ngày`)}
-        ${tile(rt.summary.w30 == null ? '—' : fpct(rt.summary.w30), 'Quay lại trong 30 ngày đầu', `trên ${fmt(rt.summary.w30n)} tài khoản đủ 30 ngày`)}
-        ${tile(rt.summary.any == null ? '—' : fpct(rt.summary.any), 'Có quay lại ít nhất 1 lần', `trên ${fmt(rt.summary.anyn)} tài khoản`)}
-      </div>
-      <div class="stat-table" role="table" aria-label="Tỉ lệ quay lại theo ngày tạo tài khoản">
-        <div class="stat-row d5 head" role="row"><span role="columnheader">Ngày tạo</span><span role="columnheader">TK</span><span role="columnheader">D1</span><span role="columnheader">7 ngày</span><span role="columnheader">30 ngày</span></div>
-        ${rt.cohorts.map((c) => `<div class="stat-row d5" role="row"><span role="cell">${dm(c.day)}</span><b role="cell">${fmt(c.accounts)}</b><span role="cell">${rp(c.d1)}</span><span role="cell">${rp(c.w7)}</span><span role="cell">${rp(c.w30)}</span></div>`).join('') || '<p class="small muted" style="margin:0">Chưa có tài khoản mới trong khoảng này.</p>'}
-      </div>
-      <p class="tiny muted" style="margin:0">Tính các tài khoản tạo trong ${days} ngày qua (từ ${esc(dm(rt.since))}). "Quay lại" = có mở app vào một ngày sau ngày tạo tài khoản (giờ Việt Nam). D1 là đúng ngày hôm sau; "7 ngày" và "30 ngày" là có quay lại ít nhất một lần trong khoảng đó. Dấu — là chưa đủ ngày để tính.</p></section>` : '';
-  body.innerHTML = `${liveBlock}${signupBlock}${mapBlock(wm, jc)}${convBlock}${retBlock}${treeBlock}${comparison}
+  body.innerHTML = `${liveBlock}${signupBlock}${mapBlock(wm, jc)}${convBlock}${treeBlock}${comparison}
     <div class="pillnav" role="group" aria-label="Xem số liệu của">${Object.entries(SEG_NAMES).map(([k, n]) => `<button data-seg="${k}" aria-pressed="${seg === k}">${n}</button>`).join('')}</div>
     <div class="pillnav" role="group" aria-label="Khoảng thời gian">${[7, 30, 90].map((n) => `<button data-sd="${n}" aria-pressed="${days === n}">${n} ngày</button>`).join('')}</div>
     <div class="stat-grid">
