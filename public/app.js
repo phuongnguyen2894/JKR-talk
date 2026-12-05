@@ -64,7 +64,7 @@ function renderSide() {
     return list.length ? `<div class="sec">${title}</div>${list.map(item).join('')}` : '';
   };
   const nav = (hash, name, label, ic, badge) => `<a class="nav-item" href="${hash}" ${r.name === name ? 'aria-current="page"' : ''}>${icon(ic)}<span class="name">${label}</span>${badge ? `<span class="badge">${cap(badge)}</span>` : ''}</a>`;
-  side.innerHTML = `<div class="brand"><span class="logo">JK</span>JKR talks</div><h1 class="mob-title">${t('nav.groupChats')}</h1><p class="mob-sub">${t('nav.groupChatsSub')}</p>${pushBannerHtml()}
+  side.innerHTML = `<div class="brand"><span class="logo">JK</span>JKR talks</div><h1 class="mob-title">${t('nav.groupChats')}</h1>${pushBannerHtml()}
     <div class="gc-list">${placeChats}</div>
     <div class="sec">${t('nav.topics')}</div>${topicItems(item, activeId)}
     ${nav('#/topics', 'topics', t('nav.allTopics'), 'search')}

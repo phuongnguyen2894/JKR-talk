@@ -682,7 +682,6 @@ export const UI = {
   "lt.st.grand": ["Đại thụ", "Grand tree", "ต้นไม้ใหญ่", "参天大树", "Gran árbol", "Grande árvore"],
   "lt.st.ancient": ["Cổ thụ", "Ancient tree", "ต้นไม้โบราณ", "古树", "Árbol ancestral", "Árvore ancestral"],
   "nav.groupChats": ["Nhóm chat", "Group chats", "แชทกลุ่ม", "群聊", "Chats grupales", "Chats em grupo"],
-  "nav.groupChatsSub": ["Trò chuyện với fan LingOrm gần bạn và khắp thế giới", "Chat with LingOrm fans near you and around the world", "คุยกับแฟน LingOrm ใกล้คุณและทั่วโลก", "与你身边和世界各地的 LingOrm 粉丝聊天", "Chatea con fans de LingOrm cerca de ti y de todo el mundo", "Converse com fãs de LingOrm perto de você e do mundo todo"],
   "nav.people": ["{n} người", "{n} people", "{n} คน", "{n} 人", "{n} personas", "{n} pessoas"],
   "nav.sayHi": ["Chưa có tin nhắn. Chào mọi người nhé!", "No messages yet. Say hi!", "ยังไม่มีข้อความ ทักทายกันเลย!", "还没有消息，打个招呼吧！", "Aún no hay mensajes. ¡Saluda!", "Ainda sem mensagens. Diga oi!"],
   "nav.continent": ["Châu lục", "Continent", "ทวีป", "大洲", "Continente", "Continente"],

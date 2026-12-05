@@ -874,7 +874,6 @@ input.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2
 .greet-off { align-self: center; font-size: 13px; color: var(--muted); min-height: 36px; }
 
 /* Nhóm theo nơi chốn: danh sách đoạn chat */
-.mob-sub { display: none; margin: 2px 8px 6px; font-size: 14px; color: var(--muted); }
 .gc-list { display: flex; flex-direction: column; margin: 0 -4px 4px; }
 .gc-row { display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 10px; color: inherit; text-decoration: none; min-height: 52px; }
 .gc-row:hover, .gc-row[aria-current="page"] { background: var(--soft); }
@@ -894,7 +893,6 @@ input.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2
 .gc-row.unread .gc-last { color: var(--text); }
 .gc-row.unread .gc-time { color: var(--accent); font-weight: 600; }
 @media (max-width: 899px) {
-  .mob-sub { display: block; }
   .gc-row { gap: 12px; padding: 9px 8px; min-height: 64px; }
   .gc-av { flex-basis: 52px; width: 52px; height: 52px; }
   .gc-av svg { width: 26px; height: 26px; }
