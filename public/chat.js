@@ -809,8 +809,17 @@ actions['mod-mute'] = async (el) => {
   try { await api('POST', `/groups/${el.dataset.gid}/members/${el.dataset.id}/mute`, { minutes: Number(v.minutes), reason: v.reason }); toast(tr('ch.memberMuted')); } catch (e) { fail(e); }
 };
 actions['mod-kick'] = async (el) => {
-  const v = await ask({ title: tr('ch.removeMember'), fields: [{ name: 'reason', label: tr('ch.reason'), type: 'textarea', required: true, max: 300 }], ok: tr('news.delete'), danger: true });
-  if (!v) return;
+  // nhóm riêng: chỉ cần xác nhận, không bắt nhập lý do
+  const priv = C?.group?.type === 'private' && String(C.group.id) === String(el.dataset.gid);
+  let v;
+  if (priv) {
+    const who = C.group.members?.find((u) => String(u.id) === String(el.dataset.id))?.displayName || '';
+    if (!(await confirmBox(tr('ch.removeQ', { n: who }), '', tr('ch.removeFromGroup'), true))) return;
+    v = { reason: '' };
+  } else {
+    v = await ask({ title: tr('ch.removeMember'), fields: [{ name: 'reason', label: tr('ch.reason'), type: 'textarea', required: true, max: 300 }], ok: tr('news.delete'), danger: true });
+    if (!v) return;
+  }
   try {
     await api('POST', `/groups/${el.dataset.gid}/members/${el.dataset.id}/kick`, { reason: v.reason });
     toast(tr('ch.memberRemoved'));

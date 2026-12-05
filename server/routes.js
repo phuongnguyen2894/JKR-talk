@@ -2035,11 +2035,12 @@ api.post(
     if (uid === req.user.id || !getMember(g.id, uid)) throw bad('Thành viên không hợp lệ');
     if (isCreator(g, uid)) throw forbidden('Không thể xóa người tạo nhóm');
     if (g.type === 'private' && getMember(g.id, uid).role === 'admin' && !isCreator(g, req.user.id)) throw forbidden('Hãy gỡ quyền admin trước khi xóa');
-    const reason = str(req.body.reason, 300) || 'Vi phạm quy tắc cộng đồng';
+    const given = str(req.body.reason, 300);
+    const reason = given || (g.type === 'private' ? '' : 'Vi phạm quy tắc cộng đồng'); // nhóm riêng không cần lý do
     removeMember(g.id, uid);
     if (g.type !== 'private') db.prepare('INSERT OR IGNORE INTO bans (group_id, user_id) VALUES (?,?)').run(g.id, uid);
     log(req.user.id, 'kick', { target: uid, group: g.id, reason });
-    notify(uid, 'moderation', ['kicked', { g, r: reason }]);
+    notify(uid, 'moderation', reason ? ['kicked', { g, r: reason }] : ['kickedPriv', { g }]);
     res.json({ ok: true });
   })
 );

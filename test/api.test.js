@@ -3581,7 +3581,9 @@ test('nhóm riêng: người tạo luôn là admin, xóa được cả admin kh�
   assert.equal(info.members.find((m) => m.id === o.id).creator, true);
   assert.equal((await call('DELETE', `/private/${gid}/admins/${o.id}`, null, a.token)).status, 403, 'không gỡ quyền người tạo');
   assert.equal((await call('POST', `/groups/${gid}/members/${o.id}/kick`, { reason: 'x' }, a.token)).status, 403, 'không xóa người tạo');
-  assert.equal((await call('POST', `/groups/${gid}/members/${b.id}/kick`, { reason: 'x' }, o.token)).status, 200, 'người tạo xóa thành viên');
+  assert.equal((await call('POST', `/groups/${gid}/members/${b.id}/kick`, {}, o.token)).status, 200, 'người tạo xóa thành viên, không cần lý do');
+  const nb = (await call('GET', '/notifications', null, b.token)).data.notifications.find((n) => n.type === 'moderation');
+  assert.ok(nb && /Nhóm của tôi/.test(nb.text) && !/Lý do|Reason/.test(nb.text), nb?.text);
   assert.equal((await call('POST', `/groups/${gid}/members/${a.id}/kick`, { reason: 'x' }, o.token)).status, 200, 'người tạo xóa được cả admin');
   const { db } = await import('../server/db.js');
   assert.equal(db.prepare('SELECT COUNT(*) n FROM members WHERE group_id = ?').get(gid).n, 1);

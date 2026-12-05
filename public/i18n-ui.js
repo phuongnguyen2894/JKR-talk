@@ -183,6 +183,7 @@ export const UI = {
   "ch.muteMember": ["Tắt tiếng thành viên", "Mute member", "ปิดเสียงสมาชิก", "禁言成员", "Silenciar miembro", "Silenciar membro"],
   "ch.minutes": ["Số phút", "Minutes", "จำนวนนาที", "分钟数", "Minutos", "Minutos"],
   "ch.memberMuted": ["Đã tắt tiếng thành viên", "Member muted", "ปิดเสียงสมาชิกแล้ว", "已禁言该成员", "Miembro silenciado", "Membro silenciado"],
+  "ch.removeQ": ["Xóa {n} khỏi nhóm?", "Remove {n} from the group?", "นำ {n} ออกจากกลุ่มไหม?", "将 {n} 移出群组？", "¿Quitar a {n} del grupo?", "Remover {n} do grupo?"],
   "ch.removeMember": ["Xóa thành viên khỏi nhóm", "Remove member from group", "ลบสมาชิกออกจากกลุ่ม", "将成员移出群组", "Quitar miembro del grupo", "Remover membro do grupo"],
   "ch.memberRemoved": ["Đã xóa thành viên", "Member removed", "ลบสมาชิกแล้ว", "已移除成员", "Miembro quitado", "Membro removido"],
   "ch.aboutCountry": ["Nhóm chat cả nước, tự động có khi bạn đăng ký. Ai cũng có thể tham gia.", "Nationwide chat group, joined automatically when you sign up. Anyone can join.", "กลุ่มแชททั้งประเทศ เข้าร่วมอัตโนมัติเมื่อสมัคร ทุกคนเข้าร่วมได้", "全国聊天群，注册时自动加入。任何人都可以加入。", "Grupo de chat nacional, te unes automáticamente al registrarte. Cualquiera puede unirse.", "Grupo de conversa nacional, você entra automaticamente ao se cadastrar. Qualquer pessoa pode entrar."],
