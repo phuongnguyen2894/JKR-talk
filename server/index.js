@@ -79,7 +79,15 @@ app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '365d', immutable: true
 const DIST = path.join(__dirname, '..', 'dist');
 const WEB_ROOT = (process.env.NODE_ENV === 'production' || process.env.USE_DIST === '1') && fs.existsSync(path.join(DIST, 'index.html')) ? DIST : path.join(__dirname, '..', 'public');
 // assets/ có mã băm trong tên file: nội dung không bao giờ đổi nên cho trình duyệt lưu 1 năm, không cần hỏi lại máy chủ
-app.use('/assets', express.static(path.join(WEB_ROOT, 'assets'), { maxAge: '365d', immutable: true, index: false, fallthrough: false }));
+app.use('/assets', express.static(path.join(WEB_ROOT, 'assets'), { maxAge: '365d', immutable: true, index: false }));
+// File của bản cũ đã bị xóa (trang cũ còn lưu trên máy, hay gặp ở app đã cài trên Android): thay vì 404 làm app đứng ở màn hình chờ,
+// trả về đoạn JS tự tải lại trang bằng địa chỉ mới (tối đa 2 lần mỗi phiên để không lặp mãi)
+const STALE_JS = "(function(){try{var k='jkr_stale',n=+(sessionStorage.getItem(k)||0);if(n>=2)return;sessionStorage.setItem(k,String(n+1));var q=new URLSearchParams(location.search);q.set('_r',Date.now().toString(36));location.replace(location.pathname+'?'+q+location.hash)}catch(e){location.reload()}})();";
+app.use('/assets', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  if (/\.js$/.test(req.path)) return res.type('js').send(STALE_JS);
+  res.status(404).end();
+});
 app.use(express.static(WEB_ROOT, { setHeaders: (res, f) => { if (/.(js|html|css|webmanifest)$/.test(f)) res.setHeader('Cache-Control', 'no-cache'); } }));
 
 const server = http.createServer(app);

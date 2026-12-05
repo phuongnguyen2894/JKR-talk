@@ -15,7 +15,7 @@
   }, true);
   // đã tải xong bằng địa chỉ mới: bỏ ?_r khỏi thanh địa chỉ, cho phép tự tải lại lần sau
   window.addEventListener('load', () => {
-    if (!failed) try { sessionStorage.removeItem('jkr_fresh'); } catch { /* bỏ qua */ }
+    if (!failed) try { sessionStorage.removeItem('jkr_fresh'); sessionStorage.removeItem('jkr_stale'); } catch { /* bỏ qua */ }
     if (/[?&]_r=/.test(location.search)) { const q = new URLSearchParams(location.search); q.delete('_r'); history.replaceState(history.state, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash); }
   });
   // màn hình chờ: sau 12 giây mà app chưa vẽ xong (mạng chậm / tải lỗi) thì hiện nút Tải lại
