@@ -185,7 +185,7 @@ export async function renderTree(view) {
 
 // ---- Popup cây khi mở app lần đầu mỗi ngày ----------------------------------------------------------------------
 // Hiện thay cho lời chào ở lần mở app đó (không hiện cùng lúc); lời chào sẽ hiện ở lần mở sau.
-// Chỉ hiện khi hôm nay chưa thả tim; ngày tính theo giờ Việt Nam như phía máy chủ.
+// Chỉ hiện khi hôm nay chưa thả tim; ngày tính theo giờ Bangkok (GMT+7) như phía máy chủ.
 const POP_DAY = 'jkr_tree_pop_day', POP_OFF = 'jkr_tree_pop_off';
 const vnDay = () => new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
 function popOff() { try { return localStorage.getItem(POP_OFF) === '1'; } catch { return false; } }

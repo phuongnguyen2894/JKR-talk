@@ -1,4 +1,4 @@
-// Game "Cây Tình Yêu LingOrm": mỗi người một cây riêng, nuôi bằng nút Thả tim, mỗi ngày 1 lần (ngày theo giờ Việt Nam).
+// Game "Cây Tình Yêu LingOrm": mỗi người một cây riêng, nuôi bằng nút Thả tim, mỗi ngày 1 lần (ngày theo giờ Bangkok, GMT+7).
 // Tổng số tim quyết định giai đoạn cây; đủ tim thì cây lớn vào NGÀY HÔM SAU (tim của hôm nay chưa tính vào hình cây).
 // Không chậu, không quả, không sưu tập, không thưởng xu. Mở cho mọi người dùng.
 import { db, now } from './db.js';

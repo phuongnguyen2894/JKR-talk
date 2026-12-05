@@ -593,7 +593,7 @@ export const UI = {
   "lt.toNext": ["Còn {n} tim nữa để lên {s}", "{n} more hearts to reach {s}", "อีก {n} หัวใจเพื่อเป็น{s}", "再送 {n} 颗爱心即可进入{s}", "Faltan {n} corazones para llegar a {s}", "Faltam {n} corações para chegar a {s}"],
   "lt.heart": ["Thả tim cho cây", "Give a heart", "ให้หัวใจต้นไม้", "给树送爱心", "Dar un corazón", "Dar um coração"],
   "lt.hearted": ["Hôm nay đã thả tim", "Heart given today", "วันนี้ให้หัวใจแล้ว", "今天已送爱心", "Corazón dado hoy", "Coração dado hoje"],
-  "lt.comeBack": ["Mai quay lại thả tim tiếp nhé. Ngày mới tính theo giờ Việt Nam.", "Come back tomorrow for another heart. Days follow Vietnam time.", "พรุ่งนี้กลับมาให้หัวใจอีกนะ วันใหม่นับตามเวลาเวียดนาม", "明天再来送爱心吧。日期按越南时间计算。", "Vuelve mañana para dar otro corazón. Los días siguen la hora de Vietnam.", "Volte amanhã para dar outro coração. Os dias seguem o horário do Vietnã."],
+  "lt.comeBack": ["Mai quay lại thả tim tiếp nhé. Ngày mới bắt đầu lúc 0 giờ theo giờ Bangkok (GMT+7).", "Come back tomorrow for another heart. A new day starts at midnight Bangkok time (GMT+7).", "พรุ่งนี้กลับมาให้หัวใจอีกนะ วันใหม่เริ่มเวลาเที่ยงคืนตามเวลากรุงเทพฯ (GMT+7)", "明天再来送爱心吧。新的一天从曼谷时间（GMT+7）午夜开始。", "Vuelve mañana para dar otro corazón. El nuevo día empieza a medianoche, hora de Bangkok (GMT+7).", "Volte amanhã para dar outro coração. O novo dia começa à meia-noite no horário de Bangkok (GMT+7)."],
   "lt.total": ["Tổng số tim", "Total hearts", "หัวใจทั้งหมด", "爱心总数", "Corazones en total", "Total de corações"],
   "lt.streak": ["Chuỗi ngày liên tiếp", "Day streak", "วันต่อเนื่อง", "连续天数", "Racha de días", "Sequência de dias"],
   "lt.best": ["Kỷ lục: {n} ngày", "Best: {n} days", "สถิติสูงสุด: {n} วัน", "最高：{n} 天", "Récord: {n} días", "Recorde: {n} dias"],
