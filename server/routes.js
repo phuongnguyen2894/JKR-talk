@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { db, now, tx, homeGroupIds, homeGroupsOf, nameKey, trendGroupId, hotGroupId, globalGroupId } from './db.js';
-import { COUNTRY, COUNTRIES, REGIONS, PROVINCES, provinceById, countryByCode, isIntlCountry } from './geo.js';
+import { COUNTRY, COUNTRIES, REGIONS, PROVINCES, provinceById, countryByCode, isIntlCountry, countryTag, countryTagsIn } from './geo.js';
 import { subdivisionsOf, subdivisionOf } from './geo_sea.js';
 import {
   bad, forbidden, notFound, HttpError, hashPassword, checkPassword, randomToken, rateLimit,
@@ -1318,6 +1318,25 @@ function validMentions(gid, authorId, body, ids) {
 function notifyMentions(g, author, ids, msgId) {
   for (const id of ids) notify(id, 'mention', ['mention', { u: author.display_name, ...(g.type === 'dm' ? { where: 'dm' } : { gq: g }) }], { url: `/#/chat/${g.id}`, tag: `mention-${g.id}`, msgId });
 }
+// Tag theo nước: báo cho thành viên nhóm có nước nhà đó (trừ người gửi, người đã được tag tên, người tắt thông báo nhóm, chặn nhau).
+// Chống làm phiền: mỗi người tối đa COUNTRY_TAG_MAX tin có tag nước mỗi giờ được gửi thông báo; quá thì chữ vẫn tô màu nhưng không báo.
+const COUNTRY_TAGS_PER_MSG = 2, COUNTRY_TAG_MAX = 3, countryTagUse = new Map();
+function notifyCountryMentions(g, author, codes, skipIds, msgId) {
+  const t = Date.now(), used = (countryTagUse.get(author.id) || []).filter((x) => x > t - 3600_000);
+  if (used.length >= COUNTRY_TAG_MAX) return countryTagUse.set(author.id, used);
+  countryTagUse.set(author.id, [...used, t]);
+  const ph = codes.map(() => '?').join(',');
+  const rows = db.prepare(`SELECT u.id, u.country FROM members m JOIN users u ON u.id = m.user_id
+      WHERE m.group_id = ? AND u.status = 'active' AND u.id != ? AND u.country IN (${ph})`).all(g.id, author.id, ...codes);
+  tx(() => {
+    for (const r of rows) {
+      if (skipIds.includes(r.id)) continue;
+      const mm = getMember(g.id, r.id);
+      if (!mm || isMuted(mm) || isBlockedEither(author.id, r.id)) continue;
+      notify(r.id, 'mention', ['mentionCountry', { u: author.display_name, c: countryTag(r.country), gq: g }], { url: `/#/chat/${g.id}`, tag: `mention-${g.id}`, msgId });
+    }
+  });
+}
 api.get('/groups/:id/mention-search', wrap((req, res) => {
   const tg = getGroup(int(req.params.id));
   const { g } = tg?.type === 'topic' ? { g: tg } : requireMember(int(req.params.id), req.user.id); // chủ đề: chưa tham gia vẫn tag được
@@ -1326,7 +1345,21 @@ api.get('/groups/:id/mention-search', wrap((req, res) => {
       WHERE m.group_id = ? AND u.id != ? AND u.is_super = 0 AND u.status = 'active' AND u.name_key LIKE ?
       ORDER BY (u.name_key LIKE ?) DESC, u.display_name LIMIT 20`).all(g.id, req.user.id, '%' + q + '%', q + '%');
   const users = rows.filter((r) => !isBlockedEither(req.user.id, r.id)).slice(0, 8).map((r) => { const p = publicUser(getUser(r.id)); return { id: p.id, displayName: p.displayName, avatarColor: p.avatarColor, avatarUrl: p.avatarUrl }; });
-  res.json({ users });
+  // nước: tag tiếng Anh hoặc tên nước (6 thứ tiếng) bắt đầu bằng chữ đã gõ; chỉ nước có người trong nhóm (trừ mình), tối đa 3
+  let countries = [];
+  if (g.type !== 'dm' && g.type !== 'trend') {
+    const fold = (x) => String(x).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/gi, 'd').replace(/[\s'’.-]+/g, '').toLowerCase();
+    const fq = fold(req.query.q || '');
+    const hits = COUNTRIES.filter((c) => countryTag(c.code).startsWith(fq) || Object.values(c.names).some((n) => fold(n).startsWith(fq)));
+    if (hits.length) {
+      const counts = new Map(db.prepare(`SELECT u.country c, COUNT(*) n FROM members m JOIN users u ON u.id = m.user_id
+          WHERE m.group_id = ? AND u.id != ? AND u.status = 'active' GROUP BY u.country`).all(g.id, req.user.id).map((r) => [r.c, r.n]));
+      const lang = langOf(req);
+      countries = hits.filter((c) => counts.get(c.code)).sort((a, b) => counts.get(b.code) - counts.get(a.code)).slice(0, 3)
+        .map((c) => ({ code: c.code, tag: countryTag(c.code), name: c.names[lang] || c.names.en, n: counts.get(c.code) }));
+    }
+  }
+  res.json({ users, countries });
 }));
 
 api.get('/groups/:id/welcome', wrap((req, res) => {
@@ -1446,9 +1479,11 @@ const postMessage = wrap((req, res) => {
     const mentionIds = validMentions(gid, req.user.id, body, req.body.mentions);
     // @everyone: chỉ Admin (toàn hệ thống), không dùng trong tin nhắn riêng
     const mentionAll = /(^|\s)@everyone(?![\p{L}\p{N}_])/iu.test(body) && isSystemAdmin(req.user.id) && g.type !== 'dm';
+    // @thailand, @china...: tag người trong nhóm có nước nhà đó (không dùng trong tin nhắn riêng, tối đa 2 nước mỗi tin)
+    const mentionCountries = ['dm', 'trend'].includes(g.type) ? [] : countryTagsIn(body).slice(0, COUNTRY_TAGS_PER_MSG);
     const r = db
-      .prepare('INSERT INTO messages (group_id, user_id, body, image_url, images, reply_to, mentions, mention_all, tag, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)')
-      .run(gid, req.user.id, body, imageUrl, imageUrls.length ? JSON.stringify(imageUrls) : null, replyTo, mentionIds.length ? JSON.stringify(mentionIds) : null, mentionAll ? 1 : 0, tag, now());
+      .prepare('INSERT INTO messages (group_id, user_id, body, image_url, images, reply_to, mentions, mention_all, mention_countries, tag, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+      .run(gid, req.user.id, body, imageUrl, imageUrls.length ? JSON.stringify(imageUrls) : null, replyTo, mentionIds.length ? JSON.stringify(mentionIds) : null, mentionAll ? 1 : 0, mentionCountries.length ? JSON.stringify(mentionCountries) : null, tag, now());
     const dto = messageDto(db.prepare('SELECT * FROM messages WHERE id = ?').get(r.lastInsertRowid), req.user.id);
     db.prepare('UPDATE members SET last_read_id = ? WHERE group_id = ? AND user_id = ?').run(dto.id, gid, req.user.id);
     hub.sendMany(memberIds(gid), { type: 'message', message: dto });
@@ -1456,6 +1491,7 @@ const postMessage = wrap((req, res) => {
     touchDaily(req.user.id);
     onMessage(req.user, g, dto, replyTo ? db.prepare('SELECT user_id FROM messages WHERE id = ?').get(replyTo)?.user_id : null);
     notifyMentions(g, req.user, mentionIds, dto.id);
+    if (mentionCountries.length && !mentionAll) notifyCountryMentions(g, req.user, mentionCountries, mentionIds, dto.id);
     digestMessage(g, req.user.id);
     if (mentionAll) {
       const text = ['mentionAll', { u: req.user.display_name, g }];

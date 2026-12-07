@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { emojiMeta } from './emoji.js';
 import { pushToUser, PUSH_TYPE_MAP } from './push.js';
 import { db, now } from './db.js';
-import { provinceById, provinceNameFor, regionByCode, COUNTRY, COUNTRIES, countryByCode, isIntlCountry, CONTINENTS } from './geo.js';
+import { provinceById, provinceNameFor, regionByCode, COUNTRY, COUNTRIES, countryByCode, isIntlCountry, CONTINENTS, countryTag } from './geo.js';
 import { subdivisionOf, subdivisionName } from './geo_sea.js';
 import { nt, regionNameFor, trendNameFor } from './i18n.js';
 import { topicTexts } from './translate.js';
@@ -354,6 +354,7 @@ export function messageDto(m, viewerId) {
     deleted: !!m.deleted,
     fwd: fwdDto(m.fwd),
     mentionAll: !m.deleted && !!m.mention_all,
+    mentionCountries: m.deleted || !m.mention_countries ? [] : JSON.parse(m.mention_countries).map((code) => ({ code, tag: countryTag(code) })),
     commentCount: db.prepare("SELECT COUNT(*) c FROM comments WHERE kind = 'msg' AND target_id = ?").get(m.id).c,
     mentions: m.deleted || !m.mentions ? [] : JSON.parse(m.mentions).map((id) => publicUser(getUser(id))).filter((u) => !u.deleted).map((u) => ({ id: u.id, displayName: u.displayName })),
     reply,

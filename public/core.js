@@ -390,7 +390,7 @@ function plainHtml(seg, mentions) {
   const tags = [...by.keys()].sort((a, b) => b.length - a.length).map((t) => esc(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
   return h.replace(new RegExp(tags.join('|'), 'gi'), (t) => {
     const u = by.get(t.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").toLowerCase());
-    return '<span class="mention' + (u && (u.all || S.me?.id === u.id) ? ' me' : '') + '">' + t + '</span>';
+    return '<span class="mention' + (u && (u.all || S.me?.id === u.id || (u.country && u.country === S.me?.country)) ? ' me' : '') + '">' + t + '</span>';
   }).replace(/(<span class="mention[^>]*>.*?<\/span>)|([^<]+)/g, (all, tag, txt) => (tag ? tag : withEmoji(txt)));
 }
 // tin chào mừng tự động của máy chủ (lưu tiếng Việt) → câu theo ngôn ngữ người xem

@@ -40,6 +40,7 @@ const N = {
   topicClosed: ['Chủ đề "{g}" đã được đóng', 'The topic "{g}" was closed', 'หัวข้อ "{g}" ถูกปิดแล้ว', '话题“{g}”已关闭', 'El tema "{g}" fue cerrado', 'O tópico "{g}" foi fechado'],
   hotComment: ['{u} đã bình luận tin của bạn ở Chủ đề nóng', '{u} commented on your message in Hot topics', '{u} แสดงความคิดเห็นในข้อความของคุณที่หัวข้อมาแรง', '{u} 在热门话题中评论了你的消息', '{u} comentó tu mensaje en Temas populares', '{u} comentou sua mensagem em Tópicos em alta'],
   mention: ['{u} đã nhắc đến bạn trong {g}', '{u} mentioned you in {g}', '{u} กล่าวถึงคุณใน {g}', '{u} 在 {g} 中提到了你', '{u} te mencionó en {g}', '{u} mencionou você em {g}'],
+  mentionCountry: ['{u} đã nhắc đến @{c} trong {g}', '{u} mentioned @{c} in {g}', '{u} กล่าวถึง @{c} ใน {g}', '{u} 在 {g} 中提到了 @{c}', '{u} mencionó a @{c} en {g}', '{u} mencionou @{c} em {g}'],
   mentionAll: ['{u} đã nhắc đến mọi người trong "{g}"', '{u} mentioned everyone in "{g}"', '{u} กล่าวถึงทุกคนใน "{g}"', '{u} 在“{g}”中提到了所有人', '{u} mencionó a todos en "{g}"', '{u} mencionou todo mundo em "{g}"'],
   dmWhere: ['tin nhắn riêng', 'a direct message', 'ข้อความส่วนตัว', '私信', 'un mensaje directo', 'uma mensagem direta'],
   welcomeFrom: ['{u} đã gửi lời chào mừng bạn trong "{g}"', '{u} sent you a welcome in "{g}"', '{u} ส่งคำต้อนรับถึงคุณใน "{g}"', '{u} 在“{g}”中向你发送了欢迎语', '{u} te envió una bienvenida en "{g}"', '{u} enviou boas-vindas para você em "{g}"'],

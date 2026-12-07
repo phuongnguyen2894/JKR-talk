@@ -259,6 +259,7 @@ try { db.exec('ALTER TABLE notifications ADD COLUMN msg_id INTEGER'); } catch { 
 try { db.exec('ALTER TABLE notifications ADD COLUMN tpl TEXT'); } catch { /* đã có cột */ } // [khoá, biến]: viết lại theo ngôn ngữ hiện tại khi xem
 try { db.exec('ALTER TABLE messages ADD COLUMN mentions TEXT'); } catch { /* đã có cột */ }
 try { db.exec('ALTER TABLE messages ADD COLUMN mention_all INTEGER NOT NULL DEFAULT 0'); } catch { /* đã có cột */ } // admin tag @everyone
+try { db.exec('ALTER TABLE messages ADD COLUMN mention_countries TEXT'); } catch { /* đã có cột */ } // tag theo nước: @thailand → ["TH"]
 try { db.exec('ALTER TABLE groups ADD COLUMN description TEXT'); } catch { /* đã có cột */ } // mô tả của chủ đề thảo luận
 try { db.exec('ALTER TABLE groups ADD COLUMN highlighted INTEGER'); } catch { /* đã có cột */ } // chủ đề được Admin đặt nổi bật (thời điểm đặt)
 // Thời điểm chủ đề được duyệt (chủ đề chờ duyệt có type = 'topic_pending' nên không hiện ở đâu cả cho tới khi duyệt)

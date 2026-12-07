@@ -139,3 +139,18 @@ const CONTINENT_OF = {};
 for (const [k, list] of Object.entries(CONTINENT_CODES)) for (const c of list.split(' ')) CONTINENT_OF[c] = k;
 export const continentOf = (countryCode) => CONTINENT_OF[countryCode] || null;
 export const continentKey = (k) => `CONT:${k}`; // khoá nhóm trong bảng groups
+
+// ---- Tag theo nước trong tin nhắn: @thailand, @china, @unitedstates (tên tiếng Anh, chữ thường, bỏ dấu và khoảng trắng) ----
+const TAG_OVERRIDE = { HK: 'hongkong', MO: 'macau', PS: 'palestine', CD: 'drcongo', CG: 'congo' };
+export const countryTag = (code) => { if (TAG_OVERRIDE[code]) return TAG_OVERRIDE[code]; const c = countryByCode(code); return c ? c.names.en.normalize('NFD').replace(/[^A-Za-z]/g, '').toLowerCase() : null; };
+const TAG_ALIASES = { usa: 'US', us: 'US', america: 'US', uk: 'GB', england: 'GB', korea: 'KR', uae: 'AE', vn: 'VN', hongkongsarchina: 'HK', macao: 'MO', macaosarchina: 'MO' };
+export const COUNTRY_BY_TAG = new Map([...COUNTRIES.map((c) => [countryTag(c.code), c.code]), ...Object.entries(TAG_ALIASES)]);
+// các nước được tag trong nội dung (theo thứ tự xuất hiện, không trùng)
+export function countryTagsIn(body) {
+  const out = [];
+  for (const m of String(body || '').matchAll(/(?:^|\s)@([A-Za-z]{2,40})(?![\p{L}\p{N}_])/gu)) {
+    const code = COUNTRY_BY_TAG.get(m[1].toLowerCase());
+    if (code && !out.includes(code)) out.push(code);
+  }
+  return out;
+}

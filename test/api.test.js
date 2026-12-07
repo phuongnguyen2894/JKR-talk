@@ -926,6 +926,36 @@ test('@everyone: chỉ Admin dùng được, báo cho mọi thành viên (trừ 
   assert.match(pb[0].payload.body, /@everyone.*Họp lúc 8h/);
 });
 
+test('tag theo nước (@thailand): báo cho thành viên nhóm có nước đó, gợi ý khi gõ, tối đa 3 tin mỗi giờ', async () => {
+  const { db } = await import('../server/db.js');
+  const a = await signup('ctagA', 1), b = await signup('ctagB', 1), c = await signup('ctagC', 1);
+  db.prepare("UPDATE users SET country = 'TH' WHERE id = ?").run(b.id);
+  const vn = (await call('GET', '/groups/mine', null, a.token)).data.groups.find((x) => x.type === 'country');
+  for (const u of [a, b, c]) await call('POST', `/groups/${vn.id}/rules-ack`, {}, u.token);
+  const cnt = async (tok) => (await call('GET', '/notifications', null, tok)).data.notifications.filter((n) => n.text.includes('@thailand')).length;
+  // gợi ý: gõ "thai" hoặc "thái" ra Thái Lan cùng số người trong nhóm
+  for (const q of ['thai', 'thái']) {
+    const s = (await call('GET', `/groups/${vn.id}/mention-search?q=${encodeURIComponent(q)}`, null, a.token)).data;
+    const th = s.countries.find((x) => x.code === 'TH');
+    assert.ok(th && th.tag === 'thailand' && th.n >= 1, `gợi ý Thái Lan khi gõ ${q}`);
+  }
+  const m = (await call('POST', `/groups/${vn.id}/messages`, { body: 'Chào @Thailand nhé' }, a.token)).data.message;
+  assert.deepEqual(m.mentionCountries, [{ code: 'TH', tag: 'thailand' }]);
+  assert.equal(await cnt(b.token), 1, 'người Thái trong nhóm được báo');
+  assert.equal(await cnt(c.token), 0, 'người nước khác không được báo');
+  assert.equal(await cnt(a.token), 0);
+  // giới hạn: 3 tin có tag nước mỗi giờ được gửi thông báo
+  for (let i = 0; i < 3; i++) await call('POST', `/groups/${vn.id}/messages`, { body: `@thailand lần ${i + 2}` }, a.token);
+  assert.equal(await cnt(b.token), 3, 'tin thứ 4 trong giờ không báo nữa');
+  // tin nhắn riêng: không tag nước
+  const dm = (await call('POST', `/dm/${b.id}`, {}, a.token)).data;
+  const gid = dm.group?.id ?? dm.id;
+  if (gid) {
+    const dmm = await call('POST', `/groups/${gid}/messages`, { body: '@thailand' }, a.token);
+    if (dmm.status === 201) assert.deepEqual(dmm.data.message.mentionCountries, []);
+  }
+});
+
 test('ghim tin: Admin ghim / bỏ ghim một tin lên đầu nhóm; người thường không được', async () => {
   const adm = (await call('POST', '/auth/login', { email: 'admin@jkr.local', password: 'admin12345' })).data;
   const u = await signup('pinUser', 1);

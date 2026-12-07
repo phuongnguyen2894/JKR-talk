@@ -376,7 +376,9 @@ function wireMention() {
     if (!items.length) return;
     const el = document.createElement('div');
     el.id = 'mention-pop'; el.className = 'mention-pop'; el.setAttribute('role', 'listbox');
-    el.innerHTML = items.map((u, i) => `<button type="button" role="option" class="mention-item" data-i="${i}" aria-selected="${i === active}">${avatar(u, '" style="width:24px;height:24px;font-size:12px')}<span>${esc(u.displayName)}</span></button>`).join('');
+    el.innerHTML = items.map((u, i) => `<button type="button" role="option" class="mention-item" data-i="${i}" aria-selected="${i === active}">${u.country
+      ? `<span class="mention-flag" aria-hidden="true">${flagOf(u.country)}</span><span>@${esc(u.displayName)} <span class="tiny muted">${esc(u.label)} · ${esc(tr('nav.people', { n: u.n }))}</span></span>`
+      : `${avatar(u, '" style="width:24px;height:24px;font-size:12px')}<span>${esc(u.displayName)}</span>`}</button>`).join('');
     $('#composer').appendChild(el);
     el.onmousedown = (e) => { e.preventDefault(); const b = e.target.closest('[data-i]'); if (b) pick(items[Number(b.dataset.i)]); };
   };
@@ -388,7 +390,7 @@ function wireMention() {
     input.value = input.value.slice(0, t.start) + ins + after;
     const pos = t.start + ins.length;
     input.setSelectionRange(pos, pos);
-    if (!u.all) (C.mentionMap ||= {})[u.displayName.toLowerCase()] = u.id;
+    if (!u.all && !u.country) (C.mentionMap ||= {})[u.displayName.toLowerCase()] = u.id;
     close(); input.focus();
   };
   input.addEventListener('input', () => {
@@ -400,7 +402,7 @@ function wireMention() {
       try {
         const r = await api('GET', `/groups/${C.gid}/mention-search?q=${encodeURIComponent(t.q)}`);
         if (mine !== seq || !token()) return;
-        items = r.users;
+        items = [...r.users, ...(r.countries || []).map((c) => ({ id: 0, displayName: c.tag, country: c.code, label: c.name, n: c.n }))];
         if (S.me.role === 'admin' && C.group.type !== 'dm' && 'everyone'.startsWith(t.q.toLowerCase())) items = [{ id: 0, displayName: 'everyone', all: true }, ...items];
         active = 0; draw();
       } catch { close(); }
@@ -416,7 +418,9 @@ function wireMention() {
 }
 
 const EVERYONE = { id: -1, displayName: 'everyone', all: true };
-const mentionsOf = (m) => (m.mentionAll ? [...(m.mentions || []), EVERYONE] : m.mentions);
+const mentionsOf = (m) => [...(m.mentions || []), ...(m.mentionAll ? [EVERYONE] : []), ...(m.mentionCountries || []).map((c) => ({ id: -2, displayName: c.tag, country: c.code }))];
+// cờ nước từ mã (TH → 🇹🇭)
+const flagOf = (code) => String.fromCodePoint(...[...code].map((ch) => 127397 + ch.charCodeAt(0)));
 
 // ---- hiển thị tin nhắn ---------------------------------------------------------
 const mine = (m) => m.user.id === S.me.id;
