@@ -1,4 +1,4 @@
-// Chỉ giữ tin nhắn trong RETENTION_DAYS ngày gần nhất (mặc định 38): xóa tin cũ hơn,
+// Giữ tin nhắn RETENTION_DAYS ngày (mặc định 365, áp dụng cho nhóm chat, chủ đề và tin nhắn riêng; Đẩy trend có luật 38 giờ riêng). Xóa tin cũ hơn,
 // tim của các tin đó (ON DELETE CASCADE) và các tệp ảnh không còn được dùng ở đâu.
 import fs from 'node:fs';
 import { purgeOrphanCaptions } from './captions.js';
@@ -8,7 +8,7 @@ import { hub, memberIds } from './lib.js';
 import { linksIn } from './levels.js';
 import { purgeStats } from './stats.js';
 
-export const RETENTION_DAYS = Number(process.env.RETENTION_DAYS) || 38;
+export const RETENTION_DAYS = Number(process.env.RETENTION_DAYS) || 365;
 const DAY = 24 * 3600 * 1000;
 
 const fileOf = (url) => (typeof url === 'string' && /^\/uploads\/[A-Za-z0-9_-]+\.(png|jpg|gif|webp)$/.test(url) ? url : null);

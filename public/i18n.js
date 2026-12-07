@@ -101,7 +101,7 @@ const D = {
   'news.heartGuest': ['Thả tim (cần đăng ký), hiện có {n} tim', 'Like (sign-up required), {n} likes so far', 'กดหัวใจ (ต้องสมัครสมาชิก) ตอนนี้มี {n} หัวใจ', '点赞（需注册），目前 {n} 个赞'],
   'news.delete': ['Xóa', 'Delete', 'ลบ', '删除'],
   // ---- khách ----
-  'guest.welcome': ['Bạn đang xem với tư cách <b>khách</b>. Chỉ đọc được các nhóm công khai, tin nhắn chỉ được lưu 38 ngày.', 'You are browsing as a <b>guest</b>. You can only read public groups, and messages are kept for 38 days.', 'คุณกำลังดูในฐานะ<b>ผู้เยี่ยมชม</b> อ่านได้เฉพาะกลุ่มสาธารณะ และข้อความจะถูกเก็บไว้ 38 วัน', '你正以<b>访客</b>身份浏览。只能阅读公开群组，消息仅保留 38 天。'],
+  'guest.welcome': ['Bạn đang xem với tư cách <b>khách</b>. Chỉ đọc được các nhóm công khai, tin nhắn được lưu 1 năm.', 'You are browsing as a <b>guest</b>. You can only read public groups, and messages are kept for 1 year.', 'คุณกำลังดูในฐานะ<b>ผู้เยี่ยมชม</b> อ่านได้เฉพาะกลุ่มสาธารณะ และข้อความจะถูกเก็บไว้ 1 ปี', '你正以<b>访客</b>身份浏览。只能阅读公开群组，消息保留 1 年。'],
   'guest.cta': ['Đăng ký để thả tim, trò chuyện và tham gia các nhóm.', 'Sign up to like, chat and join groups.', 'สมัครสมาชิกเพื่อกดหัวใจ แชท และเข้าร่วมกลุ่ม', '注册后即可点赞、聊天和加入群组。'],
   'guest.ctaAria': ['Mời đăng ký', 'Invitation to sign up', 'คำเชิญสมัครสมาชิก', '邀请注册'],
   'guest.ctaTrend': ['Đăng ký để thả tim và lan tỏa các bài đẩy trend.', 'Sign up to like and spread trending posts.', 'สมัครสมาชิกเพื่อกดหัวใจและช่วยส่งต่อโพสต์ดันเทรนด์', '注册后即可点赞并传播热门帖子。'],

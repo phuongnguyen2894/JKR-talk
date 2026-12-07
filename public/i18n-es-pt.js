@@ -326,8 +326,8 @@ export const ES_PT = {
   "Excluir"
  ],
  "guest.welcome": [
-  "Estás navegando como <b>invitado</b>. Solo puedes leer los grupos públicos y los mensajes se guardan 38 días.",
-  "Você está navegando como <b>visitante</b>. Só é possível ler os grupos públicos e as mensagens ficam guardadas por 38 dias."
+  "Estás navegando como <b>invitado</b>. Solo puedes leer los grupos públicos y los mensajes se guardan 1 año.",
+  "Você está navegando como <b>visitante</b>. Só é possível ler os grupos públicos e as mensagens ficam guardadas por 1 ano."
  ],
  "guest.cta": [
   "Regístrate para dar me gusta, chatear y unirte a grupos.",
