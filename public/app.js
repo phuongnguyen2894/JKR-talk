@@ -80,7 +80,7 @@ function renderSide() {
     <a class="nav-item" href="#/level" ${r.name === 'level' ? 'aria-current="page"' : ''}>${coinIcon(20)}<span class="name">${t('nav.level')}</span></a>
     <a class="nav-item" href="#/shop" ${r.name === 'shop' ? 'aria-current="page"' : ''}>${icon('star', 20)}<span class="name">${t('nav.shop')}</span></a>
     <a class="nav-item" href="#/titles" ${r.name === 'titles' ? 'aria-current="page"' : ''}>${icon('trend', 20)}<span class="name">${t('nav.titles')}</span></a>
-    <a class="nav-item" href="#/games" ${['games', 'muaythai', 'pets', 'tree'].includes(r.name) ? 'aria-current="page"' : ''}>${icon('glove')}<span class="name">${t('nav.games')}</span></a>
+    <a class="nav-item" href="#/games" ${['games', 'muaythai', 'pets', 'tree'].includes(r.name) ? 'aria-current="page"' : ''}>${icon('gamepad')}<span class="name">${t('nav.games')}</span></a>
     ${nav('#/tools', 'tools', t('nav.tools'), 'tool')}
     ${S.me.role === 'admin' ? '' : `<button class="nav-item" data-act="report-bug">${icon('bug')}<span class="name">${t('nav.reportBug')}</span></button>`}
     ${S.me.role === 'admin' ? nav('#/bugs', 'bugs', t('nav.bugs'), 'bug') : ''}
