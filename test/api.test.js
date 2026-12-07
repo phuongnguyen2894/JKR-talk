@@ -3346,6 +3346,14 @@ test('Cây Tình Yêu: mở cho mọi người, thả tim mỗi ngày 1 lần, �
   assert.equal(gs.summary.actedToday, 1, 'một người đã thả tim hôm nay');
   assert.equal(gs.series.at(-1).acted, 1);
   assert.equal(db.prepare("SELECT opens FROM game_days WHERE game = 'tree' AND user_id = ?").get(u.id).opens, 1);
+  // DAU theo nước: người dùng đã đăng ký hoạt động hôm nay được tính theo nước của tài khoản
+  const today = (await call('GET', '/admin/stats', null, adm.token)).data.today;
+  db.prepare("INSERT OR IGNORE INTO stat_actors (day, kind, actor, views, seconds) VALUES (?, 'u', ?, 1, 0)").run(today, String(u.id));
+  const dcs = (await call('GET', '/admin/stats', null, adm.token)).data.dauCountries;
+  const uc = db.prepare('SELECT country FROM users WHERE id = ?').get(u.id).country;
+  const row = dcs.rows.find((c) => c.code === uc);
+  assert.ok(row && row.today >= 1 && row.todayPct > 0, 'nước của người dùng có trong DAU hôm nay');
+  assert.ok(Math.abs(dcs.rows.reduce((n, c) => n + c.todayPct, 0) - 100) < 1, 'tổng tỷ lệ hôm nay khoảng 100%');
   const uid = adm.user.id, day = 86400_000, t0 = Date.now();
   // hôm sau mở game: cây đã lớn và được báo một lần
   const v1 = viewTree(uid, t0 + day);

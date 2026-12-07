@@ -185,7 +185,18 @@ export async function renderStats(body, d = days) {
         ${[...gt.series].reverse().filter((x) => x.opened || x.acted).map((x) => `<div class="stat-row" role="row"><span role="cell">${dm(x.day)}</span><b role="cell">${fmt(x.opened)}</b><span role="cell">${fmt(x.acted)}</span><span role="cell">${fmt(x.opens)}</span></div>`).join('') || '<p class="small muted" style="margin:0">Chưa có dữ liệu.</p>'}
       </div></details>
       <p class="tiny muted" style="margin:0">Tính theo người, ngày theo giờ Bangkok (GMT+7). "Mở game" = có vào trang Cây Tình Yêu trong ngày; "Thả tim" = có thả tim trong ngày. Ghi chính xác từ 5/12/2026; số liệu trước đó dựng lại từ dữ liệu cây nên chỉ là ước tính.</p></section>` : '';
-  body.innerHTML = `${liveBlock}${signupBlock}${mapBlock(wm, jc)}${convBlock}${treeBlock}${comparison}
+  const dc = raw.dauCountries;
+  const dcRows = dc ? dc.rows.filter((c) => c.range > 0) : [];
+  const dcTop = 10;
+  const dcRow = (c, i) => `<div class="stat-row cmp" role="row"><span role="cell">${i + 1}. ${esc(c.name)}</span><b role="cell">${fpct(c.d7Pct)}</b><span role="cell">${fmt(c.today)}<span class="tiny muted"> · ${fpct(c.todayPct)}</span></span><span role="cell">${fpct(c.rangePct)}</span></div>`;
+  const countryBlock = dc ? `<section class="card col"><div class="h2" style="margin:0">DAU theo nước</div>
+      ${dcRows.length ? `<div class="stat-table" role="table" aria-label="Tỷ lệ người dùng hoạt động mỗi ngày theo nước">
+        <div class="stat-row cmp head" role="row"><span role="columnheader">Nước</span><span role="columnheader">${dc.days7} ngày</span><span role="columnheader">Hôm nay</span><span role="columnheader">${days} ngày</span></div>
+        ${dcRows.slice(0, dcTop).map(dcRow).join('')}
+      </div>
+      ${dcRows.length > dcTop ? `<details><summary class="small">Xem thêm ${dcRows.length - dcTop} nước</summary><div class="stat-table" role="table" aria-label="Các nước còn lại">${dcRows.slice(dcTop).map((c, i) => dcRow(c, i + dcTop)).join('')}</div></details>` : ''}` : '<p class="small muted">Chưa có dữ liệu.</p>'}
+      <p class="tiny muted" style="margin:0">Chỉ tính người dùng đã đăng ký, theo nước chọn khi đăng ký; khách không có thông tin nước nên không tính. Tỷ lệ = phần trăm của tổng lượt "một người trong một ngày" trong khoảng đó (hôm nay: ${fmt(dc.totals.today)}, ${dc.days7} ngày: ${fmt(dc.totals.d7)}, ${days} ngày: ${fmt(dc.totals.range)}). Cột "Hôm nay" là số người và tỷ lệ. Ngày theo giờ Bangkok (GMT+7).</p></section>` : '';
+  body.innerHTML = `${liveBlock}${signupBlock}${mapBlock(wm, jc)}${countryBlock}${convBlock}${treeBlock}${comparison}
     <div class="pillnav" role="group" aria-label="Xem số liệu của">${Object.entries(SEG_NAMES).map(([k, n]) => `<button data-seg="${k}" aria-pressed="${seg === k}">${n}</button>`).join('')}</div>
     <div class="pillnav" role="group" aria-label="Khoảng thời gian">${[7, 30, 90].map((n) => `<button data-sd="${n}" aria-pressed="${days === n}">${n} ngày</button>`).join('')}</div>
     <div class="stat-grid">

@@ -2,6 +2,7 @@
 // Tính cả khách (chưa đăng nhập, nhận diện bằng mã ẩn danh ngẫu nhiên trên trình duyệt) và người dùng đã đăng ký.
 // Không lưu nội dung, chỉ lưu tên trang, nhóm đang xem và số giây hoạt động.
 import { db } from './db.js';
+import { COUNTRY, countryByCode } from './geo.js';
 
 export const dayOf = (t = Date.now()) => new Date(t + 7 * 3600_000).toISOString().slice(0, 10); // ngày theo giờ Việt Nam
 const hourOf = (t = Date.now()) => new Date(t + 7 * 3600_000).getUTCHours(); // giờ theo giờ Việt Nam
@@ -229,8 +230,28 @@ export function statsReport(days = 30) {
       series: treeSeries,
     },
   };
+  // DAU theo nước: người dùng đã đăng ký (khách đăng nhập cùng ngày đã gộp vào tài khoản), theo nước chọn khi đăng ký
+  const ctry = new Map(db.prepare('SELECT id, country FROM users').all().map((u) => [String(u.id), u.country || COUNTRY.code]));
+  const start7 = list[Math.max(0, list.length - 7)];
+  const cBy = new Map();
+  const cTot = { today: 0, d7: 0, range: 0 };
+  for (const r of merged.values()) {
+    if (r.kind !== 'u') continue;
+    const code = ctry.get(r.actor) || '?';
+    const c = cBy.get(code) || { code, name: countryByCode(code)?.name || code, today: 0, d7: 0, range: 0 };
+    c.range++; cTot.range++;
+    if (r.day >= start7) { c.d7++; cTot.d7++; }
+    if (r.day === today) { c.today++; cTot.today++; }
+    cBy.set(code, c);
+  }
+  const share = (a, n) => (n ? Math.round((a / n) * 1000) / 10 : 0);
+  const dauCountries = {
+    totals: cTot, days7: list.length - list.indexOf(start7),
+    rows: [...cBy.values()].map((c) => ({ ...c, todayPct: share(c.today, cTot.today), d7Pct: share(c.d7, cTot.d7), rangePct: share(c.range, cTot.range) }))
+      .sort((a, b) => b.d7 - a.d7 || b.range - a.range || b.today - a.today),
+  };
   return {
-    days, from, today: list[list.length - 1], totalUsers, trackedSince, segments, signups: signupStats, retention, conversion, games,
+    days, from, today: list[list.length - 1], totalUsers, trackedSince, segments, signups: signupStats, retention, conversion, games, dauCountries,
     // giữ các trường cũ (số liệu tổng hợp) để bản giao diện cũ đang mở chưa tải lại vẫn hiển thị được
     ...segments.all, summary: { ...segments.all.summary, totalUsers, trackedSince },
   };
