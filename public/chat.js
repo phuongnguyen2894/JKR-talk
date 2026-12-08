@@ -733,7 +733,7 @@ actions['pick-image'] = () => $('#file').click();
 actions['remove-image'] = (el) => { C.images.splice(Number(el.dataset.i), 1); redrawComposer(); };
 actions['emoji-toggle'] = () => { C.emoji = !C.emoji; redrawComposer(); };
 actions.emoji = (el) => { const i = $('#msg'); i.value += el.dataset.e; i.focus(); };
-actions.zoom = (el) => lightbox(el.dataset.src);
+actions.zoom = (el) => lightbox(el.dataset.src, el);
 actions['goto-msg'] = async (el) => {
   const find = () => $(`.msg[data-mid="${el.dataset.id}"]`);
   for (let i = 0; i < 10 && !find(); i++) {

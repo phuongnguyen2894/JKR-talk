@@ -72,7 +72,7 @@ function msgHtml(m) {
       ${(m.reactions || []).length ? `<div class="reacts">${m.reactions.map((r) => `<span class="rchip">${emojiHtml(r.emoji, r.custom)}<span>${r.count}</span></span>`).join('')}</div>` : ''}
     </div></div>`;
 }
-actions['guest-zoom'] = (el) => lightbox(el.dataset.src);
+actions['guest-zoom'] = (el) => lightbox(el.dataset.src, el);
 actions['guest-cta'] = () => go('#/register');
 
 async function renderGuestGroup(view, gid) {

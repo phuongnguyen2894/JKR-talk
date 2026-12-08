@@ -105,6 +105,7 @@ const P = {
   flame: '<path d="M12 3c1 3.5 5 5.5 5 10a5 5 0 0 1-10 0c0-2 1-3.2 2-4 0 2 1 3 2 3 0-3-1-5 1-9z"/>',
   shuffle: '<path d="M4 7h3c5 0 5 10 10 10h3M4 17h3c1.6 0 2.7-.8 3.6-2M20 7h-3c-1.6 0-2.7.8-3.6 2M17 4l3 3-3 3M17 14l3 3-3 3"/>',
   gamepad: '<path d="M7.5 7h9A4.5 4.5 0 0 1 21 11.5v3a3 3 0 0 1-5.5 1.7L14.3 15H9.7l-1.2 1.2A3 3 0 0 1 3 14.5v-3A4.5 4.5 0 0 1 7.5 7z"/><path d="M8 10v3.5M6.25 11.75h3.5M15.5 10.5h.01M17.5 12.5h.01"/>',
+  download: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
   glove: '<path d="M7 11V7.5A3.5 3.5 0 0 1 10.5 4h3A4.5 4.5 0 0 1 18 8.5V12a5 5 0 0 1-2.5 4.3V19h-7v-2.7A5 5 0 0 1 7 12.5zM8.5 19h7M7 11h4"/>',
   heart: '<path d="M12 20s-7-4.4-9-9a4.8 4.8 0 0 1 9-2.5A4.8 4.8 0 0 1 21 11c-2 4.600-9 9-9 9z"/>',
 };
@@ -275,9 +276,51 @@ export function ask({ title, text = '', fields = [], ok = t('c.confirm'), danger
 export const confirmBox = (title, text, ok = t('c.agree'), danger = false) =>
   ask({ title, text, ok, danger }).then((v) => !!v);
 
-export function lightbox(src) {
-  openModal(`<div class="lightbox"><img src="${esc(src)}" alt="${t('c.zoomed')}"></div><div class="btns"><button class="btn" data-close>${t('lang.close')}</button></div>`);
-  $('#modal [data-close]').onclick = closeModal;
+// Xem ảnh phóng to. el = ảnh vừa bấm: nếu ảnh nằm trong lưới nhiều ảnh thì có nút trước/sau (phím ←/→, vuốt ngang) để xem các ảnh khác.
+// Có nút Tải ảnh.
+export function lightbox(src, el) {
+  const urls = el ? [...(el.closest('.news-gallery')?.querySelectorAll('[data-src]') || [])].map((i) => i.dataset.src) : [];
+  const list = urls.length ? urls : [src];
+  let i = Math.max(0, list.indexOf(src));
+  const many = list.length > 1;
+  const nav = (d, cls, label, ch) => `<button type="button" class="lb-nav ${cls}" data-lb="${d}" aria-label="${esc(label)}">${ch}</button>`;
+  const m = openModal(`<div class="lightbox">${many ? nav(-1, 'prev', t('lb.prev'), '‹') : ''}<img src="" alt="${t('c.zoomed')}">${many ? nav(1, 'next', t('lb.next'), '›') : ''}</div>
+    <div class="btns lb-btns">${many ? '<span class="lb-count tiny muted"></span>' : ''}<a class="btn" data-lb-dl href="" download>${icon('download')} ${t('lb.download')}</a><button class="btn" data-close>${t('lang.close')}</button></div>`, {
+    onClose: () => document.removeEventListener('keydown', onKey),
+  });
+  $('.modal', m)?.classList.add('lb-wrap');
+  const img = $('.lightbox img', m), dl = $('[data-lb-dl]', m), cnt = $('.lb-count', m);
+  const show = () => {
+    const u = list[i];
+    img.src = u;
+    dl.href = u;
+    dl.setAttribute('download', `jkr-talks-${(u.split('?')[0].split('/').pop() || 'photo.jpg')}`);
+    if (cnt) cnt.textContent = `${i + 1} / ${list.length}`;
+  };
+  const step = (d) => { if (!many) return; i = (i + d + list.length) % list.length; show(); };
+  const onKey = (e) => { if (e.key === 'ArrowLeft') step(-1); else if (e.key === 'ArrowRight') step(1); };
+  document.addEventListener('keydown', onKey);
+  m.querySelectorAll('[data-lb]').forEach((b) => { b.onclick = () => step(Number(b.dataset.lb)); });
+  let x0 = null;
+  img.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
+  img.addEventListener('touchend', (e) => {
+    if (x0 == null) return;
+    const dx = e.changedTouches[0].clientX - x0; x0 = null;
+    if (Math.abs(dx) > 40) step(dx < 0 ? 1 : -1);
+  });
+  // tải bằng blob để luôn tải về máy (không mở tab mới), lỗi thì để trình duyệt tự xử lý link
+  dl.addEventListener('click', async (e) => {
+    e.preventDefault();
+    try {
+      const r = await fetch(dl.href);
+      if (!r.ok) throw new Error();
+      const u = URL.createObjectURL(await r.blob());
+      const a = document.createElement('a'); a.href = u; a.download = dl.getAttribute('download'); document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(u), 4000);
+    } catch { window.open(dl.href, '_blank', 'noopener'); }
+  });
+  $('[data-close]', m).onclick = closeModal;
+  show();
 }
 
 // ---- tải dữ liệu dùng chung -----------------------------------------------------

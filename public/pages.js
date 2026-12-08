@@ -176,7 +176,7 @@ actions['news-heart'] = async (el) => {
   el.innerHTML = icon('heart', 15, r.hearted ? 'fill="currentColor"' : '') + `<span class="hc">${r.hearts || ''}</span>`;
   el.setAttribute('aria-label', t('news.heart', { n: r.hearts }));
 };
-actions['news-zoom'] = (el) => lightbox(el.dataset.src);
+actions['news-zoom'] = (el) => lightbox(el.dataset.src, el);
 actions['news-more'] = (el) => { const p = el.previousElementSibling; const open = p.classList.toggle('clamp'); el.textContent = open ? t('news.more') : t('news.less'); };
 actions['news-new'] = async () => {
   const m = openModal(`<form id="nf" class="col"><h2>${tr('pg.postNews')}</h2>
