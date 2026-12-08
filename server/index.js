@@ -11,6 +11,7 @@ import { startRetention } from './retention.js';
 import { sweepUntranslated, warmKeys, topicTexts } from './translate.js';
 import { hub, hashPassword, getUser, addMember, groupNameFor } from './lib.js';
 import { nt } from './i18n.js';
+import { shareKey } from './secrets.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
@@ -61,7 +62,7 @@ app.get('/t/:id', (req, res) => {
   if (!g) return res.redirect(302, '/#/hot');
   const members = db.prepare('SELECT COUNT(*) c FROM members WHERE group_id = ?').get(g.id).c;
   const origin = `${req.protocol}://${req.get('host')}`;
-  const target = `/#/g/${g.id}`;
+  const target = `/#/g/${g.id}?s=${shareKey(g.id)}`;
   // tên và mô tả chủ đề theo ngôn ngữ người xem (bản dịch có sẵn), chữ còn lại cũng theo ngôn ngữ đó
   const lang = viewerLang(req), tx = topicTexts(g, lang);
   const title = `${tx.name} · JKR talks`;
@@ -123,7 +124,7 @@ app.get('/m/:id', (req, res) => {
   ${image ? `<img src="${htmlEsc(image)}" alt="" style="max-width:100%;border-radius:12px">` : ''}
 </article>`;
   res.setHeader('Cache-Control', 'no-cache');
-  res.type('html').send(sharePage(req, { lang, title, desc, image, big: !!image, bodyHtml, target: `/#/g/${g.type === 'hot' ? '' : g.id}?m=${m.id}`.replace('/#/g/?', '/#/hot?') }));
+  res.type('html').send(sharePage(req, { lang, title, desc, image, big: !!image, bodyHtml, target: g.type === 'hot' ? `/#/hot?m=${m.id}&sg=${g.id}&s=${shareKey(g.id)}` : `/#/g/${g.id}?m=${m.id}&s=${shareKey(g.id)}` }));
 });
 app.get('/j/:id', (req, res) => {
   const id = Number(req.params.id);
@@ -137,7 +138,7 @@ app.get('/j/:id', (req, res) => {
   const bodyHtml = `<section style="background:#fff;border:1px solid #E3DEF3;border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:8px">
   <b style="font-size:20px">${htmlEsc(title.replace(/ · JKR talks$/, ''))}</b><span style="color:#5E5873;line-height:1.5">${htmlEsc(desc)}</span></section>`;
   res.setHeader('Cache-Control', 'no-cache');
-  res.type('html').send(sharePage(req, { lang, title, desc, bodyHtml, target: `/#/g/${g.id}` }));
+  res.type('html').send(sharePage(req, { lang, title, desc, bodyHtml, target: `/#/g/${g.id}?s=${shareKey(g.id)}` }));
 });
 app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '365d', immutable: true, index: false }));
 // Bản chạy thật (production) dùng dist/ (đã gộp + nén bằng tools/build.mjs); khi phát triển, khi test thì dùng thẳng public/

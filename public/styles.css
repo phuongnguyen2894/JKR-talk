@@ -920,3 +920,13 @@ input.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2
 .sh-preview{width:100%;max-height:60vh;object-fit:contain;border-radius:14px;background:#2B0F6B}
 .sh-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .sh-btns .btn{justify-content:center;text-align:center}
+
+/* ---- khách mở link chia sẻ: chỉ xem đúng nhóm đó ---- */
+.shared-wrap { height: 100vh; height: 100dvh; display: flex; flex-direction: column; max-width: 860px; margin: 0 auto; }
+.shared-top { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
+.shared-top .brand { display: flex; padding: 0; font-weight: 800; }
+.shared-main { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.shared-main .chat-body { flex: 1; min-height: 0; display: flex; }
+.shared-main .chat-col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.shared-main .msgs { flex: 1; overflow-y: auto; }
+.shared-focus { margin: 8px; padding: 8px 0; border: 1px solid var(--accent); border-radius: 12px; }

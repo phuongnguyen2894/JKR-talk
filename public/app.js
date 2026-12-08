@@ -14,6 +14,7 @@ import { renderPets } from './pets.js';
 import { renderTree, showTreePopup } from './tree.js';
 import { renderWelcome } from './welcome.js';
 import { renderTopics } from './topics.js';
+import { routeShared } from './guest.js';
 import { registerSW, syncPush, unsubscribeThisDevice, maybeAskPush, pushBannerHtml, refreshPushState } from './push.js';
 import { renderBugs } from './bugs.js';
 import { initLang, setLang, t, getLang } from './i18n.js';
@@ -114,6 +115,9 @@ async function route() {
   if (!S.token || !S.me) {
     if (r.name === 'register') return renderRegister(root);
     if (r.name === 'login') return renderLogin(root, r.query);
+    // link chia sẻ (/m, /j, /t) có mã s: được xem đúng nhóm/tin đó
+    const sg = r.query.get('s') ? (r.name === 'g' ? Number(r.arg) : r.name === 'hot' ? Number(r.query.get('sg')) : 0) : 0;
+    if (sg > 0) return routeShared(root, sg, r.query);
     return go('#/login'); // chưa đăng nhập: chỉ thấy trang đăng nhập / đăng ký
   }
   if (r.name === 'g' && Number(r.query.get('m'))) S.jumpMsg = Number(r.query.get('m')); // link chia sẻ tin (/m/:id): mở nhóm và nhảy tới tin đó

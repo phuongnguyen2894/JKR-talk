@@ -65,3 +65,10 @@ export const clearGeminiKey = () => clearAiKey('gemini');
 // Chỉ để hiển thị trạng thái: 4 ký tự cuối, không đủ để dùng lại khoá
 export const maskKey = (k) => (k ? `••••${k.slice(-4)}` : '');
 export const geminiUpdatedAt = () => aiUpdatedAt('gemini');
+
+// Mã chia sẻ của một nhóm: có trong link chia sẻ (/m, /j, /t) để khách chưa đăng nhập xem đúng nhóm đó (không đoán được id nhóm khác)
+export const shareKey = (gid) => crypto.createHmac('sha256', masterKey()).update(`share:${gid}`).digest('hex').slice(0, 16);
+export const shareKeyOk = (gid, s) => {
+  const a = Buffer.from(String(s || '')), b = Buffer.from(shareKey(gid));
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+};

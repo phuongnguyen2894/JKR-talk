@@ -15,7 +15,7 @@ import {
 
 import { firstUrl, buildPreview, xPostText } from './preview.js';
 import { scheduleTranslate, newsTexts, isLang, pingAi, sweepUntranslated, effectiveModel, autoModelInfo, scheduleMsgTranslate, msgTexts, scheduleTopicTranslate, topicTexts, translateText, aiReady, llmGenerate } from './translate.js';
-import { aiConfig, saveAi, clearAiKey, aiUpdatedAt, AI_DEFAULT_MODEL, maskKey } from './secrets.js';
+import { aiConfig, saveAi, clearAiKey, aiUpdatedAt, AI_DEFAULT_MODEL, maskKey, shareKeyOk } from './secrets.js';
 import { track, statsReport, linkVisitor, VID_RE, liveSnapshot } from './stats.js';
 import { digestMessage, digestAll, digestSeen } from './digest.js';
 import { mountMuayThai } from './muaythai.js';
@@ -254,6 +254,22 @@ api.get('/public/groups/:id', guestLimit, wrap((req, res) => {
   const rows = db.prepare('SELECT * FROM messages WHERE group_id = ? AND deleted = 0 ORDER BY id DESC LIMIT ?').all(g.id, GUEST_MSG_LIMIT);
   res.json({ group: { id: g.id, type: g.type, name: groupNameFor(g, langOf(req)) }, messages: rows.reverse().map((m) => guestMsg(m)), limit: GUEST_MSG_LIMIT });
 }));
+// Khách mở link chia sẻ (/m, /j, /t): xem đúng nhóm đó (chỉ đọc) nếu mã chia sẻ s đúng, kể cả khi chế độ khách đang tắt.
+// m = tin được chia sẻ: trả kèm (focus) nếu nó cũ hơn 30 tin gần nhất.
+api.get('/public/shared/:id', wrap((req, res) => {
+  rateLimit(`gshare:${req.ip}`, 60, 60_000);
+  const g = getGroup(int(req.params.id));
+  if (!g || ![...GUEST_TYPES, 'hot'].includes(g.type) || !shareKeyOk(g.id, req.query.s) || (g.type !== 'hot' && groupHidden(g, null))) throw notFound('Không tìm thấy nhóm công khai');
+  const rows = db.prepare('SELECT * FROM messages WHERE group_id = ? AND deleted = 0 ORDER BY id DESC LIMIT ?').all(g.id, GUEST_MSG_LIMIT).reverse();
+  const mid = Number(req.query.m) || 0;
+  let focus = null;
+  if (mid && !rows.some((m) => m.id === mid)) {
+    const fm = db.prepare('SELECT * FROM messages WHERE id = ? AND group_id = ? AND deleted = 0').get(mid, g.id);
+    if (fm) focus = guestMsg(fm);
+  }
+  const name = groupNameFor(g, langOf(req));
+  res.json({ group: { id: g.id, type: g.type, name }, messages: rows.map((m) => guestMsg(m)), focus, limit: GUEST_MSG_LIMIT });
+}));
 api.get('/public/hot', guestLimit, wrap(async (req, res) => {
   const rows = await hotRows(null, null, false); // khách không kích hoạt tải xem trước từ trang ngoài
   const pinned = hotPosts().map((m) => guestMsg(m, { hearts: messageDto(m, null).hearts, groupName: 'Chủ đề nóng' }));
@@ -271,7 +287,8 @@ api.post('/public/track', wrap((req, res) => {
 }));
 const readTagsPub = () => readTags();
 api.get('/public/trend-tags', guestLimit, wrap((_req, res) => res.json({ tags: readTagsPub() })));
-api.get('/public/emoji', guestLimit, wrap((_req, res) => res.json({ emoji: activeEmoji().map(emojiDto) })));
+// danh sách emoji tùy chỉnh: khách mở link chia sẻ cũng cần để hiện react
+api.get('/public/emoji', (req, _res, next) => { rateLimit(`gemoji:${req.ip}`, 60, 60_000); next(); }, wrap((_req, res) => res.json({ emoji: activeEmoji().map(emojiDto) })));
 api.get('/public/news', guestLimit, wrap((req, res) => {
   const rows = db.prepare('SELECT * FROM news ORDER BY pinned DESC, id DESC LIMIT 100').all();
   res.json({ news: rows.map((n) => ({ ...newsTexts(n, req.query.lang), id: n.id, imageUrl: newsImgs(n)[0] || null, imageUrls: newsImgs(n), pinned: !!n.pinned, edited: !!n.edited, createdAt: n.created_at, hearts: newsHearts(n.id) })) });

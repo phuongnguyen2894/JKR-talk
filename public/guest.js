@@ -184,3 +184,48 @@ export async function routeGuest(root, r) {
   }
   return true;
 }
+
+// ---- Khách mở link chia sẻ (/m, /j, /t → #/g/:id?s=…&m=…, hoặc #/hot?sg=:id&s=…&m=…) ----------------------------------
+// Phải đăng nhập mới xem được nội dung, trừ đúng nhóm trong link chia sẻ (mã s do máy chủ cấp). Chỉ đọc, kèm nút đăng nhập/đăng ký.
+export async function routeShared(root, gid, q) {
+  const s = q.get('s') || '', mid = Number(q.get('m')) || 0;
+  root.innerHTML = `<div class="shared-wrap"><header class="shared-top"><span class="brand"><span class="logo">JK</span>JKR talks</span>
+      <span class="row" style="gap:8px;margin-left:auto">${langButton()}<a class="btn sm" href="#/login">${t('auth.login')}</a></span></header>
+    <main class="shared-main" id="view"><div class="gate muted">…</div></main></div>`;
+  maybeAskLang();
+  const view = $('#view');
+  let data;
+  try {
+    [data] = await Promise.all([api('GET', `/public/shared/${gid}?s=${encodeURIComponent(s)}${mid ? `&m=${mid}` : ''}`), loadEmoji(true).catch(() => {})]);
+  } catch {
+    view.innerHTML = `<div class="gate"><p>${t('gu.sharedGone')}</p><a class="btn primary" href="#/register">${t('guest.signup')}</a> <a class="btn" href="#/login">${t('auth.login')}</a></div>`;
+    return;
+  }
+  const { group: g, messages, focus, limit } = data;
+  let last = '', list = '';
+  for (const m of messages) {
+    const k = dayKey(m.createdAt);
+    if (k !== last) { list += `<div class="day">${fmtDate(m.createdAt)}</div>`; last = k; }
+    list += msgHtml(m);
+  }
+  const sub = g.type === 'trend' ? t('guest.subTrend') : g.type === 'topic' ? t('nav.topics') : g.type === 'hot' ? t('nav.hot') : t('nav.guestGroups');
+  view.innerHTML = `<div class="chat-head">${groupAvatar(g)}
+      <div class="grow"><h1>${esc(g.name)}</h1><div class="small muted sub">${sub} · ${t('gu.readOnly')}</div></div></div>
+    <div class="chat-body"><div class="chat-col">
+      <div class="msgs" id="msgs">
+        ${focus ? `<div class="shared-focus"><div class="tiny muted" style="margin:0 8px">${t('gu.sharedMsg')}</div>${msgHtml(focus)}</div>${messages.length ? `<div class="day">${t('gu.latest')}</div>` : ''}` : ''}
+        ${messages.length >= limit ? `<div class="notice small" style="margin:8px">${t('guest.limit', { n: limit })} <a href="#/register" style="color:var(--accent);font-weight:600">${t('guest.signup')}</a> ${t('guest.limitCta')}</div>` : ''}
+        ${list || (focus ? '' : `<div class="gate muted">${t('gu.noMsgs')}</div>`)}
+      </div>
+      <div class="composer">${cta(t('gu.sharedCta'))}</div>
+    </div></div>`;
+  const box = $('#msgs');
+  const target = mid && (focus ? $('.shared-focus .msg', box) : $(`.msg[data-mid="${mid}"]`, box));
+  if (target) { target.classList.add('flash'); target.scrollIntoView({ block: 'center' }); } else box.scrollTop = box.scrollHeight;
+  // đăng ký/đăng nhập xong quay lại đúng chỗ (chủ đề: mở chủ đề; tin hot: Chủ đề nóng)
+  try {
+    if (g.type === 'topic') sessionStorage.setItem('jkr_next', `#/chat/${g.id}`);
+    else if (g.type === 'hot') sessionStorage.setItem('jkr_next', '#/hot');
+    else sessionStorage.removeItem('jkr_next');
+  } catch { /* bỏ qua */ }
+}

@@ -976,12 +976,27 @@ test('trang chia sẻ: /m/:id hiện tin ở nhóm công khai (có thẻ xem tr�
   assert.equal(p.status, 200);
   assert.match(p.text, /og:title" content="shareMsgU on JKR talks"/);
   assert.match(p.text, /Tin hot &lt;b&gt;chia sẻ&lt;\/b&gt; nè/, 'nội dung được escape');
-  assert.ok(p.text.includes(`/#/g/${vn.id}?m=${m.id}`), 'nút mở app nhảy tới tin');
+  const sk = (p.text.match(new RegExp(`/#/g/${vn.id}\[?]m=${m.id}&amp;s=([0-9a-f]{16})`)) || [])[1];
+  assert.ok(sk, 'nút mở app nhảy tới tin, kèm mã chia sẻ');
+  // khách chưa đăng nhập: chỉ xem được đúng nhóm trong link (mã s đúng); không có mã hay mã sai, nhóm khác: không xem được
+  const pub = (q) => fetch(BASE + q).then(async (r) => ({ status: r.status, data: r.status === 200 ? await r.json() : null }));
+  const sh = await pub(`/public/shared/${vn.id}?s=${sk}&m=${m.id}`);
+  assert.equal(sh.status, 200);
+  assert.ok(sh.data.messages.some((x) => x.id === m.id && !('id' in x.user)), 'có tin, không lộ id người đăng');
+  assert.equal((await pub(`/public/shared/${vn.id}?s=0000000000000000`)).status, 404);
+  assert.equal((await pub(`/public/shared/${vn.id}`)).status, 404);
+  process.env.GUEST_BROWSE = '0';
+  try {
+    assert.equal((await pub(`/public/groups/${vn.id}`)).status, 401, 'chế độ khách tắt');
+    assert.equal((await pub(`/public/shared/${vn.id}?s=${sk}`)).status, 200, 'link chia sẻ vẫn xem được');
+  } finally { process.env.GUEST_BROWSE = '1'; }
   assert.match((await page(`/m/${m.id}`, 'vi')).text, /shareMsgU trên JKR talks/);
   // tin nhắn riêng và tin đã xóa: không hiện, chuyển về trang chủ
   const dmId = Number(db.prepare("INSERT INTO groups (type, key, name, created_at) VALUES ('dm', 'dm:test:share', 'DM', ?)").run(now()).lastInsertRowid);
   const dmMsg = Number(db.prepare('INSERT INTO messages (group_id, user_id, body, created_at) VALUES (?,?,?,?)').run(dmId, u.id, 'bí mật', now()).lastInsertRowid);
   assert.equal((await page(`/m/${dmMsg}`)).status, 302);
+  const { shareKey } = await import('../server/secrets.js');
+  assert.equal((await pub(`/public/shared/${dmId}?s=${shareKey(dmId)}`)).status, 404, 'tin nhắn riêng không xem được dù có mã');
   db.prepare('UPDATE messages SET deleted = 1 WHERE id = ?').run(m.id);
   assert.equal((await page(`/m/${m.id}`)).status, 302);
   assert.equal((await page('/m/abc')).status, 302);
@@ -3303,7 +3318,7 @@ test('chủ đề: bản dịch tên/mô tả, tin chưa đọc và tin mới nh
 test('phải đăng nhập mới xem được nội dung: khách bị từ chối (401), đăng nhập thì vẫn xem bình thường', async () => {
   process.env.GUEST_BROWSE = '0';
   try {
-    for (const p of ['/public/groups', '/public/hot', '/public/news', '/public/topic-board?tab=hot', '/public/trend-tags', '/public/emoji']) {
+    for (const p of ['/public/groups', '/public/hot', '/public/news', '/public/topic-board?tab=hot', '/public/trend-tags']) {
       assert.equal((await call('GET', p)).status, 401, p);
     }
     const u = await signup('canlogin', 1);
