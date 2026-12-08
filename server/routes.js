@@ -14,7 +14,7 @@ import {
 } from './lib.js';
 
 import { firstUrl, buildPreview, xPostText } from './preview.js';
-import { scheduleTranslate, newsTexts, isLang, pingAi, sweepUntranslated, effectiveModel, autoModelInfo, scheduleMsgTranslate, msgTexts, scheduleTopicTranslate, topicTexts, translateText, aiReady, llmGenerate } from './translate.js';
+import { scheduleTranslate, newsTexts, isLang, pingAi, sweepUntranslated, effectiveModel, autoModelInfo, scheduleMsgTranslate, msgTexts, scheduleTopicTranslate, topicTexts, translateText, translateMany, guessLang, aiReady, llmGenerate } from './translate.js';
 import { aiConfig, saveAi, clearAiKey, aiUpdatedAt, AI_DEFAULT_MODEL, maskKey, shareKeyOk } from './secrets.js';
 import { track, statsReport, linkVisitor, VID_RE, liveSnapshot } from './stats.js';
 import { digestMessage, digestAll, digestSeen } from './digest.js';
@@ -1650,6 +1650,60 @@ api.post('/messages/:id/translate', wrap(async (req, res) => {
   if (!out) throw new HttpError(503, 'Chưa dịch được lúc này, hãy thử lại sau');
   db.prepare('INSERT OR REPLACE INTO msg_tr (message_id, lang, src, body, same, updated_at) VALUES (?,?,?,?,?,?)').run(msg.id, lang, text, out.text, out.same ? 1 : 0, now());
   res.json({ text: out.text, same: out.same, lang });
+}));
+// Tự động dịch tin nhắn trong nhóm chat và chủ đề sang ngôn ngữ của người xem (không dịch tin nhắn riêng).
+// Bản dịch lưu vào msg_tr nên mỗi tin chỉ dịch một lần cho mỗi ngôn ngữ; tin chưa có bản dịch được gom lại dịch trong một lần gọi AI (Gemini trước, Groq dự phòng).
+// Tin chỉ có emoji/link/@tên hoặc rõ ràng cùng chữ viết với ngôn ngữ người xem (Việt, Thái, Trung) thì bỏ qua, không gọi AI.
+const AUTO_TR_MAX = 30, AUTO_TR_CHUNK = 15;
+const autoTrBusy = new Map(); // `${id}:${lang}` -> Promise đang dịch (nhiều người cùng mở một nhóm thì chỉ dịch một lần)
+const trWorthy = (text, lang) => {
+  const core = text.replace(/https?:\/\/\S+/g, '').replace(/[@#][\p{L}\p{N}_.]+/gu, '');
+  if (!/\p{L}{2,}/u.test(core)) return false;
+  return !(['vi', 'th', 'zh'].includes(lang) && guessLang(core) === lang);
+};
+api.post('/messages/auto-translate', wrap(async (req, res) => {
+  rateLimit(`atr:${req.user.id}`, 40, 60_000);
+  const lang = isLang(req.body.lang) ? req.body.lang : isLang(req.user.language) ? req.user.language : 'vi';
+  const ids = [...new Set((Array.isArray(req.body.ids) ? req.body.ids : []).map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, AUTO_TR_MAX);
+  if (!ids.length) return res.json({ items: [] });
+  const rows = db.prepare(`SELECT m.id, m.group_id, m.user_id, m.body, g.type FROM messages m JOIN groups g ON g.id = m.group_id WHERE m.id IN (${ids.map(() => '?').join(',')}) AND m.deleted = 0`).all(...ids);
+  const memberOf = new Map();
+  const canRead = (r) => {
+    if (r.type === 'dm') return false;
+    if (['hot', 'trend', 'country', 'region', 'province', 'topic', 'global', 'continent'].includes(r.type)) return true;
+    if (!memberOf.has(r.group_id)) memberOf.set(r.group_id, !!getMember(r.group_id, req.user.id));
+    return memberOf.get(r.group_id);
+  };
+  const want = rows.filter((r) => r.user_id !== req.user.id && canRead(r) && !isBlockedEither(req.user.id, r.user_id))
+    .map((r) => ({ id: r.id, text: String(r.body || '').trim() })).filter((r) => r.text && trWorthy(r.text, lang));
+  const items = [];
+  const miss = [];
+  const hitQ = db.prepare('SELECT body, same FROM msg_tr WHERE message_id = ? AND lang = ? AND src = ?');
+  for (const w of want) {
+    const hit = hitQ.get(w.id, lang, w.text);
+    if (hit) { if (!hit.same) items.push({ id: w.id, text: hit.body }); } else miss.push(w);
+  }
+  if (miss.length && aiReady()) {
+    const waits = [];
+    const fresh = [];
+    for (const w of miss) { const p = autoTrBusy.get(`${w.id}:${lang}`); if (p) waits.push(p.then((r) => [w.id, r])); else fresh.push(w); }
+    for (let i = 0; i < fresh.length; i += AUTO_TR_CHUNK) {
+      const chunk = fresh.slice(i, i + AUTO_TR_CHUNK);
+      const job = translateMany(chunk, lang).catch((e) => { console.error('[dịch tự động] lỗi:', e.message); return new Map(); });
+      for (const w of chunk) {
+        const key = `${w.id}:${lang}`;
+        const p = job.then((m) => {
+          const r = m.get(w.id) || null;
+          if (r) db.prepare('INSERT OR REPLACE INTO msg_tr (message_id, lang, src, body, same, updated_at) VALUES (?,?,?,?,?,?)').run(w.id, lang, w.text, r.text, r.same ? 1 : 0, now());
+          return r;
+        }).finally(() => autoTrBusy.delete(key));
+        autoTrBusy.set(key, p);
+        waits.push(p.then((r) => [w.id, r]));
+      }
+    }
+    for (const [id, r] of await Promise.all(waits)) if (r && !r.same) items.push({ id, text: r.text });
+  }
+  res.json({ items });
 }));
 api.get('/messages/:id/reactions', wrap((req, res) => {
   const msg = db.prepare('SELECT * FROM messages WHERE id = ?').get(int(req.params.id));

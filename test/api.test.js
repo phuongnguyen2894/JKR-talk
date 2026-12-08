@@ -75,6 +75,12 @@ const gemMock = http.createServer((req, res) => {
     const prompt = JSON.parse(b).contents[0].parts[0].text;
     if (!prompt.includes('INPUT: ')) { res.setHeader('content-type', 'application/json'); return res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: 'OK' }] } }] })); } // kiểm tra khoá
     const input = JSON.parse(prompt.slice(prompt.indexOf('INPUT: ') + 7));
+    if (Array.isArray(input)) { // dịch tự động nhiều tin: tin đã là tiếng Anh thì same
+      const lang = (prompt.match(/into ([A-Za-z]+)/) || [])[1];
+      const items = input.map((x) => (/^hello/i.test(x.text) && lang === 'English' ? { id: x.id, translation: x.text, same: true } : { id: x.id, translation: `[${lang}] ${x.text}`, same: false }));
+      res.setHeader('content-type', 'application/json');
+      return res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ items }) }] } }] }));
+    }
     if (typeof input.text === 'string') { // dịch một tin nhắn theo yêu cầu
       const lang = (prompt.match(/into ([A-Za-z]+)/) || [])[1];
       res.setHeader('content-type', 'application/json');
@@ -3345,6 +3351,32 @@ test('menu tin nhắn: Dịch sang ngôn ngữ của người dùng, lưu lại 
     assert.match((await call('POST', `/messages/${m.data.message.id}/translate`, {}, b.token)).data.text, /^\[Vietnamese\]/);
     // tin không có chữ, tin không tồn tại
     assert.equal((await call('POST', '/messages/999999/translate', {}, b.token)).status, 404);
+  } finally { if (keep === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = keep; }
+});
+
+test('tự động dịch: gom nhiều tin một lần gọi AI, bỏ tin của mình, tin cùng ngôn ngữ, tin chỉ có emoji và tin nhắn riêng; lần sau lấy từ bộ nhớ', async () => {
+  const keep = process.env.GEMINI_API_KEY; process.env.GEMINI_API_KEY = 'AIzaFAKEautotr';
+  try {
+    const { db, now } = await import('../server/db.js');
+    const a = await signup('atr_a', 1), b = await signup('atr_b', 1);
+    const gl = (await call('GET', '/groups/mine', null, a.token)).data.groups.find((x) => x.type === 'global');
+    const send = async (body, tk = a.token) => (await call('POST', `/groups/${gl.id}/messages`, { body }, tk)).data.message.id;
+    const m1 = await send('xin chào cả nhà'), m2 = await send('hôm nay xem live chưa'), m3 = await send('hello everyone'), m4 = await send('😍😍 💜'), own = await send('tin của b', b.token);
+    const dmId = Number(db.prepare("INSERT INTO groups (type, key, name, created_at) VALUES ('dm', 'dm:test:atr', 'DM', ?)").run(now()).lastInsertRowid);
+    const dm = Number(db.prepare('INSERT INTO messages (group_id, user_id, body, created_at) VALUES (?,?,?,?)').run(dmId, a.id, 'bí mật riêng', now()).lastInsertRowid);
+    const before = gemCalls;
+    const r = await call('POST', '/messages/auto-translate', { ids: [m1, m2, m3, m4, own, dm], lang: 'en' }, b.token);
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.deepEqual(r.data.items.map((x) => x.id).sort((x, y) => x - y), [m1, m2]);
+    assert.equal(r.data.items.find((x) => x.id === m1).text, '[English] xin chào cả nhà');
+    assert.equal(gemCalls - before, 1, 'một lần gọi AI cho cả lô');
+    const again = await call('POST', '/messages/auto-translate', { ids: [m1, m2, m3], lang: 'en' }, b.token);
+    assert.equal(again.data.items.length, 2);
+    assert.equal(gemCalls - before, 1, 'lần sau lấy từ bộ nhớ (kể cả tin cùng ngôn ngữ)');
+    // người xem tiếng Việt: tin tiếng Việt không gửi đi dịch
+    const vi = await call('POST', '/messages/auto-translate', { ids: [m1, m2], lang: 'vi' }, b.token);
+    assert.deepEqual(vi.data.items, []);
+    assert.equal(gemCalls - before, 1);
   } finally { if (keep === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = keep; }
 });
 

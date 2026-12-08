@@ -9,6 +9,8 @@ export const UI = {
   'c.cancel': ['Hủy', 'Cancel', 'ยกเลิก', '取消', 'Cancelar', 'Cancelar'],
   'c.agree': ['Đồng ý', 'OK', 'ตกลง', '确定', 'Aceptar', 'OK'],
   'c.zoomed': ['Ảnh phóng to', 'Enlarged image', 'ภาพขยาย', '放大图片', 'Imagen ampliada', 'Imagem ampliada'],
+  'set.autoTr': ['Tự động dịch tin nhắn trong nhóm chat và chủ đề sang ngôn ngữ của tôi', 'Automatically translate messages in group chats and topics into my language', 'แปลข้อความในแชทกลุ่มและหัวข้อเป็นภาษาของฉันโดยอัตโนมัติ', '自动将群聊和话题中的消息翻译成我的语言', 'Traducir automáticamente los mensajes de chats grupales y temas a mi idioma', 'Traduzir automaticamente as mensagens de chats em grupo e tópicos para o meu idioma'],
+  'set.autoTrSaved': ['Đã lưu (trên thiết bị này)', 'Saved (on this device)', 'บันทึกแล้ว (ในอุปกรณ์นี้)', '已保存（仅限本设备）', 'Guardado (en este dispositivo)', 'Salvo (neste dispositivo)'],
   'lb.prev': ['Ảnh trước', 'Previous photo', 'ภาพก่อนหน้า', '上一张', 'Foto anterior', 'Foto anterior'],
   'lb.next': ['Ảnh sau', 'Next photo', 'ภาพถัดไป', '下一张', 'Foto siguiente', 'Próxima foto'],
   'lb.download': ['Tải ảnh', 'Download', 'ดาวน์โหลด', '下载', 'Descargar', 'Baixar'],

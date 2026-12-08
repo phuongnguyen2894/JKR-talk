@@ -1,4 +1,4 @@
-import { $, $$, esc, S, api, go, icon, locText, avatar, groupAvatar, fmtTime, fmtDate, fmtDateTime, dayKey, toast, fail, shareLink, openModal, closeModal, ask, confirmBox, lightbox, refreshGroups, actions, mutedNow, imageToDataUrl, linkify, newsGallery, roleOf, avatarR, roleClass, roleSr, lvBadge, memberPickerHtml, wireMemberPicker, pickedIds } from './core.js';
+import { $, $$, esc, S, api, go, icon, locText, avatar, groupAvatar, fmtTime, fmtDate, fmtDateTime, dayKey, toast, fail, shareLink, openModal, closeModal, ask, confirmBox, lightbox, refreshGroups, actions, mutedNow, imageToDataUrl, linkify, newsGallery, roleOf, avatarR, roleClass, roleSr, lvBadge, memberPickerHtml, wireMemberPicker, pickedIds, autoTrOn } from './core.js';
 import { maybeAskPush } from './push.js';
 import { rememberRx, reactsHtml, composerPanelHtml, wireEmojiSuggest, reactIcon } from './emoji.js';
 import { nameCls } from './frames.js';
@@ -245,7 +245,39 @@ function untranslateMsg(row) {
   const anchor = row.querySelector('.bubble, .text');
   if (anchor && trOrig.has(anchor)) { anchor.innerHTML = trOrig.get(anchor); trOrig.delete(anchor); }
   anchor?.classList.remove('tr-loading');
+  row.querySelector('.tr-mark')?.remove();
   const item = trItem(row); if (item) item.textContent = tr('ch.translate');
+}
+// ---- Tự động dịch: tin của người khác trong nhóm chat và chủ đề (không phải tin nhắn riêng) hiện bằng ngôn ngữ của mình ----
+// Gom các tin vừa hiện lại, gửi một lần; máy chủ chỉ trả tin cần dịch (khác ngôn ngữ). Tắt trong Cài đặt (lưu trên máy này).
+
+const atrQ = new Map(); // id -> tin
+let atrTimer = 0;
+function queueAutoTr(m) {
+  if (!autoTrOn() || !C || C.group?.type === 'dm' || m.deleted || !m.body || mine(m)) return;
+  atrQ.set(m.id, m);
+  clearTimeout(atrTimer);
+  atrTimer = setTimeout(flushAutoTr, 250);
+}
+async function flushAutoTr() {
+  const batch = [...atrQ.values()].slice(-30);
+  atrQ.clear();
+  if (!batch.length) return;
+  const lang = getLang();
+  let items = [];
+  try { items = (await api('POST', '/messages/auto-translate', { ids: batch.map((m) => m.id), lang })).items || []; } catch { return; }
+  if (getLang() !== lang || !autoTrOn()) return;
+  const byId = new Map(batch.map((m) => [m.id, m]));
+  for (const it of items) {
+    const row = $(`#msgs .msg[data-mid="${it.id}"]`);
+    const anchor = row?.querySelector('.bubble, .text');
+    if (!anchor || trOrig.has(anchor) || anchor.classList.contains('tr-loading')) continue;
+    trOrig.set(anchor, anchor.innerHTML);
+    anchor.innerHTML = linkify(it.text, mentionsOf(byId.get(it.id) || {}));
+    const meta = row.querySelector('.meta');
+    if (meta && !meta.querySelector('.tr-mark')) meta.insertAdjacentHTML('beforeend', `<span class="tr-mark" role="img" title="${esc(tr('news.autoTr'))}" aria-label="${esc(tr('news.autoTr'))}">${icon('globe', 13)}</span>`);
+    const item = trItem(row); if (item) item.textContent = tr('news.viewOrig');
+  }
 }
 actions['tr-msg'] = async (el) => {
   const row = el.closest('.msg');
@@ -532,6 +564,7 @@ function appendMsg(m, initial = false) {
   if (C.lastDay !== k) { html += `<div class="day">${fmtDate(m.createdAt)}</div>`; C.lastDay = k; }
   if (m.deleted) return;
   box.insertAdjacentHTML('beforeend', html + msgHtml(m));
+  queueAutoTr(m);
   C.last = m.id;
   if (!C.first) C.first = m.id;
   if (stick && !initial) scrollBottom();

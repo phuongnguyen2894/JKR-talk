@@ -930,3 +930,5 @@ input.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2
 .shared-main .chat-col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .shared-main .msgs { flex: 1; overflow-y: auto; }
 .shared-focus { margin: 8px; padding: 8px 0; border: 1px solid var(--accent); border-radius: 12px; }
+
+.tr-mark { display: inline-flex; align-items: center; color: var(--muted); margin-left: 4px; }

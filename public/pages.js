@@ -8,7 +8,7 @@ import { adminGreetings } from './greeting.js';
 import { adminGame } from './mtadmin.js';
 import { renderStats } from './stats.js';
 import { commentBlock } from './comments.js';
-import { $, $$, esc, S, api, go, icon, locText, subLabel, countryOptions, countryPickerHtml, initCountryPicker, avatar, groupAvatar, fmtTime, fmtDate, fmtDateTime, toast, fail, openModal, closeModal, ask, confirmBox, refreshGroups, refreshCounters, actions, setToken, provinceName, imageToDataUrl, linkify, newsGallery, lightbox, lvBadge } from './core.js';
+import { $, $$, esc, S, api, go, icon, locText, subLabel, countryOptions, countryPickerHtml, initCountryPicker, avatar, groupAvatar, fmtTime, fmtDate, fmtDateTime, toast, fail, openModal, closeModal, ask, confirmBox, refreshGroups, refreshCounters, actions, setToken, provinceName, imageToDataUrl, linkify, newsGallery, lightbox, lvBadge, autoTrOn } from './core.js';
 
 // ===========================================================================
 // Đăng nhập / đăng ký (render vào #root, ngoài shell)
@@ -277,12 +277,14 @@ export async function renderSettings(view) {
       <label class="check"><input type="checkbox" id="np" ${u.newsPush ? 'checked' : ''}> ${t('set.newsPush')}</label>
       <label class="check"><input type="checkbox" id="hs" ${u.hideSuggestions ? 'checked' : ''}> ${t('set.hideSug')}</label>
       <label class="check"><input type="checkbox" id="gro" ${u.greetOff ? '' : 'checked'}> ${t('set.greetOn')}</label>
+      <label class="check"><input type="checkbox" id="atr" ${autoTrOn() ? 'checked' : ''}> ${t('set.autoTr')}</label>
       <button class="btn" id="savepriv">${t('set.savePriv')}</button></section>
     ${S.me.role === 'admin' ? `<section class="card col" id="sharesec"><div class="h2" style="margin:0">${t('sh.title')}</div><p class="small muted" style="margin:0">${t('sh.shareIntro')}</p><div id="shareslot"></div></section>` : ''}
     <section class="card col"><div class="h2" style="margin:0">${t('set.account')}</div>
       <div class="row wrap">${S.me.role === 'admin' ? '' : `<button class="btn" data-act="report-bug">${t('nav.reportBug')}</button>`}<button class="btn" data-act="logout">${t('set.logout')}</button><button class="btn danger" data-act="delete-account">${t('set.deleteAccount')}</button></div></section>
   </div></div>`;
   shareSection().catch(() => {});
+  $('#atr').onchange = (e) => { try { localStorage.setItem('jkr_autotr', e.target.checked ? '1' : '0'); } catch { /* bỏ qua */ } toast(t('set.autoTrSaved')); };
   pushSectionHtml().then((html) => { const slot = $('#pushslot'); if (slot) slot.outerHTML = html; }).catch(() => {});
   let pendingAvatar;
   $('#avf').onchange = async (e) => {

@@ -535,3 +535,6 @@ function scanScenes(node) {
 if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined') {
   new MutationObserver((list) => { for (const m of list) m.addedNodes.forEach(scanScenes); }).observe(document.documentElement, { childList: true, subtree: true });
 }
+
+// Tự động dịch tin nhắn trong nhóm chat và chủ đề (mặc định bật; tắt trong Cài đặt, lưu trên thiết bị này)
+export const autoTrOn = () => { try { return localStorage.getItem('jkr_autotr') !== '0'; } catch { return true; } };
