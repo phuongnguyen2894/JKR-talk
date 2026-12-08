@@ -116,6 +116,7 @@ async function route() {
     if (r.name === 'login') return renderLogin(root, r.query);
     return go('#/login'); // chưa đăng nhập: chỉ thấy trang đăng nhập / đăng ký
   }
+  if (r.name === 'g' && Number(r.query.get('m'))) S.jumpMsg = Number(r.query.get('m')); // link chia sẻ tin (/m/:id): mở nhóm và nhảy tới tin đó
   if (r.name === 'explore' || r.name === 'g') return go(r.name === 'g' && r.arg ? `#/chat/${r.arg}` : '#/chat');
   if ($('#app.guest')) root.innerHTML = '';
   if (r.name === 'login' || r.name === 'register' || !r.name) return go('#/chat');

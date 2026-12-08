@@ -964,6 +964,41 @@ test('tag theo nước (@thailand): báo cho thành viên nhóm có nước đó
   }
 });
 
+test('trang chia sẻ: /m/:id hiện tin ở nhóm công khai (có thẻ xem trước), không lộ tin nhắn riêng; /j/:id mời vào nhóm nước', async () => {
+  const { db, now } = await import('../server/db.js');
+  const ROOT = BASE.replace(/\/api$/, '');
+  const page = async (p, lang = 'en') => { const r = await fetch(ROOT + p, { redirect: 'manual', headers: { 'accept-language': lang } }); return { status: r.status, text: r.status === 200 ? await r.text() : '' }; };
+  const u = await signup('shareMsgU', 1);
+  const vn = (await call('GET', '/groups/mine', null, u.token)).data.groups.find((x) => x.type === 'country');
+  await call('POST', `/groups/${vn.id}/rules-ack`, {}, u.token);
+  const m = (await call('POST', `/groups/${vn.id}/messages`, { body: 'Tin hot <b>chia sẻ</b> nè' }, u.token)).data.message;
+  const p = await page(`/m/${m.id}`);
+  assert.equal(p.status, 200);
+  assert.match(p.text, /og:title" content="shareMsgU on JKR talks"/);
+  assert.match(p.text, /Tin hot &lt;b&gt;chia sẻ&lt;\/b&gt; nè/, 'nội dung được escape');
+  assert.ok(p.text.includes(`/#/g/${vn.id}?m=${m.id}`), 'nút mở app nhảy tới tin');
+  assert.match((await page(`/m/${m.id}`, 'vi')).text, /shareMsgU trên JKR talks/);
+  // tin nhắn riêng và tin đã xóa: không hiện, chuyển về trang chủ
+  const dmId = Number(db.prepare("INSERT INTO groups (type, key, name, created_at) VALUES ('dm', 'dm:test:share', 'DM', ?)").run(now()).lastInsertRowid);
+  const dmMsg = Number(db.prepare('INSERT INTO messages (group_id, user_id, body, created_at) VALUES (?,?,?,?)').run(dmId, u.id, 'bí mật', now()).lastInsertRowid);
+  assert.equal((await page(`/m/${dmMsg}`)).status, 302);
+  db.prepare('UPDATE messages SET deleted = 1 WHERE id = ?').run(m.id);
+  assert.equal((await page(`/m/${m.id}`)).status, 302);
+  assert.equal((await page('/m/abc')).status, 302);
+  // mời vào nhóm nước: tên nước theo ngôn ngữ người xem, số thành viên
+  const j = await page(`/j/${vn.id}`);
+  assert.equal(j.status, 200);
+  assert.match(j.text, /LingOrm fans in Vietnam · JKR talks/);
+  assert.ok(j.text.includes(`/#/g/${vn.id}`));
+  assert.equal((await page(`/j/${dmId}`)).status, 302, 'chỉ nhóm nước');
+  // chia sẻ chủ đề: thẻ xem trước theo ngôn ngữ người xem; chủ đề chưa duyệt không mở được
+  const tp = Number(db.prepare("INSERT INTO groups (type, key, name, description, created_at, approved_at) VALUES ('topic', 'topic:test:share', 'Bàn về phim mới', 'Phim GAP', ?, ?)").run(now(), now()).lastInsertRowid);
+  assert.match((await page(`/t/${tp}`, 'en')).text, /og:description" content="Phim GAP · Discussion topic · 0 members/);
+  assert.match((await page(`/t/${tp}`, 'vi')).text, /Chủ đề thảo luận · 0 thành viên/);
+  db.prepare('UPDATE groups SET approved_at = NULL WHERE id = ?').run(tp);
+  assert.equal((await page(`/t/${tp}`)).status, 302, 'chủ đề chưa duyệt');
+});
+
 test('ghim tin: Admin ghim / bỏ ghim một tin lên đầu nhóm; người thường không được', async () => {
   const adm = (await call('POST', '/auth/login', { email: 'admin@jkr.local', password: 'admin12345' })).data;
   const u = await signup('pinUser', 1);

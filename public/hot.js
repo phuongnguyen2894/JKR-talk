@@ -3,7 +3,11 @@ import { commentBlock } from './comments.js';
 import { ago, createTopicHtml, pendingMineHtml, topicUnread, topicLast } from './topics.js';
 import { nameCls } from './frames.js';
 import { t as tr } from './i18n.js';
-import { $, $$, esc, S, api, icon, avatar, fmtDateTime, linkify, roleOf, avatarR, roleClass, roleSr, actions, toast, fail, confirmBox } from './core.js';
+import { $, $$, esc, S, api, icon, avatar, fmtDateTime, linkify, roleOf, avatarR, roleClass, roleSr, actions, toast, fail, confirmBox, shareLink } from './core.js';
+
+// Chia sẻ một tin hot: link /m/:id mở được cả khi chưa đăng nhập, có thẻ xem trước nội dung tin
+const shareBtn = (m) => `<button type="button" class="link-btn" data-act="share-msg" data-id="${m.id}">${icon('share', 15)} ${tr('hot.share')}</button>`;
+actions['share-msg'] = (el) => shareLink(`${location.origin}/m/${el.dataset.id}`, 'JKR talks', 'shr.linkCopied');
 
 // Chủ đề nóng gồm 3 tab:
 //  - Mới: chủ đề thảo luận mới được duyệt, mới nhất trước
@@ -28,7 +32,7 @@ export function boardCard(t, tab, guest = false) {
         <b class="topic-name">${esc(t.name)}</b>${t.joined ? ` <span class="pill">${tr('hot.joined')}</span>` : ''}${topicUnread(t)}
         ${t.description ? `<span class="small muted topic-desc">${esc(t.description)}</span>` : ''}${topicLast(t)}
         <span class="tiny muted">${tr('ch.members', { n: t.memberCount })} · ${busy}${t.creatorName ? ` · ${tr('hot.by', { n: esc(t.creatorName) })}` : ''}</span></span>
-    </a>${!guest && S.me?.role === 'admin' ? `<div class="row" style="justify-content:flex-end"><button class="btn sm danger" data-act="topic-del" data-id="${t.id}" data-name="${esc(t.name)}">${tr('ch.closeTopic')}</button></div>` : ''}</article>`;
+    </a><div class="row" style="justify-content:flex-end;gap:6px"><button type="button" class="btn sm" data-act="share-topic" data-id="${t.id}" data-name="${esc(t.name)}">${icon('share', 15)} ${tr('tp.share')}</button>${!guest && S.me?.role === 'admin' ? `<button class="btn sm danger" data-act="topic-del" data-id="${t.id}" data-name="${esc(t.name)}">${tr('ch.closeTopic')}</button>` : ''}</div></article>`;
 }
 
 const heartCard = (m, i) => `<div class="card col" style="gap:6px">
@@ -38,6 +42,7 @@ const heartCard = (m, i) => `<div class="card col" style="gap:6px">
   ${m.body ? `<div style="white-space:pre-wrap;overflow-wrap:anywhere">${linkify(m.body, m.mentions)}</div>` : ''}
   ${m.imageUrl ? `<img src="${esc(m.imageUrl)}" alt="${tr('hot.msgPhoto')}" style="max-width:240px;border-radius:10px" loading="lazy">` : ''}
   ${previewHtml(m.preview)}
+  <div class="row" style="gap:4px">${shareBtn(m)}</div>
   ${commentBlock('msg', m.id, m.commentCount)}
 </div>`;
 
@@ -102,6 +107,7 @@ function pinnedCard(m, isAdmin) {
     <div class="row" style="gap:4px">
       <button type="button" class="heart ${m.hearted ? 'on' : ''}" data-act="heart" data-id="${m.id}" ${m.user.id === S.me.id ? 'disabled' : ''} aria-pressed="${m.hearted}" aria-label="${tr('news.heart', { n: m.hearts })}">${icon('heart', 15, m.hearted ? 'fill="currentColor"' : '')}<span class="hc">${m.hearts || ''}</span></button>
       <button type="button" class="link-btn" data-act="fwd-msg" data-id="${m.id}">${tr('ch.forward')}</button>
+      ${shareBtn(m)}
       ${isAdmin ? `<button type="button" class="link-btn" data-act="hot-del" data-id="${m.id}">${tr('news.delete')}</button>` : ''}
     </div>${commentBlock('msg', m.id, m.commentCount)}</div>`;
 }

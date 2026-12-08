@@ -4,6 +4,7 @@
 import { $, $$, esc, api, toast, fail, S, openModal, closeModal } from './core.js';
 import { t, fmtNum } from './i18n.js';
 import { renderAlbum, openCardPopup } from './cards.js';
+import { baseCanvas, loadImg, openShareImage, roundRect, wrapText, font, W } from './sharecard.js';
 
 const img = (id) => `/tree/tree_${id}.webp`;
 // Cây tách lớp (sau → trước): đất cỏ, thân rễ, tán lá (chỉ lớp này đung đưa), cánh hoa/lấp lánh.
@@ -56,7 +57,8 @@ function infoHtml(tr) {
       <div class="stat-tile"><b>${fmtNum(tr.hearts)}</b><span class="small">${t('lt.total')}</span></div>
       <div class="stat-tile"><b>${fmtNum(tr.streak)}</b><span class="small">${t('lt.streak')}</span><span class="tiny muted">${t('lt.best', { n: fmtNum(tr.bestStreak) })}</span></div>
     </div>
-    ${tr.nextReward ? `<p class="small muted" style="margin:0">${t('cd.nextReward', { d: tr.nextReward.days, n: tr.nextReward.left })}</p>` : ''}`;
+    ${tr.nextReward ? `<p class="small muted" style="margin:0">${t('cd.nextReward', { d: tr.nextReward.days, n: tr.nextReward.left })}</p>` : ''}
+    <button type="button" class="btn" id="lt-share">${t('lt.share')}</button>`;
 }
 
 function stagesHtml(tr) {
@@ -84,6 +86,8 @@ function draw(view, grew = false) {
   </div></div>`;
   $('#lt-auto', view).onchange = (e) => setPopOff(!e.target.checked);
   $('#lt-heart', view).onclick = () => giveHeart(view);
+  $('#lt-share', view).onclick = () => shareTree(T);
+  if (grew) $('#lt-share', view).classList.add('primary'); // cây vừa lớn: làm nổi nút Khoe cây
   $$('[data-lt-test]', view).forEach((b) => (b.onclick = () => runTest(view, b.dataset.ltTest, b.dataset.stage)));
 }
 
@@ -164,10 +168,32 @@ async function giveHeart(view) {
     setTimeout(() => {
       $('#lt-info', view).innerHTML = infoHtml(T);
       $('#lt-heart', view).onclick = () => giveHeart(view);
+      $('#lt-share', view).onclick = () => shareTree(T);
       if (r.newCards?.length) openCardPopup(r.newCards);
       else toast(T.growsTomorrow ? t('lt.tomorrowToast') : t('lt.thanks'), T.growsTomorrow ? 6000 : 3000);
     }, reduced() ? 0 : 900);
   } catch (e) { fail(e); } finally { busy = false; }
+}
+
+// Khoe cây: ảnh cây hiện tại, giai đoạn, số tim và chuỗi ngày, kèm link app
+let sharing = false;
+async function shareTree(tr) {
+  if (sharing) return;
+  sharing = true;
+  try {
+    const { c, x } = await baseCanvas(t('lt.title'));
+    x.fillStyle = '#fff'; x.font = font(76, 800);
+    wrapText(x, stageName(tr.stageId), 80, 215, W - 160, 84, 1);
+    // ô sáng chứa hình cây
+    x.fillStyle = 'rgba(255,255,255,.94)'; roundRect(x, 80, 260, W - 160, 730, 40); x.fill();
+    const im = await loadImg(img(tr.stageId));
+    x.drawImage(im, (W - 700) / 2, 275, 700, 700);
+    x.fillStyle = '#fff'; x.font = font(46, 700);
+    wrapText(x, t('lt.shareLine', { n: fmtNum(tr.hearts), s: fmtNum(tr.streak) }), W / 2, 1070, W - 160, 52, 1, 'center');
+    x.fillStyle = 'rgba(255,255,255,.88)'; x.font = font(34, 500);
+    wrapText(x, t('lt.shareBy', { u: S.me?.displayName || '' }), W / 2, 1130, W - 160, 42, 1, 'center');
+    await openShareImage({ canvas: c, text: t('lt.shareText', { s: stageName(tr.stageId) }), url: location.origin, filename: 'cay-tinh-yeu-lingorm.png' });
+  } catch (e) { fail(e); } finally { sharing = false; }
 }
 
 export async function renderTree(view) {

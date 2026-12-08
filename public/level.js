@@ -1,6 +1,7 @@
 // Trang "Cấp bậc của tôi", hộp chúc mừng lên cấp
 import { nameCls } from './frames.js';
-import { $, S, api, esc, icon, avatar, actions, fail, openModal, closeModal, lvBadge, coinIcon, levelName, itemName, titleName, condLabel } from './core.js';
+import { $, S, api, esc, icon, avatar, actions, fail, openModal, closeModal, lvBadge, coinIcon, levelName, itemName, titleName, condLabel, LV_SVG } from './core.js';
+import { baseCanvas, loadImg, openShareImage, wrapText, font, W } from './sharecard.js';
 import { t as tr, fmtNum } from './i18n.js';
 
 const fmt = fmtNum;
@@ -53,7 +54,7 @@ export async function renderLevel(view) {
         <div class="coin-stat spend">${coinIcon(26)}<b>${fmt(st.balance)}</b><span class="small">${tr('lvl.spendable')}</span><span class="tiny muted">${tr('lvl.spendableNote')}</span></div>
       </div>
       ${st.streak ? `<div class="small muted">${tr('lvl.streak', { n: st.streak })}</div>` : ''}
-      <div class="row wrap" style="justify-content:center;gap:8px;margin-top:4px"><a class="btn primary" href="#/shop">${tr('nav.shop')}</a><a class="btn" href="#/titles">${tr('lvl.titlesRewards')}</a></div>
+      <div class="row wrap" style="justify-content:center;gap:8px;margin-top:4px"><a class="btn primary" href="#/shop">${tr('nav.shop')}</a><a class="btn" href="#/titles">${tr('lvl.titlesRewards')}</a>${u.level ? `<button type="button" class="btn" data-act="lvl-share">${tr('lvl.share')}</button>` : ''}</div>
     </section>
     ${progress}
     <section class="card col" id="appearance"><div class="h2" style="margin:0">${tr('lvl.appearance')}</div>
@@ -93,6 +94,36 @@ actions['lvl-push'] = async () => {
   if (typeof enablePush === 'function') { await enablePush(); renderLevel($('#view')); }
 };
 
+// Khoe cấp: ảnh huy hiệu cấp, tên cấp, tên người dùng và số Xu tím, kèm link app
+let sharing = false;
+actions['lvl-share'] = async () => {
+  if (sharing) return;
+  sharing = true;
+  try {
+    const me = (await api('GET', '/me/level')).level;
+    const n = me.level;
+    if (!n) return;
+    const { c, x } = await baseCanvas(tr('lvl.title'));
+    // huy hiệu: lấy màu từ CSS của cấp, vẽ SVG lên canvas
+    const probe = document.createElement('span');
+    probe.className = `lvb l${n}`; document.body.appendChild(probe);
+    const color = getComputedStyle(probe).color || '#fff'; probe.remove();
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="480" height="480" style="color:${color}" fill="${color}">${LV_SVG[n].replace(/currentColor/g, color)}</svg>`;
+    try {
+      const im = await loadImg('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg));
+      x.fillStyle = 'rgba(255,255,255,.95)'; x.beginPath(); x.arc(W / 2, 520, 280, 0, Math.PI * 2); x.fill();
+      x.drawImage(im, W / 2 - 190, 330, 380, 380);
+    } catch { /* không vẽ được huy hiệu: vẫn có chữ */ }
+    x.fillStyle = 'rgba(255,255,255,.88)'; x.font = font(40, 600);
+    wrapText(x, tr('lvl.shareReached', { u: S.me?.displayName || '' }), W / 2, 900, W - 160, 48, 1, 'center');
+    x.fillStyle = '#fff'; x.font = font(92, 800);
+    wrapText(x, levelName(n), W / 2, 1010, W - 160, 96, 1, 'center');
+    x.fillStyle = 'rgba(255,255,255,.88)'; x.font = font(38, 600);
+    wrapText(x, `${tr('lvl.levelN', { n })} · ${tr('lvl.shareCoins', { n: fmt(me.coins) })}`, W / 2, 1085, W - 160, 46, 1, 'center');
+    await openShareImage({ canvas: c, text: tr('lvl.shareText', { l: levelName(n) }), url: location.origin, filename: 'jkr-talks-level.png' });
+  } catch (e) { fail(e); } finally { sharing = false; }
+};
+
 // Hộp chúc mừng khi vừa lên cấp (server trả levelUp trong GET /me)
 export function showLevelUp(lu) {
   if (!lu) return;
@@ -101,7 +132,7 @@ export function showLevelUp(lu) {
     <h2 style="margin:0">${esc(levelName(lu.level))}</h2>
     <p class="muted" style="margin:0">${lu.level === 1 ? tr('lvl.firstDone') : tr('lvl.reachedCoins', { n: fmt(lu.coins) })}</p>
     ${lu.perk && lu.level > 1 ? `<div class="card col" style="text-align:left"><div class="tiny" style="font-weight:700;color:var(--accent)">${tr('lvl.newPerk')}</div><div class="small">${esc(tr(`lvl.perk${lu.level}`))}</div></div>` : ''}
-    <div class="btns"><a class="btn" href="#/level" data-close>${tr('lvl.viewLevel')}</a><button class="btn primary" data-close>${tr('lvl.great')}</button></div></div>`);
+    <div class="btns"><a class="btn" href="#/level" data-close>${tr('lvl.viewLevel')}</a><button type="button" class="btn" data-act="lvl-share">${tr('lvl.share')}</button><button class="btn primary" data-close>${tr('lvl.great')}</button></div></div>`);
   m.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', closeModal));
   api('POST', '/me/level-seen').catch(() => {});
 }

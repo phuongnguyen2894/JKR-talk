@@ -1,4 +1,4 @@
-import { $, $$, esc, S, api, go, icon, locText, avatar, groupAvatar, fmtTime, fmtDate, fmtDateTime, dayKey, toast, fail, openModal, closeModal, ask, confirmBox, lightbox, refreshGroups, actions, mutedNow, imageToDataUrl, linkify, newsGallery, roleOf, avatarR, roleClass, roleSr, lvBadge, memberPickerHtml, wireMemberPicker, pickedIds } from './core.js';
+import { $, $$, esc, S, api, go, icon, locText, avatar, groupAvatar, fmtTime, fmtDate, fmtDateTime, dayKey, toast, fail, shareLink, openModal, closeModal, ask, confirmBox, lightbox, refreshGroups, actions, mutedNow, imageToDataUrl, linkify, newsGallery, roleOf, avatarR, roleClass, roleSr, lvBadge, memberPickerHtml, wireMemberPicker, pickedIds } from './core.js';
 import { maybeAskPush } from './push.js';
 import { rememberRx, reactsHtml, composerPanelHtml, wireEmojiSuggest, reactIcon } from './emoji.js';
 import { nameCls } from './frames.js';
@@ -79,6 +79,7 @@ function drawChat(view) {
     ${g.type === 'dm' ? avatar(g.peer) : groupAvatar(g)}
     <div class="grow"><h1>${esc(g.name)}${memberPill(g)}</h1><div class="small muted sub">${subtitle(g)}</div></div>
     ${C.joined && ['country', 'region', 'province', 'private'].includes(g.type) ? `<button class="icon-btn welcome-btn" data-act="welcome-open" data-id="${g.id}" aria-label="${tr('ch.welcomeNew')}${g.newcomers ? `, ${tr('ch.notGreeted', { n: g.newcomers })}` : ''}" title="${tr('ch.welcomeNew')}">👋${g.newcomers ? `<span class="badge">${g.newcomers > 99 ? '99+' : g.newcomers}</span>` : ''}</button>` : ''}
+    ${g.type === 'country' ? `<button class="icon-btn" data-act="invite-country" aria-label="${tr('inv.btnAria')}" title="${tr('inv.btnAria')}">${icon('share', 20)}</button>` : ''}
     ${g.type === 'topic' ? `<button class="icon-btn" data-act="share-topic" data-id="${g.id}" data-name="${esc(g.name)}" aria-label="${tr('ch.shareTopic')}" title="${tr('ch.shareTopic')}">${icon('share', 20)}</button>` : ''}
     <button class="icon-btn info-btn" data-act="info" aria-label="${tr('ch.groupInfo')}">${icon('info', 20)}</button>
     ${g.type !== 'dm' && C.joined ? `<button class="icon-btn" data-act="mute-dialog" aria-label="${tr('nav.notifs')}" title="${g.muted ? tr('ch.mutedNow') : tr('ch.mute')}">${icon('bell', 20)}${g.muted ? `<span class="sr-only">${tr('ch.mutedSr')}</span>` : ''}</button>
@@ -86,6 +87,7 @@ function drawChat(view) {
   </div>
   <div id="pinbar">${pinBarHtml()}</div>
   <div id="tagbar">${tagBarHtml()}</div>
+  ${inviteBarHtml(g)}
   <div id="subs"></div>
   <div class="chat-body">
     <div class="chat-col">
@@ -416,6 +418,28 @@ function wireMention() {
   });
   input.addEventListener('blur', () => setTimeout(close, 150));
 }
+
+// ---- mời bạn bè vào nhóm nước còn ít người -----------------------------------------
+// Nhóm nước dưới INVITE_UNDER người: hiện dải mời ở đầu nhóm (ẩn 7 ngày khi bấm "Để sau"); nút chia sẻ trên đầu nhóm nước luôn có.
+const INVITE_UNDER = 30, INV_KEY = (id) => `jkr_inv_${id}`;
+function inviteBarHtml(g) {
+  if (g.type !== 'country' || !C.joined || g.memberCount == null || g.memberCount >= INVITE_UNDER) return '';
+  try { if (Date.now() - Number(localStorage.getItem(INV_KEY(g.id)) || 0) < 7 * 86400_000) return ''; } catch { /* bỏ qua */ }
+  const n = Number(g.memberCount);
+  return `<div class="inv-bar" id="invbar" role="region" aria-label="${esc(tr('inv.btnAria'))}">
+    <span class="inv-ic" aria-hidden="true">💜</span>
+    <span class="grow small">${n <= 1 ? tr('inv.first', { g: esc(g.name) }) : tr('inv.few', { g: esc(g.name), n })}</span>
+    <span class="inv-acts"><button type="button" class="link-btn small" data-act="invite-later">${tr('inv.later')}</button>
+    <button type="button" class="btn sm primary" data-act="invite-country">${tr('inv.btn')}</button></span></div>`;
+}
+actions['invite-country'] = () => {
+  const g = C.group;
+  shareLink(`${location.origin}/j/${g.id}`, 'JKR talks', 'shr.linkCopied', tr('inv.shareText', { g: g.name }));
+};
+actions['invite-later'] = () => {
+  try { localStorage.setItem(INV_KEY(C.group.id), String(Date.now())); } catch { /* bỏ qua */ }
+  $('#invbar')?.remove();
+};
 
 const EVERYONE = { id: -1, displayName: 'everyone', all: true };
 const mentionsOf = (m) => [...(m.mentions || []), ...(m.mentionAll ? [EVERYONE] : []), ...(m.mentionCountries || []).map((c) => ({ id: -2, displayName: c.tag, country: c.code }))];

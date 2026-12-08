@@ -5,11 +5,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { db, now, homeGroupIds, nameKey, trendGroupId, globalGroupId, continentGroupId } from './db.js';
-import { provinceById } from './geo.js';
+import { provinceById, countryByCode } from './geo.js';
 import { api, UPLOAD_DIR } from './routes.js';
 import { startRetention } from './retention.js';
-import { sweepUntranslated, warmKeys } from './translate.js';
-import { hub, hashPassword, getUser, addMember } from './lib.js';
+import { sweepUntranslated, warmKeys, topicTexts } from './translate.js';
+import { hub, hashPassword, getUser, addMember, groupNameFor } from './lib.js';
+import { nt } from './i18n.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3000);
@@ -56,15 +57,17 @@ app.use('/api', api);
 const htmlEsc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 app.get('/t/:id', (req, res) => {
   const id = Number(req.params.id);
-  const g = Number.isInteger(id) && id > 0 ? db.prepare("SELECT id, name, description FROM groups WHERE id = ? AND type = 'topic'").get(id) : null;
-  if (!g) return res.redirect(302, '/#/news');
+  const g = Number.isInteger(id) && id > 0 ? db.prepare("SELECT id, name, description FROM groups WHERE id = ? AND type = 'topic' AND approved_at IS NOT NULL").get(id) : null;
+  if (!g) return res.redirect(302, '/#/hot');
   const members = db.prepare('SELECT COUNT(*) c FROM members WHERE group_id = ?').get(g.id).c;
   const origin = `${req.protocol}://${req.get('host')}`;
   const target = `/#/g/${g.id}`;
-  const title = `${g.name} · JKR talks`;
-  const desc = `${g.description ? g.description + ' · ' : ''}Chủ đề thảo luận · ${members} thành viên. Vào đọc và cùng bàn luận về LingOrm.`;
+  // tên và mô tả chủ đề theo ngôn ngữ người xem (bản dịch có sẵn), chữ còn lại cũng theo ngôn ngữ đó
+  const lang = viewerLang(req), tx = topicTexts(g, lang);
+  const title = `${tx.name} · JKR talks`;
+  const desc = nt('tpDesc', lang, { d: tx.description ? `${tx.description} · ` : '', n: members });
   res.setHeader('Cache-Control', 'no-cache');
-  res.type('html').send(`<!doctype html><html lang="vi"><head><meta charset="utf-8">
+  res.type('html').send(`<!doctype html><html lang="${lang}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${htmlEsc(title)}</title>
 <meta name="description" content="${htmlEsc(desc)}">
@@ -73,7 +76,68 @@ app.get('/t/:id', (req, res) => {
 <meta property="og:url" content="${htmlEsc(origin + req.originalUrl)}"><meta property="og:image" content="${htmlEsc(origin)}/icons/icon-512.png">
 <meta name="twitter:card" content="summary">
 <meta http-equiv="refresh" content="0;url=${target}">
-</head><body style="font-family:system-ui,sans-serif;padding:24px"><p>Đang mở chủ đề <b>${htmlEsc(g.name)}</b>… <a href="${target}">Bấm vào đây nếu chưa tự chuyển</a>.</p></body></html>`);
+</head><body style="font-family:system-ui,sans-serif;padding:24px"><p>${nt('tpOpening', lang, { n: `<b>${htmlEsc(tx.name)}</b>` })} <a href="${target}">${htmlEsc(nt('tpClick', lang))}</a></p></body></html>`);
+});
+// ---- trang chia sẻ: /m/:id (một tin ở nhóm công khai) và /j/:id (nhóm fan theo nước) ----
+// Ngôn ngữ theo trình duyệt người xem (Accept-Language), mặc định tiếng Anh vì người xem có thể ở bất kỳ nước nào.
+const SHARE_MSG_TYPES = ['trend', 'country', 'region', 'province', 'topic', 'hot']; // các nhóm khách đã đọc được
+const viewerLang = (req) => req.acceptsLanguages('vi', 'en', 'th', 'zh', 'es', 'pt') || 'en';
+function sharePage(req, { lang, title, desc, image, bodyHtml, target, big }) {
+  const origin = `${req.protocol}://${req.get('host')}`;
+  const img = image ? origin + image : `${origin}/icons/icon-512.png`;
+  return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${htmlEsc(title)}</title>
+<meta name="description" content="${htmlEsc(desc)}">
+<meta property="og:type" content="article"><meta property="og:site_name" content="JKR talks">
+<meta property="og:title" content="${htmlEsc(title)}"><meta property="og:description" content="${htmlEsc(desc)}">
+<meta property="og:url" content="${htmlEsc(origin + req.originalUrl)}"><meta property="og:image" content="${htmlEsc(img)}">
+<meta name="twitter:card" content="${big ? 'summary_large_image' : 'summary'}">
+<link rel="icon" href="/icons/icon-192.png">
+</head><body style="margin:0;font-family:Inter,system-ui,-apple-system,'Segoe UI',sans-serif;background:#F7F4FF;color:#1F1B2E">
+<main style="max-width:560px;margin:0 auto;padding:24px 16px;display:flex;flex-direction:column;gap:16px">
+<a href="/" style="display:flex;align-items:center;gap:10px;color:#1F1B2E;text-decoration:none;font-weight:800;font-size:20px"><span style="width:40px;height:40px;border-radius:12px;background:#5B3FD9;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:16px">JK</span>JKR talks</a>
+${bodyHtml}
+<a href="${htmlEsc(target)}" style="display:block;text-align:center;background:#5B3FD9;color:#fff;text-decoration:none;font-weight:700;padding:14px;border-radius:12px;font-size:16px">${htmlEsc(nt(target.includes('?m=') ? 'smOpen' : 'ciOpen', lang))}</a>
+<p style="margin:0;text-align:center;color:#5E5873;font-size:14px">${htmlEsc(nt('smAbout', lang))}</p>
+</main></body></html>`;
+}
+app.get('/m/:id', (req, res) => {
+  const id = Number(req.params.id);
+  const m = Number.isInteger(id) && id > 0 ? db.prepare('SELECT * FROM messages WHERE id = ? AND deleted = 0').get(id) : null;
+  const g = m && db.prepare('SELECT * FROM groups WHERE id = ?').get(m.group_id);
+  const u = m && getUser(m.user_id);
+  if (!m || !g || !SHARE_MSG_TYPES.includes(g.type) || (g.type === 'topic' && !g.approved_at) || !u || u.status !== 'active') return res.redirect(302, '/');
+  const lang = viewerLang(req);
+  const gname = groupNameFor(g, lang);
+  const text = String(m.body || '').trim();
+  let images = [];
+  try { images = JSON.parse(m.images || '[]'); } catch { /* bỏ qua */ }
+  const image = [m.image_url, ...images].find((x) => typeof x === 'string' && x.startsWith('/uploads/')) || null;
+  const title = nt('smTitle', lang, { u: u.display_name });
+  const desc = `${text.slice(0, 180) || nt('smPhoto', lang)} · ${nt('smIn', lang, { g: gname })}`;
+  const bodyHtml = `<article style="background:#fff;border:1px solid #E3DEF3;border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:10px">
+  <div style="display:flex;align-items:center;gap:10px"><span style="width:40px;height:40px;border-radius:50%;background:#5B3FD9;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-weight:700">${htmlEsc([...u.display_name][0] || '?')}</span>
+  <div style="display:flex;flex-direction:column"><b>${htmlEsc(u.display_name)}</b><span style="font-size:13px;color:#5E5873">${htmlEsc(nt('smIn', lang, { g: gname }))}</span></div></div>
+  ${text ? `<div style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:16px;line-height:1.5">${htmlEsc(text)}</div>` : ''}
+  ${image ? `<img src="${htmlEsc(image)}" alt="" style="max-width:100%;border-radius:12px">` : ''}
+</article>`;
+  res.setHeader('Cache-Control', 'no-cache');
+  res.type('html').send(sharePage(req, { lang, title, desc, image, big: !!image, bodyHtml, target: `/#/g/${g.type === 'hot' ? '' : g.id}?m=${m.id}`.replace('/#/g/?', '/#/hot?') }));
+});
+app.get('/j/:id', (req, res) => {
+  const id = Number(req.params.id);
+  const g = Number.isInteger(id) && id > 0 ? db.prepare("SELECT * FROM groups WHERE id = ? AND type = 'country'").get(id) : null;
+  if (!g) return res.redirect(302, '/');
+  const lang = viewerLang(req);
+  const c = countryByCode(g.key)?.names[lang] || g.name;
+  const n = db.prepare("SELECT COUNT(*) c FROM members m JOIN users u ON u.id = m.user_id WHERE m.group_id = ? AND u.status = 'active'").get(g.id).c;
+  const title = nt('ciTitle', lang, { c });
+  const desc = nt('ciDesc', lang, { c, n });
+  const bodyHtml = `<section style="background:#fff;border:1px solid #E3DEF3;border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:8px">
+  <b style="font-size:20px">${htmlEsc(title.replace(/ · JKR talks$/, ''))}</b><span style="color:#5E5873;line-height:1.5">${htmlEsc(desc)}</span></section>`;
+  res.setHeader('Cache-Control', 'no-cache');
+  res.type('html').send(sharePage(req, { lang, title, desc, bodyHtml, target: `/#/g/${g.id}` }));
 });
 app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '365d', immutable: true, index: false }));
 // Bản chạy thật (production) dùng dist/ (đã gộp + nén bằng tools/build.mjs); khi phát triển, khi test thì dùng thẳng public/
