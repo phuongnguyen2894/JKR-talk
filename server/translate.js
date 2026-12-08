@@ -352,7 +352,7 @@ export async function translateText(text, lang) {
   return out ? { text: out, same: j.same === true || out.trim() === text.trim() } : null;
 }
 
-// Dịch tự động nhiều tin nhắn trong MỘT lần gọi AI (Gemini trước, Groq dự phòng): items = [{ id, text }].
+// Dịch tự động nhiều tin nhắn trong MỘT lần gọi AI (Groq trước vì nhanh, Gemini dự phòng): items = [{ id, text }].
 // Trả về Map id -> { text, same }; tin AI không trả về thì không có trong Map (lần sau thử lại).
 export async function translateMany(items, lang) {
   if (!aiReady() || !isLang(lang) || !items.length) return new Map();
@@ -364,7 +364,7 @@ export async function translateMany(items, lang) {
     'Output only JSON: {"items":[{"id":0,"translation":"","same":false}]}',
     'INPUT: ' + JSON.stringify(items.map(({ id, text }) => ({ id, text }))),
   ].join('\n');
-  const txt = await llmGenerate(prompt, { timeout: 25_000, deadline: 40_000 });
+  const txt = await llmGenerate(prompt, { fast: true, timeout: 15_000, deadline: 30_000 });
   const out = new Map();
   if (!txt) return out;
   const j = JSON.parse(txt.replace(/^```(?:json)?\s*|\s*```$/g, ''));

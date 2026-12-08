@@ -1652,7 +1652,7 @@ api.post('/messages/:id/translate', wrap(async (req, res) => {
   res.json({ text: out.text, same: out.same, lang });
 }));
 // Tự động dịch tin nhắn trong nhóm chat và chủ đề sang ngôn ngữ của người xem (không dịch tin nhắn riêng).
-// Bản dịch lưu vào msg_tr nên mỗi tin chỉ dịch một lần cho mỗi ngôn ngữ; tin chưa có bản dịch được gom lại dịch trong một lần gọi AI (Gemini trước, Groq dự phòng).
+// Bản dịch lưu vào msg_tr nên mỗi tin chỉ dịch một lần cho mỗi ngôn ngữ; tin chưa có bản dịch được gom lại dịch trong một lần gọi AI (Groq trước vì nhanh, Gemini dự phòng).
 // Tin chỉ có emoji/link/@tên hoặc rõ ràng cùng chữ viết với ngôn ngữ người xem (Việt, Thái, Trung) thì bỏ qua, không gọi AI.
 const AUTO_TR_MAX = 30, AUTO_TR_CHUNK = 15;
 const autoTrBusy = new Map(); // `${id}:${lang}` -> Promise đang dịch (nhiều người cùng mở một nhóm thì chỉ dịch một lần)
