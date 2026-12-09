@@ -659,6 +659,11 @@ details.card > summary { font-weight: 700; min-height: 44px; display: flex; alig
 .jkr-map circle { stroke: #FFFFFF; stroke-width: 1px; vector-effect: non-scaling-stroke; }
 .jkr-map path:hover { stroke: var(--accent); stroke-width: 1.2px; }
 .jkr-map .on { stroke: #F2A700; stroke-width: 2px; }
+.jm-wrap { position: relative; }
+.jm-zoom { position: absolute; top: 8px; right: 8px; display: flex; flex-direction: column; gap: 4px; z-index: 1; }
+.jm-zoom .btn { min-width: 36px; min-height: 36px; padding: 0; font-size: 18px; line-height: 1; }
+.jm-wrap .jkr-map { touch-action: none; }
+.jm-wrap .jkr-map.zoomed { cursor: grab; }
 .jkr-map .mine { stroke: #F2A700; stroke-width: 1.5px; }
 .jm-legend { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .jm-legend i { width: 22px; height: 12px; border-radius: 3px; border: 1px solid #C9C3DC; }

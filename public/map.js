@@ -22,12 +22,56 @@ export async function renderMap(el) {
   el.innerHTML = `<div class="page"><div class="page-inner">
     <h1>${t('map.title')}</h1>
     <p class="small muted">${t('map.intro')}</p>
-    <svg viewBox="${vb()}" class="jkr-map" role="img" aria-label="${t('map.alt', { n: d.countries.length })}">${shapes}${dots}</svg>
+    <div class="jm-wrap"><div class="jm-zoom" role="group" aria-label="${t('map.zoom')}"><button class="btn sm" data-z="in" aria-label="${t('map.zoomIn')}">+</button><button class="btn sm" data-z="out" aria-label="${t('map.zoomOut')}">−</button><button class="btn sm" data-z="reset" aria-label="${t('map.zoomReset')}">⟲</button></div>
+    <svg viewBox="${vb()}" class="jkr-map" role="img" aria-label="${t('map.alt', { n: d.countries.length })}">${shapes}${dots}</svg></div>
     <div class="small" id="jm-info" aria-live="polite">${d.mine ? t('map.yours', { c: esc(nameOf(d.mine)) }) : t('map.tap')}</div>
     <div class="jm-legend" aria-label="${t('map.legend')}"><span class="tiny muted">${t('map.few')}</span>${SHADES.map((c, i) => `<i style="background:${c}" title="${esc(t(LV_KEYS[i]))}"></i>`).join('')}<span class="tiny muted">${t('map.many')}</span></div>
     <p class="tiny muted">${t('map.note')}</p></div></div>`;
   const svg = $('.jkr-map', el);
+  // Zoom/kéo: đổi viewBox. Lăn chuột, chụm 2 ngón, kéo để di chuyển, hoặc dùng nút + − ⟲
+  const MAXZ = 8;
+  let v = { x: 0, y: 0, w: m.w, h: m.h }, moved = false;
+  const apply = () => {
+    v.w = Math.min(m.w, Math.max(m.w / MAXZ, v.w)); v.h = v.w * (m.h / m.w);
+    v.x = Math.min(m.w - v.w, Math.max(0, v.x)); v.y = Math.min(m.h - v.h, Math.max(0, v.y));
+    svg.setAttribute('viewBox', `${v.x} ${v.y} ${v.w} ${v.h}`);
+    const k = v.w / m.w;
+    for (const c of $$('.jm-dot', svg)) c.setAttribute('r', dotR() * Math.max(0.35, Math.sqrt(k)));
+    svg.classList.toggle('zoomed', k < 0.999);
+  };
+  const toSvg = (cx, cy) => { const r = svg.getBoundingClientRect(); return [v.x + ((cx - r.left) / r.width) * v.w, v.y + ((cy - r.top) / r.height) * v.h]; };
+  const zoomAt = (f, px, py) => { // px, py: toạ độ bản đồ giữ nguyên vị trí trên màn hình
+    const nw = Math.min(m.w, Math.max(m.w / MAXZ, v.w / f)), g = nw / v.w;
+    v.x = px - (px - v.x) * g; v.y = py - (py - v.y) * g; v.w = nw; apply();
+  };
+  svg.addEventListener('wheel', (e) => { e.preventDefault(); const [px, py] = toSvg(e.clientX, e.clientY); zoomAt(e.deltaY < 0 ? 1.25 : 0.8, px, py); }, { passive: false });
+  const ptrs = new Map(); let lastDist = 0;
+  svg.addEventListener('pointerdown', (e) => { ptrs.set(e.pointerId, [e.clientX, e.clientY]); moved = false; lastDist = 0; });
+  svg.addEventListener('pointermove', (e) => {
+    if (!ptrs.has(e.pointerId)) return;
+    const prev = ptrs.get(e.pointerId); ptrs.set(e.pointerId, [e.clientX, e.clientY]);
+    const pts = [...ptrs.values()];
+    if (pts.length === 2) {
+      const dist = Math.hypot(pts[0][0] - pts[1][0], pts[0][1] - pts[1][1]);
+      if (lastDist) { const [px, py] = toSvg((pts[0][0] + pts[1][0]) / 2, (pts[0][1] + pts[1][1]) / 2); zoomAt(dist / lastDist, px, py); }
+      lastDist = dist; moved = true;
+    } else if (pts.length === 1) {
+      const dx = e.clientX - prev[0], dy = e.clientY - prev[1];
+      if (!moved && Math.hypot(dx, dy) < 3) return;
+      if (v.w >= m.w) return;
+      moved = true; svg.setPointerCapture?.(e.pointerId);
+      const r = svg.getBoundingClientRect(); v.x -= (dx / r.width) * v.w; v.y -= (dy / r.height) * v.h; apply();
+    }
+  });
+  const up = (e) => { ptrs.delete(e.pointerId); lastDist = 0; };
+  svg.addEventListener('pointerup', up); svg.addEventListener('pointercancel', up);
+  $$('[data-z]', el).forEach((b) => (b.onclick = () => {
+    const z = b.dataset.z;
+    if (z === 'reset') { v = { x: 0, y: 0, w: m.w, h: m.h }; apply(); return; }
+    zoomAt(z === 'in' ? 1.6 : 1 / 1.6, v.x + v.w / 2, v.y + v.h / 2);
+  }));
   svg.onclick = (e) => {
+    if (moved) { moved = false; return; } // vừa kéo/chụm thì không tính là chạm chọn nước
     const code = e.target.closest('[data-c]')?.dataset.c;
     if (!code) return;
     for (const x of $$('.on', svg)) x.classList.remove('on');
