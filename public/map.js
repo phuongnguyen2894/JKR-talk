@@ -1,5 +1,5 @@
 // Bản đồ JKR cho mọi người: KHÔNG hiện số người. Chỉ có màu tím từ nhạt đến đậm (5 mức), server cũng chỉ trả mức, không trả số.
-import { esc, api, $, $$ } from './core.js';
+import { esc, api, $, $$, shareLink } from './core.js';
 import { t, getLang, LOCALE } from './i18n.js';
 
 const SHADES = ['#EDE4FF', '#D0B8FF', '#A57BF2', '#7439D6', '#43189E']; // mức 1 (nhạt) -> 5 (đậm)
@@ -9,9 +9,9 @@ let worldMap = null;
 const loadWorld = () => (worldMap ||= fetch('/worldmap.json').then((r) => { if (!r.ok) throw new Error(t('map.err')); return r.json(); }).catch((e) => { worldMap = null; throw e; }));
 const dotR = () => 3;
 
-export async function renderMap(el) {
+export async function renderMap(el, { guest = false } = {}) {
   el.innerHTML = '<div class="page"><div class="page-inner"><p class="muted">…</p></div></div>';
-  const [m, d] = await Promise.all([loadWorld(), api('GET', '/map')]);
+  const [m, d] = await Promise.all([loadWorld(), api('GET', guest ? '/public/map' : '/map')]);
   const dn = (() => { try { return new Intl.DisplayNames([LOCALE[getLang()] || 'vi-VN'], { type: 'region' }); } catch { return null; } })();
   const nameOf = (code) => { try { return dn?.of(code) || code; } catch { return code; } };
   const by = Object.fromEntries(d.countries.map((c) => [c.code, c.lv]));
@@ -20,13 +20,16 @@ export async function renderMap(el) {
   const shapes = Object.entries(m.c).filter(([, v]) => v.d).map(([code, v]) => `<path d="${v.d}" data-c="${code}" fill="${shade(by[code])}"${d.mine === code ? ' class="mine"' : ''}><title>${esc(label(code))}</title></path>`).join('');
   const dots = Object.entries(m.c).filter(([c, v]) => v.s && by[c]).map(([code, v]) => `<circle cx="${v.x}" cy="${v.y}" r="${dotR()}" data-c="${code}" fill="${shade(by[code])}" class="jm-dot${d.mine === code ? ' mine' : ''}"><title>${esc(label(code))}</title></circle>`).join('');
   el.innerHTML = `<div class="page"><div class="page-inner">
-    <h1>${t('map.title')}</h1>
+    <div class="row between wrap" style="gap:8px"><h1 style="margin:0">${t('map.title')}</h1><button class="btn sm" id="jm-share">${t('map.share')}</button></div>
     <p class="small muted">${t('map.intro')}</p>
     <div class="jm-wrap"><div class="jm-zoom" role="group" aria-label="${t('map.zoom')}"><button class="btn sm" data-z="in" aria-label="${t('map.zoomIn')}">+</button><button class="btn sm" data-z="out" aria-label="${t('map.zoomOut')}">−</button><button class="btn sm" data-z="reset" aria-label="${t('map.zoomReset')}">⟲</button></div>
     <svg viewBox="${vb()}" class="jkr-map" role="img" aria-label="${t('map.alt', { n: d.countries.length })}">${shapes}${dots}</svg></div>
     <div class="small" id="jm-info" aria-live="polite">${d.mine ? t('map.yours', { c: esc(nameOf(d.mine)) }) : t('map.tap')}</div>
     <div class="jm-legend" aria-label="${t('map.legend')}"><span class="tiny muted">${t('map.few')}</span>${SHADES.map((c, i) => `<i style="background:${c}" title="${esc(t(LV_KEYS[i]))}"></i>`).join('')}<span class="tiny muted">${t('map.many')}</span></div>
-    <p class="tiny muted">${t('map.note')}</p></div></div>`;
+    <p class="tiny muted">${t('map.note')}</p>
+    ${guest ? `<section class="card col" style="gap:10px"><span>${t('map.join')}</span><a class="btn primary" id="jm-signup" href="#/register">${t('map.signup')}</a></section>` : ''}</div></div>`;
+  $('#jm-share', el).onclick = () => shareLink(`${location.origin}/map`, t('map.title'), 'map.copied', t('map.shareText'));
+  if (guest) $('#jm-signup', el).onclick = () => { try { sessionStorage.setItem('jkr_next', '#/map'); } catch { /* bỏ qua */ } };
   const svg = $('.jkr-map', el);
   // Zoom/kéo: đổi viewBox. Lăn chuột, chụm 2 ngón, kéo để di chuyển, hoặc dùng nút + − ⟲
   const MAXZ = 8;

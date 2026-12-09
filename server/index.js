@@ -83,7 +83,7 @@ app.get('/t/:id', (req, res) => {
 // Ngôn ngữ theo trình duyệt người xem (Accept-Language), mặc định tiếng Anh vì người xem có thể ở bất kỳ nước nào.
 const SHARE_MSG_TYPES = ['trend', 'country', 'region', 'province', 'topic', 'hot']; // các nhóm khách đã đọc được
 const viewerLang = (req) => req.acceptsLanguages('vi', 'en', 'th', 'zh', 'es', 'pt') || 'en';
-function sharePage(req, { lang, title, desc, image, bodyHtml, target, big }) {
+function sharePage(req, { lang, title, desc, image, bodyHtml, target, big, openKey }) {
   const origin = `${req.protocol}://${req.get('host')}`;
   const img = image ? origin + image : `${origin}/icons/icon-512.png`;
   return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8">
@@ -99,7 +99,7 @@ function sharePage(req, { lang, title, desc, image, bodyHtml, target, big }) {
 <main style="max-width:560px;margin:0 auto;padding:24px 16px;display:flex;flex-direction:column;gap:16px">
 <a href="/" style="display:flex;align-items:center;gap:10px;color:#1F1B2E;text-decoration:none;font-weight:800;font-size:20px"><span style="width:40px;height:40px;border-radius:12px;background:#5B3FD9;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:16px">JK</span>JKR talks</a>
 ${bodyHtml}
-<a href="${htmlEsc(target)}" style="display:block;text-align:center;background:#5B3FD9;color:#fff;text-decoration:none;font-weight:700;padding:14px;border-radius:12px;font-size:16px">${htmlEsc(nt(target.includes('?m=') ? 'smOpen' : 'ciOpen', lang))}</a>
+<a href="${htmlEsc(target)}" style="display:block;text-align:center;background:#5B3FD9;color:#fff;text-decoration:none;font-weight:700;padding:14px;border-radius:12px;font-size:16px">${htmlEsc(nt(openKey || (target.includes('?m=') ? 'smOpen' : 'ciOpen'), lang))}</a>
 <p style="margin:0;text-align:center;color:#5E5873;font-size:14px">${htmlEsc(nt('smAbout', lang))}</p>
 </main></body></html>`;
 }
@@ -139,6 +139,15 @@ app.get('/j/:id', (req, res) => {
   <b style="font-size:20px">${htmlEsc(title.replace(/ · JKR talks$/, ''))}</b><span style="color:#5E5873;line-height:1.5">${htmlEsc(desc)}</span></section>`;
   res.setHeader('Cache-Control', 'no-cache');
   res.type('html').send(sharePage(req, { lang, title, desc, bodyHtml, target: `/#/g/${g.id}?s=${shareKey(g.id)}` }));
+});
+// /map: link chia sẻ Bản đồ JKR (khách xem được, có nút tạo tài khoản)
+app.get('/map', (req, res) => {
+  const lang = viewerLang(req);
+  const title = nt('mapTitle', lang), desc = nt('mapDesc', lang);
+  const bodyHtml = `<section style="background:#fff;border:1px solid #E3DEF3;border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:8px">
+  <b style="font-size:20px">${htmlEsc(title.replace(/ · JKR talks$/, ''))}</b><span style="color:#5E5873;line-height:1.5">${htmlEsc(desc)}</span></section>`;
+  res.setHeader('Cache-Control', 'no-cache');
+  res.type('html').send(sharePage(req, { lang, title, desc, bodyHtml, target: '/#/map', openKey: 'mapOpen' }));
 });
 app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '365d', immutable: true, index: false }));
 // Bản chạy thật (production) dùng dist/ (đã gộp + nén bằng tools/build.mjs); khi phát triển, khi test thì dùng thẳng public/

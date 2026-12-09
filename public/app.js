@@ -15,7 +15,7 @@ import { renderTree, showTreePopup } from './tree.js';
 import { renderMap } from './map.js';
 import { renderWelcome } from './welcome.js';
 import { renderTopics } from './topics.js';
-import { routeShared } from './guest.js';
+import { routeShared, routeGuestMap } from './guest.js';
 import { registerSW, syncPush, unsubscribeThisDevice, maybeAskPush, pushBannerHtml, refreshPushState } from './push.js';
 import { renderBugs } from './bugs.js';
 import { initLang, setLang, t, getLang } from './i18n.js';
@@ -117,6 +117,7 @@ async function route() {
   if (!S.token || !S.me) {
     if (r.name === 'register') return renderRegister(root);
     if (r.name === 'login') return renderLogin(root, r.query);
+    if (r.name === 'map') return routeGuestMap(root); // link chia sẻ bản đồ: khách xem được
     // link chia sẻ (/m, /j, /t) có mã s: được xem đúng nhóm/tin đó
     const sg = r.query.get('s') ? (r.name === 'g' ? Number(r.arg) : r.name === 'hot' ? Number(r.query.get('sg')) : 0) : 0;
     if (sg > 0) return routeShared(root, sg, r.query);

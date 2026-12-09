@@ -288,6 +288,12 @@ api.post('/public/track', wrap((req, res) => {
 const readTagsPub = () => readTags();
 api.get('/public/trend-tags', guestLimit, wrap((_req, res) => res.json({ tags: readTagsPub() })));
 // danh sách emoji tùy chỉnh: khách mở link chia sẻ cũng cần để hiện react
+// khách (chưa đăng nhập) mở link chia sẻ bản đồ cũng xem được: cùng dữ liệu, không có "nước của bạn"
+api.get('/public/map', wrap((req, res) => {
+  rateLimit(`gmap:${req.ip}`, 60, 60_000);
+  res.set('Cache-Control', 'public, max-age=300');
+  res.json({ mine: null, countries: mapLevels() });
+}));
 api.get('/public/emoji', (req, _res, next) => { rateLimit(`gemoji:${req.ip}`, 60, 60_000); next(); }, wrap((_req, res) => res.json({ emoji: activeEmoji().map(emojiDto) })));
 api.get('/public/news', guestLimit, wrap((req, res) => {
   const rows = db.prepare('SELECT * FROM news ORDER BY pinned DESC, id DESC LIMIT 100').all();
@@ -394,12 +400,15 @@ api.get('/admin/stats/countries', superOnly, wrap((_req, res) => {
   res.json({ countries: rows.map((r) => ({ code: r.country, name: countryByCode(r.country)?.name || r.country, n: r.n })) });
 }));
 // Bản đồ JKR cho mọi người: chỉ trả MỨC 1-5 theo nước (thang log theo nước đông nhất), tuyệt đối không trả số người
-api.get('/map', wrap((req, res) => {
+function mapLevels() {
   const rows = db.prepare("SELECT country, COUNT(*) n FROM users WHERE status != 'deleted' AND country IS NOT NULL GROUP BY country").all();
   const max = Math.max(1, ...rows.map((r) => r.n));
-  const levelOf = (n) => (max <= 1 ? 1 : Math.min(5, 1 + Math.floor((Math.log(n) / Math.log(max)) * 5 - 1e-9)));
+  const levelOf = (n) => (max <= 1 ? 1 : 1 + Math.min(4, Math.floor((Math.log(n) / Math.log(max)) * 5))); // 1 người = mức 1, nước đông nhất = mức 5
+  return rows.map((r) => ({ code: r.country, name: countryByCode(r.country)?.name || r.country, lv: levelOf(r.n) }));
+}
+api.get('/map', wrap((req, res) => {
   res.set('Cache-Control', 'private, max-age=300');
-  res.json({ mine: req.user.country || null, countries: rows.map((r) => ({ code: r.country, name: countryByCode(r.country)?.name || r.country, lv: levelOf(r.n) })) });
+  res.json({ mine: req.user.country || null, countries: mapLevels() });
 }));
 api.get('/me/level', wrap((req, res) => {
   recompute(req.user.id);

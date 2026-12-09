@@ -1,4 +1,5 @@
 // Chế độ khách (chưa đăng ký): chỉ đọc nhóm công khai, Đẩy trend, Chủ đề nóng, Bản tin
+import { renderMap } from './map.js';
 import { $, esc, api, go, icon, avatar, groupAvatar, fmtTime, fmtDate, fmtDateTime, dayKey, actions, lightbox, linkify, newsGallery, roleOf, avatarR, roleClass, roleSr } from './core.js';
 import { previewHtml } from './chat.js';
 import { boardCard, HOT_TABS, sectionHead, ALL_N } from './hot.js';
@@ -228,4 +229,14 @@ export async function routeShared(root, gid, q) {
     else if (g.type === 'hot') sessionStorage.setItem('jkr_next', '#/hot');
     else sessionStorage.removeItem('jkr_next');
   } catch { /* bỏ qua */ }
+}
+
+// Khách mở link chia sẻ bản đồ (/map → #/map): xem được, có nút Tạo tài khoản ở đầu trang và cuối trang
+export async function routeGuestMap(root) {
+  root.innerHTML = `<div class="shared-wrap"><header class="shared-top"><span class="brand"><span class="logo">JK</span>JKR talks</span>
+      <span class="row" style="gap:8px;margin-left:auto">${langButton()}<a class="btn sm" href="#/login">${t('auth.login')}</a><a class="btn primary sm" href="#/register">${t('map.signup')}</a></span></header>
+    <main class="shared-main" id="view"><div class="gate muted">…</div></main></div>`;
+  maybeAskLang();
+  try { sessionStorage.setItem('jkr_next', '#/map'); } catch { /* bỏ qua */ } // đăng ký/đăng nhập xong quay lại bản đồ
+  try { await renderMap($('#view'), { guest: true }); } catch (e) { $('#view').innerHTML = `<div class="gate"><p>${esc(e.message)}</p><a class="btn primary" href="#/register">${t('map.signup')}</a></div>`; }
 }

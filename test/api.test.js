@@ -3722,3 +3722,26 @@ test('nhóm riêng: người tạo luôn là admin, xóa được cả admin kh�
   const { db } = await import('../server/db.js');
   assert.equal(db.prepare('SELECT COUNT(*) n FROM members WHERE group_id = ?').get(gid).n, 1);
 });
+
+test('Bản đồ JKR: chỉ trả mức 1-5 (không có số người), khách xem được qua link /map có nút tạo tài khoản', async () => {
+  const ROOT = BASE.replace(/\/api$/, '');
+  const u = await signup('mapViewer', 1);
+  const me = await call('GET', '/map', null, u.token);
+  assert.equal(me.status, 200);
+  assert.ok(me.data.countries.length >= 1);
+  for (const c of me.data.countries) {
+    assert.ok(Number.isInteger(c.lv) && c.lv >= 1 && c.lv <= 5, 'mức 1-5');
+    assert.deepEqual(Object.keys(c).sort(), ['code', 'lv', 'name'], 'không có trường số người');
+  }
+  assert.equal(me.data.mine, 'VN');
+  const pub = await fetch(BASE + '/public/map');
+  assert.equal(pub.status, 200);
+  const pj = await pub.json();
+  assert.equal(pj.mine, null);
+  assert.deepEqual(pj.countries, me.data.countries);
+  const page = await fetch(ROOT + '/map', { headers: { 'accept-language': 'en' } });
+  assert.equal(page.status, 200);
+  const html = await page.text();
+  assert.match(html, /og:title" content="JKR map · JKR talks"/);
+  assert.match(html, /href="\/#\/map"/);
+});
