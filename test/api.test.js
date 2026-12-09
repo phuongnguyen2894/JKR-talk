@@ -3763,3 +3763,15 @@ test('Bảo mật: mã phiên lưu dạng băm, mật khẩu quá dài bị từ
   assert.equal(out.status, 200);
   assert.equal((await call('GET', '/me', null, u.token)).status, 401, 'đăng xuất xong mã phiên hết hiệu lực');
 });
+
+test('Phiên đăng nhập hết hạn sau 3 ngày không dùng; dùng app thì tự gia hạn', async () => {
+  const { db, sessionKey } = await import('../server/db.js');
+  const u = await signup('sessIdleU', 1);
+  const k = sessionKey(u.token), day = 86400_000;
+  db.prepare('UPDATE sessions SET last_used = ? WHERE token = ?').run(Date.now() - 2 * day, k);
+  assert.equal((await call('GET', '/me', null, u.token)).status, 200, '2 ngày chưa dùng: vẫn còn hạn');
+  assert.ok(db.prepare('SELECT last_used FROM sessions WHERE token = ?').get(k).last_used > Date.now() - 60_000, 'dùng app thì gia hạn');
+  db.prepare('UPDATE sessions SET last_used = ? WHERE token = ?').run(Date.now() - 3 * day - 1000, k);
+  assert.equal((await call('GET', '/me', null, u.token)).status, 401, 'quá 3 ngày: hết hạn');
+  assert.equal(db.prepare('SELECT 1 FROM sessions WHERE token = ?').get(k), undefined, 'phiên hết hạn bị xóa');
+});

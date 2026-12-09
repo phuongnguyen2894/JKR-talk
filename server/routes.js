@@ -3,7 +3,7 @@ import { langOf, trErr, nt } from './i18n.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { db, now, tx, sessionKey, homeGroupIds, homeGroupsOf, nameKey, trendGroupId, hotGroupId, globalGroupId } from './db.js';
+import { db, now, tx, sessionKey, liveSession, homeGroupIds, homeGroupsOf, nameKey, trendGroupId, hotGroupId, globalGroupId } from './db.js';
 import { COUNTRY, COUNTRIES, REGIONS, PROVINCES, provinceById, countryByCode, isIntlCountry, countryTag, countryTagsIn } from './geo.js';
 import { subdivisionsOf, subdivisionOf } from './geo_sea.js';
 import {
@@ -56,7 +56,7 @@ api.use(express.json({ limit: '4mb' }));
 function auth(req, _res, next) {
   const h = req.headers.authorization || '';
   const token = h.startsWith('Bearer ') ? h.slice(7) : '';
-  const s = token && db.prepare('SELECT * FROM sessions WHERE token = ?').get(sessionKey(token));
+  const s = liveSession(token);
   if (!s) throw new HttpError(401, 'Vui lòng đăng nhập');
   const u = getUser(s.user_id);
   if (!u || u.status === 'deleted') throw new HttpError(401, 'Tài khoản không tồn tại');
@@ -196,7 +196,7 @@ api.post(
     for (const gid of homeGroupsOf({ country: countryCode, province_id: intl ? 0 : province.id, subdivision: sd?.code })) welcomeUser(id, getGroup(gid)); // lời chào tự động ở mục Chào mừng của 3 nhóm
     // không cần xác nhận email: đăng nhập luôn sau khi đăng ký
     const token = randomToken();
-    db.prepare('INSERT INTO sessions (token, user_id, created_at) VALUES (?,?,?)').run(sessionKey(token), id, now());
+    db.prepare('INSERT INTO sessions (token, user_id, created_at, last_used) VALUES (?,?,?,?)').run(sessionKey(token), id, now(), now());
     res.status(201).json({ id, token, user: selfUser(db.prepare('SELECT * FROM users WHERE id = ?').get(id)) });
   })
 );
@@ -214,7 +214,7 @@ api.post(
       throw new HttpError(403, u.locked_until ? 'Tài khoản đang bị khóa tạm thời' : 'Tài khoản đã bị khóa');
     if (u.status === 'locked') db.prepare("UPDATE users SET status='active', locked_until=NULL WHERE id=?").run(u.id);
     const token = randomToken();
-    db.prepare('INSERT INTO sessions (token, user_id, created_at) VALUES (?,?,?)').run(sessionKey(token), u.id, now());
+    db.prepare('INSERT INTO sessions (token, user_id, created_at, last_used) VALUES (?,?,?,?)').run(sessionKey(token), u.id, now(), now());
     res.json({ token, user: selfUser(u) });
   })
 );

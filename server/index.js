@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { db, now, sessionKey, homeGroupIds, nameKey, trendGroupId, globalGroupId, continentGroupId } from './db.js';
+import { db, now, liveSession, homeGroupIds, nameKey, trendGroupId, globalGroupId, continentGroupId } from './db.js';
 import { provinceById, countryByCode } from './geo.js';
 import { api, UPLOAD_DIR } from './routes.js';
 import { startRetention } from './retention.js';
@@ -175,7 +175,7 @@ const server = http.createServer(app);
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096 });
 wss.on('connection', (ws, req) => {
   const token = new URL(req.url, 'http://x').searchParams.get('token');
-  const s = token && db.prepare('SELECT user_id FROM sessions WHERE token = ?').get(sessionKey(token));
+  const s = liveSession(token);
   const u = s && getUser(s.user_id);
   if (!u || u.status !== 'active') return ws.close(4001, 'unauthorized');
   hub.add(u.id, ws);

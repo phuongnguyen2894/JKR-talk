@@ -160,6 +160,26 @@ CREATE INDEX IF NOT EXISTS idx_notif_user ON notifications(user_id, id);
 export const now = () => Date.now();
 // Mã phiên đăng nhập chỉ lưu dạng băm SHA-256: lộ file DB hay bản sao lưu cũng không dùng được để đăng nhập thay người khác
 export const sessionKey = (token) => 'h1:' + crypto.createHash('sha256').update(String(token)).digest('hex');
+// Phiên hết hạn sau SESSION_IDLE_DAYS ngày (mặc định 3) không dùng app; dùng app thì tự gia hạn.
+// Phiên có từ trước khi có cột last_used được tính như vừa dùng lúc nâng cấp (không đăng xuất ai ngay khi deploy).
+export const SESSION_IDLE_MS = Number(process.env.SESSION_IDLE_DAYS || 3) * 86400_000;
+if (!db.prepare('PRAGMA table_info(sessions)').all().some((c) => c.name === 'last_used')) {
+  db.exec('ALTER TABLE sessions ADD COLUMN last_used INTEGER');
+  db.prepare('UPDATE sessions SET last_used = ?').run(Date.now());
+}
+// phiên còn hạn: trả về dòng phiên và gia hạn (ghi tối đa mỗi giờ một lần); hết hạn thì xóa, trả null
+export function liveSession(token) {
+  if (!token) return null;
+  const key = sessionKey(token), t = Date.now();
+  const s = db.prepare('SELECT * FROM sessions WHERE token = ?').get(key);
+  if (!s) return null;
+  const last = s.last_used || s.created_at;
+  if (last < t - SESSION_IDLE_MS) { db.prepare('DELETE FROM sessions WHERE token = ?').run(key); return null; }
+  if (last < t - 3600_000) db.prepare('UPDATE sessions SET last_used = ? WHERE token = ?').run(t, key);
+  return s;
+}
+const sweepSessions = () => { try { db.prepare('DELETE FROM sessions WHERE COALESCE(last_used, created_at) < ?').run(Date.now() - SESSION_IDLE_MS); } catch { /* bỏ qua */ } };
+setInterval(sweepSessions, 3600_000).unref();
 (function hashOldSessions() {
   const rows = db.prepare("SELECT token FROM sessions WHERE token NOT LIKE 'h1:%'").all();
   if (!rows.length) return;
