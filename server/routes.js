@@ -3,11 +3,11 @@ import { langOf, trErr, nt } from './i18n.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { db, now, tx, homeGroupIds, homeGroupsOf, nameKey, trendGroupId, hotGroupId, globalGroupId } from './db.js';
+import { db, now, tx, sessionKey, homeGroupIds, homeGroupsOf, nameKey, trendGroupId, hotGroupId, globalGroupId } from './db.js';
 import { COUNTRY, COUNTRIES, REGIONS, PROVINCES, provinceById, countryByCode, isIntlCountry, countryTag, countryTagsIn } from './geo.js';
 import { subdivisionsOf, subdivisionOf } from './geo_sea.js';
 import {
-  bad, forbidden, notFound, HttpError, hashPassword, checkPassword, randomToken, rateLimit,
+  bad, forbidden, notFound, HttpError, hashPassword, checkPassword, MAX_PASSWORD, randomToken, rateLimit,
   getUser, publicUser, selfUser, getGroup, getMember, memberIds, addMember, removeMember,
   isSystemAdmin, isSuper, canPostTrend, locationOf, friendLocation, groupHidden, groupNameFor, countriesFor, log, hub, isOnline, onlineUserIds, notify, pushOnly, noticeText, messageDto, areFriends, isBlockedEither, shareGroup, pair,
   AVATAR_COUNT, msgImages,
@@ -56,7 +56,7 @@ api.use(express.json({ limit: '4mb' }));
 function auth(req, _res, next) {
   const h = req.headers.authorization || '';
   const token = h.startsWith('Bearer ') ? h.slice(7) : '';
-  const s = token && db.prepare('SELECT * FROM sessions WHERE token = ?').get(token);
+  const s = token && db.prepare('SELECT * FROM sessions WHERE token = ?').get(sessionKey(token));
   if (!s) throw new HttpError(401, 'Vui lòng đăng nhập');
   const u = getUser(s.user_id);
   if (!u || u.status === 'deleted') throw new HttpError(401, 'Tài khoản không tồn tại');
@@ -167,6 +167,7 @@ api.post(
     const province = provinceById(req.body.provinceId);
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) throw bad('Email không hợp lệ');
     if (password.length < 8) throw bad('Mật khẩu cần ít nhất 8 ký tự');
+    if (password.length > MAX_PASSWORD) throw bad('Mật khẩu quá dài');
     if (req.body.acceptCommunity !== true) throw bad('Bạn cần đồng ý: JKR talks dành cho fan Only LingOrm.');
     if (req.body.passwordConfirm !== undefined && req.body.passwordConfirm !== password) throw bad('Mật khẩu xác nhận không khớp');
     if (displayName.length < 2) throw bad('Tên hiển thị cần ít nhất 2 ký tự');
@@ -195,7 +196,7 @@ api.post(
     for (const gid of homeGroupsOf({ country: countryCode, province_id: intl ? 0 : province.id, subdivision: sd?.code })) welcomeUser(id, getGroup(gid)); // lời chào tự động ở mục Chào mừng của 3 nhóm
     // không cần xác nhận email: đăng nhập luôn sau khi đăng ký
     const token = randomToken();
-    db.prepare('INSERT INTO sessions (token, user_id, created_at) VALUES (?,?,?)').run(token, id, now());
+    db.prepare('INSERT INTO sessions (token, user_id, created_at) VALUES (?,?,?)').run(sessionKey(token), id, now());
     res.status(201).json({ id, token, user: selfUser(db.prepare('SELECT * FROM users WHERE id = ?').get(id)) });
   })
 );
@@ -205,13 +206,15 @@ api.post(
   wrap((req, res) => {
     rateLimit(`login:${req.ip}`, Number(process.env.LOGIN_RATE_LIMIT || 20), 600_000);
     const email = str(req.body.email, 200).toLowerCase();
+    rateLimit(`login-acct:${email}`, Number(process.env.LOGIN_ACCOUNT_LIMIT || 30), 900_000); // chặn dò mật khẩu một tài khoản từ nhiều IP
     const u = db.prepare("SELECT * FROM users WHERE email = ? AND status != 'deleted'").get(email);
-    if (!u || !checkPassword(String(req.body.password || ''), u.pass_hash)) throw new HttpError(401, 'Email hoặc mật khẩu không đúng');
+    const pwOk = checkPassword(String(req.body.password || ''), u?.pass_hash); // vẫn băm khi không có tài khoản (thời gian như nhau)
+    if (!u || !pwOk) throw new HttpError(401, 'Email hoặc mật khẩu không đúng');
     if (u.status === 'locked' && !(u.locked_until && u.locked_until < now()))
       throw new HttpError(403, u.locked_until ? 'Tài khoản đang bị khóa tạm thời' : 'Tài khoản đã bị khóa');
     if (u.status === 'locked') db.prepare("UPDATE users SET status='active', locked_until=NULL WHERE id=?").run(u.id);
     const token = randomToken();
-    db.prepare('INSERT INTO sessions (token, user_id, created_at) VALUES (?,?,?)').run(token, u.id, now());
+    db.prepare('INSERT INTO sessions (token, user_id, created_at) VALUES (?,?,?)').run(sessionKey(token), u.id, now());
     res.json({ token, user: selfUser(u) });
   })
 );
@@ -367,7 +370,7 @@ api.post('/share/trend-app', shareWrap((req, res, next) => {
 }));
 
 api.post('/auth/logout', wrap((req, res) => {
-  db.prepare('DELETE FROM sessions WHERE token = ?').run(req.token);
+  db.prepare('DELETE FROM sessions WHERE token = ?').run(sessionKey(req.token));
   res.json({ ok: true });
 }));
 
@@ -729,11 +732,11 @@ api.post(
     const next = typeof req.body.newPassword === 'string' ? req.body.newPassword : '';
     if (!checkPassword(cur, req.user.pass_hash)) throw bad('Mật khẩu hiện tại không đúng');
     if (next.length < 8) throw bad('Mật khẩu mới cần ít nhất 8 ký tự');
-    if (next.length > 200) throw bad('Mật khẩu quá dài');
+    if (next.length > MAX_PASSWORD) throw bad('Mật khẩu quá dài');
     if (req.body.confirmPassword !== undefined && req.body.confirmPassword !== next) throw bad('Mật khẩu xác nhận không khớp');
     if (next === cur) throw bad('Mật khẩu mới phải khác mật khẩu hiện tại');
     db.prepare('UPDATE users SET pass_hash = ? WHERE id = ?').run(hashPassword(next), req.user.id);
-    db.prepare('DELETE FROM sessions WHERE user_id = ? AND token != ?').run(req.user.id, req.token);
+    db.prepare('DELETE FROM sessions WHERE user_id = ? AND token != ?').run(req.user.id, sessionKey(req.token));
     res.json({ ok: true });
   })
 );

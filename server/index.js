@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { db, now, homeGroupIds, nameKey, trendGroupId, globalGroupId, continentGroupId } from './db.js';
+import { db, now, sessionKey, homeGroupIds, nameKey, trendGroupId, globalGroupId, continentGroupId } from './db.js';
 import { provinceById, countryByCode } from './geo.js';
 import { api, UPLOAD_DIR } from './routes.js';
 import { startRetention } from './retention.js';
@@ -34,14 +34,18 @@ seedAdmin();
 
 const app = express();
 app.disable('x-powered-by');
-app.set('trust proxy', process.env.TRUST_PROXY === '1');
+// chỉ tin đúng 1 proxy (Caddy) đứng trước: lấy IP thật do Caddy ghi, khách không tự khai IP giả qua X-Forwarded-For để lách giới hạn đăng nhập
+app.set('trust proxy', process.env.TRUST_PROXY === '1' ? 1 : false);
 app.use((_req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'same-origin');
   res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  if (PROD) res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   res.setHeader(
     'Content-Security-Policy',
-    "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' ws: wss:; script-src 'self'; frame-ancestors 'none'"
+    "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' ws: wss:; script-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
   );
   next();
 });
@@ -171,7 +175,7 @@ const server = http.createServer(app);
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096 });
 wss.on('connection', (ws, req) => {
   const token = new URL(req.url, 'http://x').searchParams.get('token');
-  const s = token && db.prepare('SELECT user_id FROM sessions WHERE token = ?').get(token);
+  const s = token && db.prepare('SELECT user_id FROM sessions WHERE token = ?').get(sessionKey(token));
   const u = s && getUser(s.user_id);
   if (!u || u.status !== 'active') return ws.close(4001, 'unauthorized');
   hub.add(u.id, ws);

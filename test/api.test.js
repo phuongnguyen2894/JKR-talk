@@ -12,6 +12,7 @@ process.env.FXTWITTER_BASE = 'https://fx.invalid'; // test không gọi mạng t
 process.env.GUEST_BROWSE = '1'; // các test cũ kiểm tra chế độ khách; test riêng bên dưới tắt nó để kiểm tra yêu cầu đăng nhập
 process.env.REGISTER_RATE_LIMIT = '1000';
 process.env.LOGIN_RATE_LIMIT = '1000';
+process.env.LOGIN_ACCOUNT_LIMIT = '1000'; // test đăng nhập Admin nhiều lần; giới hạn thật theo tài khoản là 30 lần / 15 phút
 process.env.TREND_REVIEW = '1'; // các test cũ kiểm tra luồng duyệt bài Đẩy trend; mặc định thật là tự duyệt (test riêng ở cuối)
 process.env.PETS_OPEN_KINDS = 'all'; // các test cũ nuôi đủ loại; giới hạn mặc định (chỉ Abu) được kiểm tra riêng
 process.env.UPLOAD_DIR = path.join(os.tmpdir(), 'jkr-test-uploads');
@@ -3744,4 +3745,21 @@ test('Bản đồ JKR: chỉ trả mức 1-5 (không có số người), khách 
   const html = await page.text();
   assert.match(html, /og:title" content="JKR map · JKR talks"/);
   assert.match(html, /href="\/#\/map"/);
+});
+
+test('Bảo mật: mã phiên lưu dạng băm, mật khẩu quá dài bị từ chối, sai mật khẩu và email không tồn tại trả cùng lỗi', async () => {
+  const { db } = await import('../server/db.js');
+  const u = await signup('secHashU', 1);
+  assert.equal(db.prepare('SELECT 1 FROM sessions WHERE token = ?').get(u.token), undefined, 'không lưu mã phiên gốc');
+  assert.equal((await call('GET', '/me', null, u.token)).status, 200, 'mã phiên vẫn dùng được');
+  const long = 'x'.repeat(201);
+  const r1 = await call('POST', '/auth/register', { email: 'longpw@test.com', password: long, acceptCommunity: true, displayName: 'Long Pw', provinceId: 1 });
+  assert.equal(r1.status, 400);
+  const a = await call('POST', '/auth/login', { email: 'nobody-here@test.com', password: 'password1' });
+  const b = await call('POST', '/auth/login', { email: 'sechashu@t.com', password: 'wrongpass1' });
+  assert.equal(a.status, 401); assert.equal(b.status, 401);
+  assert.equal(a.data.error, b.data.error);
+  const out = await call('POST', '/auth/logout', {}, u.token);
+  assert.equal(out.status, 200);
+  assert.equal((await call('GET', '/me', null, u.token)).status, 401, 'đăng xuất xong mã phiên hết hiệu lực');
 });

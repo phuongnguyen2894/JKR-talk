@@ -1,5 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { COUNTRY, COUNTRIES, REGIONS, PROVINCES, CONTINENTS, continentOf, continentKey } from './geo.js';
 import { subdivisionOf } from './geo_sea.js';
@@ -157,6 +158,17 @@ CREATE INDEX IF NOT EXISTS idx_notif_user ON notifications(user_id, id);
 `);
 
 export const now = () => Date.now();
+// Mã phiên đăng nhập chỉ lưu dạng băm SHA-256: lộ file DB hay bản sao lưu cũng không dùng được để đăng nhập thay người khác
+export const sessionKey = (token) => 'h1:' + crypto.createHash('sha256').update(String(token)).digest('hex');
+(function hashOldSessions() {
+  const rows = db.prepare("SELECT token FROM sessions WHERE token NOT LIKE 'h1:%'").all();
+  if (!rows.length) return;
+  db.exec('BEGIN');
+  try {
+    for (const r of rows) db.prepare('UPDATE OR IGNORE sessions SET token = ? WHERE token = ?').run(sessionKey(r.token), r.token);
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+})();
 
 export function tx(fn) {
   db.exec('BEGIN');

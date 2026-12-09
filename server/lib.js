@@ -23,8 +23,12 @@ export function hashPassword(pw) {
   const h = crypto.scryptSync(pw, salt, 64).toString('hex');
   return `${salt}:${h}`;
 }
+export const MAX_PASSWORD = 200;
+// so mật khẩu với một mã băm giả khi không có tài khoản: thời gian trả lời như nhau, không đoán được email nào đã đăng ký
+const DUMMY_HASH = hashPassword(crypto.randomBytes(16).toString('hex'));
 export function checkPassword(pw, stored) {
-  const [salt, h] = stored.split(':');
+  if (typeof pw !== 'string' || pw.length > MAX_PASSWORD) return false;
+  const [salt, h] = String(stored || DUMMY_HASH).split(':');
   if (!salt || !h) return false;
   const a = Buffer.from(h, 'hex');
   const b = crypto.scryptSync(pw, salt, 64);
