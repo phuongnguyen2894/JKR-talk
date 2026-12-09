@@ -25,7 +25,8 @@ export function renderLogin(root, query) {
       <div class="field"><label for="pw">${t('auth.password')}</label><input class="input" id="pw" type="password" required autocomplete="current-password"></div>
       <button class="btn primary block" style="min-height:52px;font-size:16px;border-radius:14px">${t('auth.login')}</button>
     </form>
-    <p class="small muted">${t('auth.noAccount')} <a href="#/register" style="color:var(--accent);font-weight:600">${t('auth.signup')}</a></p>
+    <div class="col" style="gap:8px;margin-top:4px"><p class="small muted" style="margin:0;text-align:center">${t('auth.noAccount')}</p>
+      <a class="btn block" href="#/register" style="min-height:52px;font-size:16px;border-radius:14px;border:2px solid var(--accent);color:var(--accent);text-decoration:none">${t('auth.signup')}</a></div>
     </div></div>`;
   restoreForm();
   $('#lf').onsubmit = async (e) => {
