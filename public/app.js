@@ -12,6 +12,7 @@ import { renderMuayThai } from './muaythai.js';
 import { renderGames } from './games.js';
 import { renderPets } from './pets.js';
 import { renderTree, showTreePopup } from './tree.js';
+import { renderMap } from './map.js';
 import { renderWelcome } from './welcome.js';
 import { renderTopics } from './topics.js';
 import { routeShared } from './guest.js';
@@ -148,6 +149,7 @@ async function route() {
       case 'muaythai': return await renderMuayThai(view, r.arg);
       case 'pets': return await renderPets(view, r.arg);
       case 'tree': return await renderTree(view);
+      case 'map': return await renderMap(view);
       case 'hot':
         if (S.unreadHot) { S.unreadHot = 0; renderSide(); }
         api('POST', '/hot/seen').catch(() => {});

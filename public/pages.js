@@ -121,6 +121,7 @@ export async function renderDiscover(view) {
     <div class="pillnav" role="group" aria-label="${tr('pg.groupType')}">
       <button data-type="country" aria-pressed="false">${tr('auth.country')}</button><button data-type="region" aria-pressed="true">${tr('auth.region')}</button><button data-type="province" aria-pressed="false">${tr('auth.city')}</button></div>
     <p class="small muted">${tr('pg.discoverNote')}</p>
+    <a class="card" href="#/map" style="text-decoration:none;color:inherit"><span class="grow"><b>${tr('map.title')}</b><span class="small muted" style="display:block">${tr('map.open')}</span></span><span aria-hidden="true">›</span></a>
     <div id="sugg"></div><div class="list" id="gl"></div></div></div>`;
   const load = async () => {
     const { groups } = await api('GET', `/groups/discover?type=${type}&q=${encodeURIComponent(q)}`);

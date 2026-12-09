@@ -393,6 +393,14 @@ api.get('/admin/stats/countries', superOnly, wrap((_req, res) => {
   const rows = db.prepare("SELECT country, COUNT(*) n FROM users WHERE status != 'deleted' GROUP BY country ORDER BY n DESC").all();
   res.json({ countries: rows.map((r) => ({ code: r.country, name: countryByCode(r.country)?.name || r.country, n: r.n })) });
 }));
+// Bản đồ JKR cho mọi người: chỉ trả MỨC 1-5 theo nước (thang log theo nước đông nhất), tuyệt đối không trả số người
+api.get('/map', wrap((req, res) => {
+  const rows = db.prepare("SELECT country, COUNT(*) n FROM users WHERE status != 'deleted' AND country IS NOT NULL GROUP BY country").all();
+  const max = Math.max(1, ...rows.map((r) => r.n));
+  const levelOf = (n) => (max <= 1 ? 1 : Math.min(5, 1 + Math.floor((Math.log(n) / Math.log(max)) * 5 - 1e-9)));
+  res.set('Cache-Control', 'private, max-age=300');
+  res.json({ mine: req.user.country || null, countries: rows.map((r) => ({ code: r.country, name: countryByCode(r.country)?.name || r.country, lv: levelOf(r.n) })) });
+}));
 api.get('/me/level', wrap((req, res) => {
   recompute(req.user.id);
   res.json({ level: statusOf(req.user.id) });
