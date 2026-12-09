@@ -76,6 +76,7 @@ function renderSide() {
     <div class="sec">${t('nav.other')}</div>
     ${tg ? `<a class="nav-item" href="#/chat/${tg.id}" ${tg.id === activeId ? 'aria-current="page"' : ''}>${icon('trend')}<span class="name">${t('nav.trend')}</span>${tg.unread ? `<span class="badge">${cap(tg.unread)}</span>` : ''}</a>` : ''}
     ${nav('#/discover', 'discover', t('nav.discover'), 'search')}
+    ${nav('#/map', 'map', t('map.title'), 'globe')}
     ${nav('#/hot', 'hot', t('nav.hot'), 'flame', S.unreadHot)}
     ${nav('#/news', 'news', t('nav.news'), 'news', S.unreadNews)}
     ${nav('#/friends', 'friends', t('nav.friends'), 'friends')}
