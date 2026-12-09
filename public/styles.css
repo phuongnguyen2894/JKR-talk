@@ -660,10 +660,16 @@ details.card > summary { font-weight: 700; min-height: 44px; display: flex; alig
 .jkr-map path:hover { stroke: var(--accent); stroke-width: 1.2px; }
 .jkr-map .on { stroke: #F2A700; stroke-width: 2px; }
 .jm-wrap { position: relative; }
-.jm-zoom { position: absolute; top: 8px; right: 8px; display: flex; flex-direction: column; gap: 4px; z-index: 1; }
+.jm-zoom { display: flex; justify-content: flex-end; gap: 6px; margin-top: 6px; }
 .jm-zoom .btn { min-width: 36px; min-height: 36px; padding: 0; font-size: 18px; line-height: 1; }
 .jm-wrap .jkr-map { touch-action: none; }
 .jm-wrap .jkr-map.zoomed { cursor: grab; }
+.jm-full { position: fixed; inset: 0; z-index: 2000; background: var(--bg); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.jm-stage { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; width: 100vw; height: 100vh; height: 100dvh; }
+@media (orientation: portrait) { .jm-full .jm-stage { width: 100vh; width: 100dvh; height: 100vw; transform: rotate(90deg); } }
+.jm-full .jm-close { position: absolute; top: 8px; left: 8px; z-index: 2; }
+.jm-full .jkr-map { flex: none; }
+.jm-full #jm-info { text-align: center; padding: 0 8px; }
 .jkr-map .mine { stroke: #F2A700; stroke-width: 1.5px; }
 .jm-legend { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
 .jm-legend i { width: 22px; height: 12px; border-radius: 3px; border: 1px solid #C9C3DC; }
