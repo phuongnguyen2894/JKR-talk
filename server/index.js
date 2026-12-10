@@ -153,6 +153,17 @@ app.get('/map', (req, res) => {
   res.setHeader('Cache-Control', 'no-cache');
   res.type('html').send(sharePage(req, { lang, title, desc, bodyHtml, target: '/#/map', openKey: 'mapOpen' }));
 });
+// /trend: link chia sẻ nhóm Đẩy trend (khách đọc được, có thẻ xem trước khi dán vào Messenger, X…)
+app.get('/trend', (req, res) => {
+  const g = db.prepare("SELECT id FROM groups WHERE type = 'trend' ORDER BY id LIMIT 1").get();
+  if (!g) return res.redirect(302, '/');
+  const lang = viewerLang(req);
+  const title = nt('trTitle', lang), desc = nt('trDesc', lang);
+  const bodyHtml = `<section style="background:#fff;border:1px solid #E3DEF3;border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:8px">
+  <b style="font-size:20px">${htmlEsc(title.replace(/ · JKR talks$/, ''))}</b><span style="color:#5E5873;line-height:1.5">${htmlEsc(desc)}</span></section>`;
+  res.setHeader('Cache-Control', 'no-cache');
+  res.type('html').send(sharePage(req, { lang, title, desc, bodyHtml, target: `/#/g/${g.id}?s=${shareKey(g.id)}`, openKey: 'trOpen' }));
+});
 app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '365d', immutable: true, index: false }));
 // Bản chạy thật (production) dùng dist/ (đã gộp + nén bằng tools/build.mjs); khi phát triển, khi test thì dùng thẳng public/
 const DIST = path.join(__dirname, '..', 'dist');

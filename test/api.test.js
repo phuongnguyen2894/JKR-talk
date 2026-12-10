@@ -3753,6 +3753,22 @@ test('Bản đồ JKR: chỉ trả mức 1-5 (không có số người), khách 
   assert.match(html, /href="\/#\/map"/);
 });
 
+test('Link chia sẻ Đẩy trend: /trend có thẻ xem trước, dẫn vào nhóm Đẩy trend mà khách mở được', async () => {
+  const ROOT = BASE.replace(/\/api$/, '');
+  const { db } = await import('../server/db.js');
+  const tg = db.prepare("SELECT id FROM groups WHERE type = 'trend' ORDER BY id LIMIT 1").get();
+  assert.ok(tg, 'có nhóm Đẩy trend');
+  const page = await fetch(ROOT + '/trend', { headers: { 'accept-language': 'en' } });
+  assert.equal(page.status, 200);
+  const html = await page.text();
+  assert.match(html, /og:title" content="Boost trend · JKR talks"/);
+  const m = html.match(/href="(\/#\/g\/(\d+)\?s=([0-9a-f]+))"/);
+  assert.ok(m, 'có nút vào nhóm');
+  assert.equal(Number(m[2]), tg.id);
+  const shared = await fetch(`${BASE}/public/shared/${tg.id}?s=${m[3]}`);
+  assert.equal(shared.status, 200, 'khách mở được nhóm qua link');
+});
+
 test('Bảo mật: mã phiên lưu dạng băm, mật khẩu quá dài bị từ chối, sai mật khẩu và email không tồn tại trả cùng lỗi', async () => {
   const { db } = await import('../server/db.js');
   const u = await signup('secHashU', 1);

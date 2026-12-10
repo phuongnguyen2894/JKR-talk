@@ -468,6 +468,7 @@ actions['invite-country'] = () => {
   const g = C.group;
   shareLink(`${location.origin}/j/${g.id}`, 'JKR talks', 'shr.linkCopied', tr('inv.shareText', { g: g.name }));
 };
+actions['share-trend'] = () => shareLink(`${location.origin}/trend`, tr('nav.trend'), 'shr.linkCopied', tr('ch.shareTrendText'));
 actions['invite-later'] = () => {
   try { localStorage.setItem(INV_KEY(C.group.id), String(Date.now())); } catch { /* bỏ qua */ }
   $('#invbar')?.remove();
@@ -904,6 +905,7 @@ function infoHtml() {
     h += `<section><div class="h2">${tr('ch.mods')}</div>${g.mods.length ? g.mods.map((u) => `<div class="row" style="min-height:44px">${avatar(u)}<span>${esc(u.displayName)} <span class="muted">· Mod</span></span></div>`).join('') : `<p class="small muted">${tr('ch.noMods')}</p>`}
       <p class="small muted" style="margin-top:4px">${tr('ch.modsNote')}</p></section>`;
   }
+  if (g.type === 'trend') h += `<section class="col"><button class="btn primary block" data-act="share-trend">${tr('ch.shareTrend')}</button></section>`;
   if (g.type === 'topic' && S.me.role === 'admin') h += `<section class="col"><div class="h2">${tr('ch.manageTopic')}</div><button class="btn danger block" data-act="topic-del" data-id="${g.id}" data-name="${esc(g.name)}">${tr('ch.closeTopic')}</button>
       <p class="small muted" style="margin-top:4px">${tr('ch.closeTopicNote')}</p></section>`;
   if (g.type === 'private') {
