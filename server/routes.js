@@ -14,7 +14,7 @@ import {
 } from './lib.js';
 
 import { firstUrl, buildPreview, xPostText } from './preview.js';
-import { scheduleTranslate, newsTexts, isLang, pingAi, sweepUntranslated, effectiveModel, autoModelInfo, scheduleMsgTranslate, msgTexts, scheduleTopicTranslate, topicTexts, translateText, translateMany, guessLang, aiReady, llmGenerate } from './translate.js';
+import { scheduleTranslate, newsTexts, isLang, pingAi, sweepUntranslated, effectiveModel, autoModelInfo, scheduleMsgTranslate, msgTexts, scheduleTopicTranslate, topicTexts, translateText, translateMany, guessLang, aiReady, llmGenerate, purgeBadMsgTranslations } from './translate.js';
 import { aiConfig, saveAi, clearAiKey, aiUpdatedAt, AI_DEFAULT_MODEL, maskKey, shareKeyOk } from './secrets.js';
 import { track, statsReport, linkVisitor, VID_RE, liveSnapshot } from './stats.js';
 import { purgeUserMessages } from './retention.js';
@@ -1678,11 +1678,17 @@ api.post('/messages/:id/translate', wrap(async (req, res) => {
 // Tự động dịch tin nhắn trong nhóm chat và chủ đề sang ngôn ngữ của người xem (không dịch tin nhắn riêng).
 // Bản dịch lưu vào msg_tr nên mỗi tin chỉ dịch một lần cho mỗi ngôn ngữ; tin chưa có bản dịch được gom lại dịch trong một lần gọi AI (Groq trước vì nhanh, Gemini dự phòng).
 // Tin chỉ có emoji/link/@tên hoặc rõ ràng cùng chữ viết với ngôn ngữ người xem (Việt, Thái, Trung) thì bỏ qua, không gọi AI.
-const AUTO_TR_MAX = 30, AUTO_TR_CHUNK = 15;
+const AUTO_TR_MAX = 30, AUTO_TR_CHUNK = 10; // gói nhỏ: mô hình nhanh ít gán nhầm bản dịch giữa các tin
+// Một lần: xoá bản dịch đã lưu không đáng tin (chữ Miến Điện… do mô hình nhanh dịch, hoặc "đã cùng ngôn ngữ" mà vẫn là chữ ngoại ngữ) để dịch lại
+if (!db.prepare("SELECT 1 FROM app_kv WHERE key = 'msgtr_clean_v1'").get()) {
+  const n = purgeBadMsgTranslations();
+  db.prepare("INSERT OR REPLACE INTO app_kv (key, value) VALUES ('msgtr_clean_v1', ?)").run(String(n));
+  if (n) console.log(`[dịch tự động] đã xoá ${n} bản dịch không đáng tin để dịch lại`);
+}
 const autoTrBusy = new Map(); // `${id}:${lang}` -> Promise đang dịch (nhiều người cùng mở một nhóm thì chỉ dịch một lần)
 const trWorthy = (text, lang) => {
   const core = text.replace(/https?:\/\/\S+/g, '').replace(/[@#][\p{L}\p{N}_.]+/gu, '');
-  if (!/\p{L}{2,}/u.test(core)) return false;
+  if (!/\p{L}[\p{L}\p{M}]+/u.test(core)) return false; // tính cả dấu (\p{M}): chữ Miến Điện, Thái, Hindi… xen dấu nguyên âm giữa các chữ
   return !(['vi', 'th', 'zh'].includes(lang) && guessLang(core) === lang);
 };
 api.post('/messages/auto-translate', wrap(async (req, res) => {

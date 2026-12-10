@@ -78,14 +78,18 @@ const gemMock = http.createServer((req, res) => {
     const input = JSON.parse(prompt.slice(prompt.indexOf('INPUT: ') + 7));
     if (Array.isArray(input)) { // dịch tự động nhiều tin: tin đã là tiếng Anh thì same
       const lang = (prompt.match(/into ([A-Za-z]+)/) || [])[1];
-      const items = input.map((x) => (/^hello/i.test(x.text) && lang === 'English' ? { id: x.id, translation: x.text, same: true } : { id: x.id, translation: `[${lang}] ${x.text}`, same: false }));
+      // "start" = vài chữ đầu của tin gốc; tin có chữ SWAP: giả AI gán nhầm (chữ đầu của tin khác)
+      const items = input.map((x) => ({ n: x.n, start: /SWAP/.test(x.text) ? 'zzzzzzzzzz' : x.text.slice(0, 10), ...(/^hello/i.test(x.text) && lang === 'English' ? { translation: x.text, same: true } : { translation: `[${lang}] ${x.text}`, same: false }) }));
       res.setHeader('content-type', 'application/json');
       return res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ items }) }] } }] }));
     }
     if (typeof input.text === 'string') { // dịch một tin nhắn theo yêu cầu
       const lang = (prompt.match(/into ([A-Za-z]+)/) || [])[1];
       res.setHeader('content-type', 'application/json');
-      return res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ translation: `[${lang}] ${input.text}`, same: false }) }] } }] }));
+      // chữ Miến Điện: có chữ UNCHANGED thì giả AI trả nguyên văn và nói "cùng ngôn ngữ", không thì dịch ra chữ Latin
+      const my = /[က-႟]/.test(input.text);
+      const one = my && /UNCHANGED/.test(input.text) ? { translation: input.text, same: true } : { translation: my ? `[${lang}] burmese translated` : `[${lang}] ${input.text}`, same: false };
+      return res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(one) }] } }] }));
     }
     const src = /[฀-๿]/.test(input.title + input.body) ? 'th' : /[àáạảãăâđêôơư]/i.test(input.title + input.body) ? 'vi' : 'en';
     const tr = {};
@@ -3398,6 +3402,32 @@ test('tự động dịch: gom nhiều tin một lần gọi AI, bỏ tin của 
     const vi = await call('POST', '/messages/auto-translate', { ids: [m1, m2], lang: 'vi' }, b.token);
     assert.deepEqual(vi.data.items, []);
     assert.equal(gemCalls - before, 1);
+  } finally { if (keep === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = keep; }
+});
+
+test('tự động dịch: bản dịch AI gán nhầm tin thì bỏ và dịch riêng lại; chữ Miến Điện dịch riêng, AI trả nguyên văn thì không lưu "cùng ngôn ngữ"', async () => {
+  const keep = process.env.GEMINI_API_KEY; process.env.GEMINI_API_KEY = 'AIzaFAKEautotr2';
+  try {
+    const { db } = await import('../server/db.js');
+    const a = await signup('atr2_a', 1), b = await signup('atr2_b', 1);
+    const gl = (await call('GET', '/groups/mine', null, a.token)).data.groups.find((x) => x.type === 'global');
+    const send = async (body) => (await call('POST', `/groups/${gl.id}/messages`, { body }, a.token)).data.message.id;
+    const ok = await send('chúc cả nhà ngủ ngon'), swap = await send('SWAP tin này bị gán nhầm');
+    const my = await send('လူတွေ တိုးတိုးလာတာကို ကောင်းလိုက်တာ'), myBad = await send('ကောင်းလိုက်တာ UNCHANGED စောင့်ကြည့်ရတာ');
+    const r = await call('POST', '/messages/auto-translate', { ids: [ok, swap, my, myBad], lang: 'en' }, b.token);
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    const by = Object.fromEntries(r.data.items.map((x) => [x.id, x.text]));
+    assert.equal(by[ok], '[English] chúc cả nhà ngủ ngon');
+    assert.equal(by[swap], '[English] SWAP tin này bị gán nhầm', 'tin bị gán nhầm được dịch riêng lại');
+    assert.equal(by[my], '[English] burmese translated', 'chữ Miến Điện được dịch');
+    assert.equal(by[myBad], undefined, 'AI trả nguyên văn chữ Miến Điện: không hiện');
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM msg_tr WHERE message_id = ?').get(myBad).n, 0, 'không lưu, lần sau thử lại');
+    // chữ Miến Điện cho người đọc tiếng Việt/Trung cũng không bị coi là "cùng ngôn ngữ"
+    for (const lang of ['vi', 'zh']) {
+      const x = await call('POST', '/messages/auto-translate', { ids: [myBad], lang }, b.token);
+      assert.deepEqual(x.data.items, []);
+    }
+    assert.equal(db.prepare('SELECT COUNT(*) n FROM msg_tr WHERE message_id = ?').get(myBad).n, 0);
   } finally { if (keep === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = keep; }
 });
 
