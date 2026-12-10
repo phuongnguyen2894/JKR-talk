@@ -23,6 +23,9 @@ export async function renderMap(el, { guest = false } = {}) {
   }
   const dn = (() => { try { return new Intl.DisplayNames([LOCALE[getLang()] || 'vi-VN'], { type: 'region' }); } catch { return null; } })();
   const nameOf = (code) => { try { return dn?.of(code) || code; } catch { return code; } };
+  // ngưỡng dưới của từng màu (vd. 1+, 4+, 12+...): server chỉ gửi 5 con số này, không có số người của nước nào
+  const mins = Array.isArray(d.mins) && d.mins.length === 5 ? d.mins : null;
+  const fmt = (n) => { try { return Number(n).toLocaleString(LOCALE[getLang()] || 'vi-VN'); } catch { return String(n); } };
   const by = Object.fromEntries(d.countries.map((c) => [c.code, c.lv]));
   const label = (code) => (by[code] ? `${nameOf(code)} · ${t(LV_KEYS[by[code] - 1])}` : `${nameOf(code)} · ${t('map.none')}`);
   // chừa lề quanh bản đồ: hình các nước chạm sát mép file (kinh độ ±180°, vĩ độ 84°B) nên không có lề sẽ trông như bị cắt
@@ -36,7 +39,7 @@ export async function renderMap(el, { guest = false } = {}) {
     <div class="jm-wrap"><svg viewBox="${vb()}" class="jkr-map" role="img" aria-label="${t('map.alt', { n: d.countries.length })}">${shapes}${dots}</svg>
     <div class="jm-zoom" role="group" aria-label="${t('map.zoom')}"><button class="btn sm" data-z="in" aria-label="${t('map.zoomIn')}">+</button><button class="btn sm" data-z="out" aria-label="${t('map.zoomOut')}">−</button><button class="btn sm" data-z="reset" aria-label="${t('map.zoomReset')}">⟲</button></div></div>
     <div class="small" id="jm-info" aria-live="polite">${d.mine ? t('map.yours', { c: esc(nameOf(d.mine)) }) : t('map.tap')}</div>
-    <div class="jm-legend" aria-label="${t('map.legend')}"><span class="tiny muted">${t('map.few')}</span>${SHADES.map((c, i) => `<i style="background:${c}" title="${esc(t(LV_KEYS[i]))}"></i>`).join('')}<span class="tiny muted">${t('map.many')}</span></div>
+    <div class="jm-legend" aria-label="${t('map.legend')}"><span class="tiny muted">${t('map.few')}</span>${SHADES.map((c, i) => `<span class="jm-key"><i style="background:${c}" title="${esc(t(LV_KEYS[i]))}"></i>${mins ? `<span class="tiny muted">${esc(fmt(mins[i]))}+</span>` : ''}</span>`).join('')}<span class="tiny muted">${t('map.many')}</span></div>
     <p class="tiny muted">${t('map.note')}</p>
     ${guest ? `<section class="card col" style="gap:10px"><span>${t('map.join')}</span><a class="btn primary" id="jm-signup" href="#/register">${t('map.signup')}</a></section>` : ''}</div></div>`;
   $('#jm-share', el).onclick = () => shareLink(`${location.origin}/map`, t('map.title'), 'map.copied', t('map.shareText'));
@@ -142,6 +145,6 @@ export async function renderMap(el, { guest = false } = {}) {
     if (!code) return;
     for (const x of $$('.on', svg)) x.classList.remove('on');
     for (const x of $$(`[data-c="${code}"]`, svg)) x.classList.add('on');
-    $('#jm-info', el).innerHTML = `<b>${esc(nameOf(code))}</b>: ${by[code] ? t(LV_KEYS[by[code] - 1]) : t('map.none')}`;
+    $('#jm-info', el).innerHTML = `<b>${esc(nameOf(code))}</b>: ${by[code] ? `${t(LV_KEYS[by[code] - 1])}${mins ? ` (${esc(fmt(mins[by[code] - 1]))}+ JKR)` : ''}` : t('map.none')}`;
   };
 }

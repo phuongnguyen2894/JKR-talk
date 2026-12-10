@@ -295,7 +295,7 @@ api.get('/public/trend-tags', guestLimit, wrap((_req, res) => res.json({ tags: r
 api.get('/public/map', wrap((req, res) => {
   rateLimit(`gmap:${req.ip}`, 60, 60_000);
   res.set('Cache-Control', 'public, max-age=300');
-  res.json({ mine: null, countries: mapLevels() });
+  res.json({ mine: null, ...mapLevels() });
 }));
 api.get('/public/emoji', (req, _res, next) => { rateLimit(`gemoji:${req.ip}`, 60, 60_000); next(); }, wrap((_req, res) => res.json({ emoji: activeEmoji().map(emojiDto) })));
 api.get('/public/news', guestLimit, wrap((req, res) => {
@@ -407,11 +407,13 @@ function mapLevels() {
   const rows = db.prepare("SELECT country, COUNT(*) n FROM users WHERE status != 'deleted' AND country IS NOT NULL GROUP BY country").all();
   const max = Math.max(1, ...rows.map((r) => r.n));
   const levelOf = (n) => (max <= 1 ? 1 : 1 + Math.min(4, Math.floor((Math.log(n) / Math.log(max)) * 5))); // 1 người = mức 1, nước đông nhất = mức 5
-  return rows.map((r) => ({ code: r.country, name: countryByCode(r.country)?.name || r.country, lv: levelOf(r.n) }));
+  // ngưỡng dưới của mỗi mức (số JKR ít nhất để nước đó có màu này): 1 + 4 con số, không lộ số người của nước nào
+  const mins = [1, 2, 3, 4, 5].map((k) => { let n = Math.max(1, Math.ceil(max ** ((k - 1) / 5))); while (n > 1 && levelOf(n - 1) >= k) n--; while (n < max && levelOf(n) < k) n++; return n; });
+  return { mins, countries: rows.map((r) => ({ code: r.country, name: countryByCode(r.country)?.name || r.country, lv: levelOf(r.n) })) };
 }
 api.get('/map', wrap((req, res) => {
   res.set('Cache-Control', 'private, max-age=300');
-  res.json({ mine: req.user.country || null, countries: mapLevels() });
+  res.json({ mine: req.user.country || null, ...mapLevels() });
 }));
 api.get('/me/level', wrap((req, res) => {
   recompute(req.user.id);

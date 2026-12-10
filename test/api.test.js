@@ -3735,11 +3735,17 @@ test('Bản đồ JKR: chỉ trả mức 1-5 (không có số người), khách 
     assert.deepEqual(Object.keys(c).sort(), ['code', 'lv', 'name'], 'không có trường số người');
   }
   assert.equal(me.data.mine, 'VN');
+  const mins = me.data.mins;
+  assert.equal(mins.length, 5, 'ngưỡng dưới của 5 màu');
+  assert.equal(mins[0], 1, 'màu nhạt nhất bắt đầu từ 1 JKR');
+  for (let i = 1; i < 5; i++) assert.ok(Number.isInteger(mins[i]) && mins[i] >= mins[i - 1], 'ngưỡng tăng dần');
+  assert.deepEqual(Object.keys(me.data).sort(), ['countries', 'mine', 'mins']);
   const pub = await fetch(BASE + '/public/map');
   assert.equal(pub.status, 200);
   const pj = await pub.json();
   assert.equal(pj.mine, null);
   assert.deepEqual(pj.countries, me.data.countries);
+  assert.deepEqual(pj.mins, me.data.mins);
   const page = await fetch(ROOT + '/map', { headers: { 'accept-language': 'en' } });
   assert.equal(page.status, 200);
   const html = await page.text();
