@@ -523,7 +523,7 @@ async function loadClicked() {
     if (C === mine) r.clicked.forEach(markDone);
   } catch { ids.forEach((id) => mine.clickAsked.delete(id)); }
 }
-// Cờ nước cạnh tên người gửi (theo nước chọn lúc đăng ký). Nhóm nước/vùng/tỉnh thì ai cũng cùng nước nên không hiện.
+// Cờ nước cạnh tên người gửi (theo nước chọn lúc đăng ký), ở mọi nhóm: nhóm nước là nhóm công khai, người nước khác cũng vào được.
 let regionNames = null, regionLang = '';
 const countryName = (code) => {
   try {
@@ -533,7 +533,7 @@ const countryName = (code) => {
 };
 const flagEmoji = (code) => String.fromCodePoint(...[...code].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65));
 function flagHtml(code) {
-  if (!/^[A-Z]{2}$/.test(code || '') || ['country', 'region', 'province'].includes(C?.group?.type)) return '';
+  if (!/^[A-Z]{2}$/.test(code || '')) return '';
   const n = esc(countryName(code));
   return ` <span class="msg-flag" role="img" title="${n}" aria-label="${n}">${flagEmoji(code)}</span>`;
 }
