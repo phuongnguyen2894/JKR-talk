@@ -361,14 +361,21 @@ function wireComposer() {
   if (!form) return;
   form.onsubmit = async (e) => {
     e.preventDefault();
+    if (form.dataset.busy) return; // đang gửi (mạng lag): bấm gửi thêm không gửi lại lần nữa
     const input = $('#msg');
     const body = input.value.trim();
     if (!body && !C.images.length) return;
-    input.disabled = true;
+    // mã chống trùng: giữ nguyên khi gửi lại đúng nội dung đó sau lỗi (tin có thể đã tới máy chủ), đổi nội dung thì mã mới
+    const sig = `${body}\n${C.images.join(',')}`;
+    if (!C.cid || C.cidSig !== sig) { C.cid = crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`; C.cidSig = sig; }
+    form.dataset.busy = '1';
+    const btn = form.querySelector('button.primary');
+    input.disabled = true; if (btn) btn.disabled = true;
     try {
       const low = body.toLowerCase();
       const mentions = Object.entries(C.mentionMap || {}).filter(([n]) => low.includes('@' + n)).map(([, id]) => id);
-      const sent = await api('POST', `/groups/${C.gid}/messages`, { body, imageUrls: C.images, replyTo: C.replyTo?.id, mentions, ...(C.tag ? { tag: C.tag } : {}) });
+      const sent = await api('POST', `/groups/${C.gid}/messages`, { body, imageUrls: C.images, replyTo: C.replyTo?.id, mentions, cid: C.cid, ...(C.tag ? { tag: C.tag } : {}) });
+      C.cid = null; C.cidSig = null;
       const message = sent.message;
       C.mentionMap = {};
       C.replyTo = null; C.images = []; C.emoji = false;
@@ -379,9 +386,9 @@ function wireComposer() {
       redrawComposer();
       $('#msg').value = '';
     } catch (err) {
-      input.disabled = false;
+      input.disabled = false; if (btn) btn.disabled = false;
       fail(err);
-    }
+    } finally { delete form.dataset.busy; }
   };
   wireMention();
   wireEmojiSuggest($('#msg'), $('#composer'));

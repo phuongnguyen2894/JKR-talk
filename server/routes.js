@@ -8,7 +8,7 @@ import { COUNTRY, COUNTRIES, REGIONS, PROVINCES, provinceById, countryByCode, is
 import { subdivisionsOf, subdivisionOf } from './geo_sea.js';
 import {
   bad, forbidden, notFound, HttpError, hashPassword, checkPassword, MAX_PASSWORD, randomToken, rateLimit,
-  getUser, publicUser, selfUser, getGroup, getMember, memberIds, addMember, removeMember,
+  getUser, publicUser, selfUser, getGroup, getMember, memberIds, addMember, removeMember, countryChangedAt, COUNTRY_CHANGE_COOLDOWN,
   isSystemAdmin, isSuper, canPostTrend, locationOf, friendLocation, groupHidden, groupNameFor, countriesFor, log, hub, isOnline, onlineUserIds, notify, pushOnly, noticeText, messageDto, areFriends, isBlockedEither, shareGroup, pair,
   AVATAR_COUNT, msgImages,
 } from './lib.js';
@@ -36,6 +36,8 @@ const PROD = process.env.NODE_ENV === 'production';
 const PRIVATE_LIMIT_DEFAULT = 100;
 const PRIVATE_LIMIT_MAX = 200;
 const HOME_CHANGE_COOLDOWN = 30 * 24 * 3600 * 1000;
+// Đổi QUỐC GIA: ít nhất 3 tháng (90 ngày) giữa hai lần đổi, tính cả từ lúc tạo tài khoản (xem countryChangedAt trong lib.js). Admin không bị giới hạn.
+try { db.exec('ALTER TABLE users ADD COLUMN country_changed_at INTEGER'); } catch { /* đã có cột */ }
 const DAY = 24 * 3600 * 1000;
 const MAX_IMAGE = 2 * 1024 * 1024;
 
@@ -830,6 +832,14 @@ api.post(
     const sd = toIntl ? subdivisionOf(code, req.body.subdivision) : null;
     if (toIntl && subdivisionsOf(code).length && !sd) throw bad('Vui lòng chọn tỉnh/thành');
     if (toIntl ? (u.country === code && (u.subdivision || null) === (sd?.code || null)) : ((u.country || COUNTRY.code) === COUNTRY.code && p.id === u.province_id)) throw bad(toIntl ? 'Bạn đang chọn nơi này rồi' : 'Bạn đang chọn tỉnh/thành này rồi');
+    const countryChange = (u.country || COUNTRY.code) !== code;
+    if (u.role !== 'admin' && countryChange) {
+      const since = countryChangedAt(u);
+      if (now() - since < COUNTRY_CHANGE_COOLDOWN) {
+        const days = Math.ceil((COUNTRY_CHANGE_COOLDOWN - (now() - since)) / DAY);
+        throw bad(`Bạn chỉ đổi được quốc gia 1 lần / 3 tháng (tính cả từ lúc tạo tài khoản). Thử lại sau ${days} ngày.`);
+      }
+    }
     if (u.role !== 'admin' && u.home_changed_at && now() - u.home_changed_at < HOME_CHANGE_COOLDOWN) {
       const days = Math.ceil((HOME_CHANGE_COOLDOWN - (now() - u.home_changed_at)) / DAY);
       throw bad(`Bạn chỉ đổi được vị trí 1 lần / 30 ngày. Thử lại sau ${days} ngày.`);
@@ -841,6 +851,7 @@ api.post(
       if (leaveOld) for (const gid of oldIds) if (!newIds.includes(gid)) removeMember(gid, u.id);
       for (const gid of newIds) addMember(gid, u.id);
       db.prepare('UPDATE users SET country = ?, province_id = ?, subdivision = ?, home_changed_at = ? WHERE id = ?').run(code, p ? p.id : 0, sd ? sd.code : null, now(), u.id);
+      if (countryChange) db.prepare('UPDATE users SET country_changed_at = ? WHERE id = ?').run(now(), u.id);
     });
     res.json({ user: selfUser(getUser(u.id)) });
   })
@@ -1488,7 +1499,24 @@ api.get(
   })
 );
 
+// Chống gửi trùng khi mạng lag: app gắn mã "cid" cho mỗi tin; gửi lại cùng mã (bấm gửi lần nữa, hoặc tin đã tới máy chủ mà
+// câu trả lời bị mất) thì trả về tin đã lưu, không tạo tin mới. Nhớ mã 15 phút, trong bộ nhớ.
+const SENT_CIDS = new Map(); // `${uid}:${cid}` -> { at, msgId?, pending? }
+const CID_TTL = 15 * 60_000;
+const cidKey = (req) => (typeof req.body.cid === 'string' && /^[\w-]{8,64}$/.test(req.body.cid) ? `${req.user.id}:${req.body.cid}` : null);
+const rememberCid = (key, v) => {
+  if (!key) return;
+  if (SENT_CIDS.size > 5000) { const t = now() - CID_TTL; for (const [k, x] of SENT_CIDS) if (x.at < t) SENT_CIDS.delete(k); }
+  SENT_CIDS.set(key, { at: now(), ...v });
+};
 const postMessage = wrap((req, res) => {
+    const cid = cidKey(req);
+    const seen = cid && SENT_CIDS.get(cid);
+    if (seen && now() - seen.at < CID_TTL) {
+      const row = seen.msgId && db.prepare('SELECT * FROM messages WHERE id = ? AND deleted = 0').get(seen.msgId);
+      if (row) return res.status(200).json({ message: messageDto(row, req.user.id), duplicate: true });
+      if (seen.pending) return res.status(200).json({ pending: true, duplicate: true });
+    }
     rateLimit(`msg:${req.user.id}`, 20, 10_000);
     const gid = int(req.params.id);
     autoJoinTopic(gid, req.user.id);
@@ -1510,7 +1538,7 @@ const postMessage = wrap((req, res) => {
       if (!peer || !areFriends(req.user.id, peer) || isBlockedEither(req.user.id, peer)) throw forbidden('Không thể nhắn tin cho người này');
     }
     const tag = g.type === 'trend' ? trendTagOf(req.body.tag, body) : null;
-    if (needsApproval) return submitTrend(req, res, g, body, imageUrls, tag);
+    if (needsApproval) { const out = submitTrend(req, res, g, body, imageUrls, tag); rememberCid(cid, { pending: true }); return out; }
     let replyTo = null;
     if (req.body.replyTo) {
       const r = db.prepare('SELECT id FROM messages WHERE id = ? AND group_id = ?').get(int(req.body.replyTo), gid);
@@ -1526,6 +1554,7 @@ const postMessage = wrap((req, res) => {
       .prepare('INSERT INTO messages (group_id, user_id, body, image_url, images, reply_to, mentions, mention_all, mention_countries, tag, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
       .run(gid, req.user.id, body, imageUrl, imageUrls.length ? JSON.stringify(imageUrls) : null, replyTo, mentionIds.length ? JSON.stringify(mentionIds) : null, mentionAll ? 1 : 0, mentionCountries.length ? JSON.stringify(mentionCountries) : null, tag, now());
     const dto = messageDto(db.prepare('SELECT * FROM messages WHERE id = ?').get(r.lastInsertRowid), req.user.id);
+    rememberCid(cid, { msgId: dto.id });
     db.prepare('UPDATE members SET last_read_id = ? WHERE group_id = ? AND user_id = ?').run(dto.id, gid, req.user.id);
     hub.sendMany(memberIds(gid), { type: 'message', message: dto });
     res.status(201).json({ message: dto });
@@ -2941,7 +2970,9 @@ api.get('/admin/logs', adminOnly, wrap((_req, res) => {
 // ============================================================================
 // Báo lỗi: mọi người dùng gửi; admin xem danh sách và giao cho agent sửa
 // ============================================================================
-const BUG_STATUSES = ['new', 'sent', 'fixed', 'dismissed'];
+const BUG_STATUSES = ['new', 'sent', 'fixed', 'dismissed', 'rejected'];
+// Từ chối: admin ghi lý do, người báo lỗi nhận thông báo kèm lý do (theo ngôn ngữ của họ)
+try { db.exec('ALTER TABLE bug_reports ADD COLUMN reject_reason TEXT'); } catch { /* đã có cột */ }
 
 api.post(
   '/bugs',
@@ -2968,7 +2999,7 @@ const publicOrigin = (req) => (process.env.PUBLIC_URL || `${req.protocol}://${re
 const bugDto = (b, origin) => ({
   id: b.id, title: b.title, description: b.description, page: b.page, userAgent: b.user_agent,
   screenshotUrl: b.screenshot_url ? origin + b.screenshot_url : null, screenshotPath: b.screenshot_url,
-  status: b.status, createdAt: b.created_at, sentAt: b.sent_at, agentResult: b.agent_result,
+  status: b.status, createdAt: b.created_at, sentAt: b.sent_at, agentResult: b.agent_result, rejectReason: b.reject_reason || null,
   reporter: publicUser(getUser(b.reporter_id)).displayName,
 });
 
@@ -2981,10 +3012,16 @@ api.get('/admin/bugs', adminOnly, wrap((req, res) => {
 }));
 
 api.patch('/admin/bugs/:id', adminOnly, wrap((req, res) => {
-  const b = db.prepare('SELECT id FROM bug_reports WHERE id = ?').get(int(req.params.id));
+  const b = db.prepare('SELECT id, title, reporter_id, status FROM bug_reports WHERE id = ?').get(int(req.params.id));
   if (!b) throw notFound('Không tìm thấy lỗi');
   if (!BUG_STATUSES.includes(req.body.status)) throw bad('Trạng thái không hợp lệ');
-  db.prepare('UPDATE bug_reports SET status = ? WHERE id = ?').run(req.body.status, b.id);
+  if (req.body.status === 'rejected') {
+    const reason = str(req.body.reason, 500);
+    if (reason.length < 2) throw bad('Vui lòng nhập lý do từ chối');
+    db.prepare('UPDATE bug_reports SET status = ?, reject_reason = ? WHERE id = ?').run('rejected', reason, b.id);
+    const u = getUser(b.reporter_id);
+    if (u && u.status === 'active' && b.status !== 'rejected') notify(u.id, 'report_done', ['bugRejected', { t: b.title.slice(0, 60), r: reason }], { force: true });
+  } else db.prepare('UPDATE bug_reports SET status = ?, reject_reason = NULL WHERE id = ?').run(req.body.status, b.id);
   res.json({ ok: true });
 }));
 

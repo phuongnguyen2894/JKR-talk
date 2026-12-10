@@ -126,6 +126,10 @@ export function publicUser(u, viewerId) {
   return out;
 }
 
+// Đổi quốc gia: ít nhất 90 ngày giữa hai lần, tính cả từ lúc tạo tài khoản. Tài khoản chưa có mốc riêng (đổi trước khi có luật này):
+// lấy lần đổi vị trí gần nhất hoặc ngày tạo tài khoản.
+export const COUNTRY_CHANGE_COOLDOWN = 90 * 24 * 3600 * 1000;
+export const countryChangedAt = (u) => u.country_changed_at ?? Math.max(u.created_at || 0, u.home_changed_at || 0);
 export function selfUser(u) {
   const base = publicUser(u);
   return {
@@ -147,6 +151,7 @@ export function selfUser(u) {
     coins: u.coins || 0,
     balance: Math.max(0, (u.coins || 0) - (u.coins_spent || 0) + (u.game_net || 0)),
     homeChangedAt: u.home_changed_at,
+    countryChangeFrom: u.role === 'admin' ? null : countryChangedAt(u) + COUNTRY_CHANGE_COOLDOWN, // từ lúc này mới được đổi quốc gia
     introPending: !u.intro_state && !u.is_super && (u.created_at || 0) > Date.now() - 7 * 86400_000, // mới đăng ký (7 ngày), chưa giới thiệu bản thân
   };
 }

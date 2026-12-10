@@ -225,7 +225,27 @@ async function sendShared(text) {
   if (tg) history.replaceState(null, '', `#/chat/${tg.id}`);
   try { toast((await api('POST', '/share/trend-app', { text })).text); } catch (e) { fail(e); }
 }
+// Điện thoại đang bật "Trang web cho máy tính" (Desktop site): trình duyệt dựng trang rộng ~980px nên chữ rất nhỏ, app không tự tắt được.
+// Nhận ra (màn hình cảm ứng nhỏ mà khung trang rộng gấp nhiều lần) thì nhắc cách tắt, mỗi phiên một lần.
+function desktopModeHint() {
+  try {
+    if (sessionStorage.getItem('jkr_dsk_hint')) return;
+    const narrow = Math.min(screen.width, screen.height);
+    if (!matchMedia('(pointer: coarse)').matches || narrow >= 600 || innerWidth < narrow * 1.8) return;
+    sessionStorage.setItem('jkr_dsk_hint', '1');
+    // cả trang đang bị thu nhỏ nên phóng to riêng lời nhắc theo cùng tỉ lệ để đọc được
+    const k = Math.min(4, innerWidth / narrow);
+    const el = document.createElement('div');
+    el.className = 'toast'; el.setAttribute('role', 'alert');
+    el.style.cssText = `font-size:${Math.round(15 * k)}px;padding:${Math.round(12 * k)}px ${Math.round(16 * k)}px;max-width:${Math.round(narrow * k * 0.9)}px;line-height:1.4`;
+    el.textContent = t('c.desktopMode');
+    $('#toasts').appendChild(el);
+    setTimeout(() => el.remove(), 15000);
+    el.onclick = () => el.remove();
+  } catch { /* bỏ qua */ }
+}
 async function boot() {
+  setTimeout(desktopModeHint, 2500);
   const shared = takeShared();
   try {
     S.geo ||= await api('GET', '/geo');

@@ -249,6 +249,8 @@ export async function renderSettings(view) {
   const myCountries = await api('GET', '/me/countries').then((r) => r.countries).catch(() => []); // chỉ hiện ô quốc gia khi có hơn một nước
   const { regions, provinces } = S.geo;
   const cooldown = u.homeChangedAt && Date.now() - u.homeChangedAt < 30 * 864e5;
+  // đổi quốc gia: 3 tháng một lần, tính cả từ lúc tạo tài khoản (máy chủ gửi thời điểm được đổi lại; Admin = null)
+  const countryLock = u.countryChangeFrom && u.countryChangeFrom > Date.now() ? u.countryChangeFrom : 0;
   view.innerHTML = `<div class="page"><div class="page-inner">
     <h1>${t('set.title')}</h1>
     <section class="card col"><div class="h2" style="margin:0">${t('set.profile')}</div>
@@ -268,7 +270,8 @@ export async function renderSettings(view) {
         <button class="btn">${t('set.changePw')}</button></form></section>
     <section class="card col"><div class="h2" style="margin:0">${t('set.home')}</div>
       <p class="small muted">${t('set.homeNote')}${cooldown ? ` <b>${t('set.homeCooldown')}</b>` : ''}</p>
-      <form id="hf" class="col">${myCountries.length > 1 ? `<div class="field"><label for="hc">${t('set.country')}</label><select class="input" id="hc">${countryOptions(myCountries, u.country || 'VN')}</select></div>` : ''}<div class="field" id="hsfield" hidden><label for="hs2">${t('auth.city')}</label><select class="input" id="hs2"></select></div><div class="field" id="hpfield" ${(u.country || 'VN') !== 'VN' ? 'hidden' : ''}><label for="hp">${t('auth.city')}</label><select class="input" id="hp" ${cooldown ? 'disabled' : ''}>${regions.map((r) => `<optgroup label="${esc(tr(`rg.${r.code}`))}">${provinces.filter((p) => p.region === r.code).map((p) => `<option value="${p.id}" ${p.id === u.provinceId ? 'selected' : ''}>${esc(provinceName(p.id))}</option>`).join('')}</optgroup>`).join('')}</select></div>
+      <form id="hf" class="col">${myCountries.length > 1 ? `<div class="field"><label for="hc">${t('set.country')}</label><select class="input" id="hc" ${countryLock ? 'disabled aria-describedby="hcnote"' : ''}>${countryOptions(myCountries, u.country || 'VN')}</select>
+        <span class="tiny muted" id="hcnote">${countryLock ? t('set.countryLocked', { d: fmtDate(countryLock) }) : t('set.countryRule')}</span></div>` : ''}<div class="field" id="hsfield" hidden><label for="hs2">${t('auth.city')}</label><select class="input" id="hs2"></select></div><div class="field" id="hpfield" ${(u.country || 'VN') !== 'VN' ? 'hidden' : ''}><label for="hp">${t('auth.city')}</label><select class="input" id="hp" ${cooldown ? 'disabled' : ''}>${regions.map((r) => `<optgroup label="${esc(tr(`rg.${r.code}`))}">${provinces.filter((p) => p.region === r.code).map((p) => `<option value="${p.id}" ${p.id === u.provinceId ? 'selected' : ''}>${esc(provinceName(p.id))}</option>`).join('')}</optgroup>`).join('')}</select></div>
       <button class="btn" ${cooldown ? 'disabled' : ''}>${t('set.changeHome')}</button></form></section>
     <div id="pushslot"></div>
     <section class="card col"><div class="h2" style="margin:0">${t('set.privacy')}</div>
@@ -335,7 +338,7 @@ export async function renderSettings(view) {
     const cobj = myCountries.find((c) => c.code === cc);
     const sobj = (cobj?.subdivisions || []).find((s) => s.code === sdv);
     const cname = `${sobj ? `${subLabel(sobj)}, ` : ''}${cobj?.names[getLang()] || cc}`;
-    const v = await ask({ title: tr('pg.moveQ', { p: cc === 'VN' ? provinceName(pid) : cname }), text: tr('pg.moveText'), fields: [{ name: 'leaveOld', type: 'checkbox', label: tr('pg.leaveOld'), value: true }], ok: tr('set.changeHome') });
+    const v = await ask({ title: tr('pg.moveQ', { p: cc === 'VN' ? provinceName(pid) : cname }), text: cc !== (u.country || 'VN') ? tr('pg.moveCountryText') : tr('pg.moveText'), fields: [{ name: 'leaveOld', type: 'checkbox', label: tr('pg.leaveOld'), value: true }], ok: tr('set.changeHome') });
     if (!v) return;
     try { const r = await api('POST', '/me/home', cc === 'VN' ? { country: 'VN', provinceId: pid, leaveOld: v.leaveOld } : { country: cc, subdivision: sdv, leaveOld: v.leaveOld }); S.me = r.user; await refreshGroups(); toast(tr('pg.moved')); renderSettings(view); } catch (er) { fail(er); }
   };

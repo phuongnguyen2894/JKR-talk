@@ -6,6 +6,7 @@ const STATUS = {
   sent: ['Đã gửi agent', ''],
   fixed: ['Đã sửa', 'ok'],
   dismissed: ['Bỏ qua', ''],
+  rejected: ['Từ chối', 'danger'],
 };
 const readFile = (f) => new Promise((res) => { const r = new FileReader(); r.onload = () => res(r.result); r.readAsDataURL(f); });
 
@@ -52,7 +53,7 @@ export async function renderBugs(view, status = state.status) {
   view.innerHTML = `<div class="page"><div class="page-inner">
     <h1>Danh sách lỗi</h1>
     <div class="pillnav" role="group" aria-label="Lọc theo trạng thái">
-      ${[['new', 'Mới'], ['sent', 'Đã gửi agent'], ['fixed', 'Đã sửa'], ['dismissed', 'Bỏ qua']].map(([k, n]) => `<button data-st="${k}" aria-pressed="${status === k}">${n} (${counts[k] || 0})</button>`).join('')}
+      ${[['new', 'Mới'], ['sent', 'Đã gửi agent'], ['fixed', 'Đã sửa'], ['dismissed', 'Bỏ qua'], ['rejected', 'Từ chối']].map(([k, n]) => `<button data-st="${k}" aria-pressed="${status === k}">${n} (${counts[k] || 0})</button>`).join('')}
       <button data-st="all" aria-pressed="${status === 'all'}">Tất cả (${total})</button></div>
     ${webhookConfigured || !S.me.isSuper ? '' : '<div class="notice small">Chưa cấu hình <b>AGENT_WEBHOOK_URL</b> trên máy chủ nên chưa gửi thẳng được. Bạn vẫn dùng được nút "Sao chép prompt" để dán vào agent.</div>'}
     <div class="row wrap card" style="position:sticky;top:0;z-index:2">
@@ -71,9 +72,11 @@ export async function renderBugs(view, status = state.status) {
         ${b.userAgent ? `<div class="tiny muted" style="overflow-wrap:anywhere">Thiết bị: ${esc(b.userAgent)}</div>` : ''}
         ${b.screenshotPath ? `<a href="${esc(b.screenshotPath)}" target="_blank" rel="noopener"><img src="${esc(b.screenshotPath)}" alt="Ảnh chụp màn hình lỗi #${b.id}" style="max-width:220px;max-height:160px;border-radius:10px;border:1px solid var(--line)" loading="lazy"></a>` : ''}
         ${b.agentResult ? `<div class="tiny muted" style="overflow-wrap:anywhere">Phản hồi agent: ${esc(b.agentResult)}</div>` : ''}
+        ${b.status === 'rejected' && b.rejectReason ? `<div class="small" style="overflow-wrap:anywhere"><b>Lý do từ chối:</b> ${esc(b.rejectReason)}</div>` : ''}
         <div class="row wrap">
           ${b.status !== 'fixed' ? `<button class="btn sm" data-act="bug-status" data-id="${b.id}" data-to="fixed">Đánh dấu đã sửa</button>` : ''}
           ${b.status !== 'dismissed' ? `<button class="btn sm" data-act="bug-status" data-id="${b.id}" data-to="dismissed">Bỏ qua</button>` : ''}
+          ${b.status !== 'rejected' ? `<button class="btn sm danger" data-act="bug-reject" data-id="${b.id}" data-title="${esc(b.title)}">Từ chối</button>` : ''}
           ${b.status !== 'new' ? `<button class="btn sm" data-act="bug-status" data-id="${b.id}" data-to="new">Mở lại</button>` : ''}</div></article>`;
     }).join('') || '<p class="muted">Không có lỗi nào ở mục này.</p>'}</div></div></div>`;
 
@@ -91,6 +94,25 @@ const selected = () => $$('.bug-check:checked').map((c) => Number(c.value));
 
 actions['bug-status'] = async (el) => {
   try { await api('PATCH', `/admin/bugs/${el.dataset.id}`, { status: el.dataset.to }); renderBugs($('#view')); } catch (e) { fail(e); }
+};
+// Từ chối kèm lý do: người báo lỗi nhận thông báo có lý do này
+actions['bug-reject'] = (el) => {
+  const m = openModal(`<form id="rjf" class="col"><h2>Từ chối lỗi #${esc(el.dataset.id)}</h2>
+    <p class="small muted" style="overflow-wrap:anywhere">${esc(el.dataset.title || '')}</p>
+    <div class="field"><label for="rjr">Lý do từ chối</label><textarea class="input" id="rjr" required minlength="2" maxlength="500" style="min-height:100px" placeholder="Ví dụ: Đây là tính năng đúng như thiết kế, không phải lỗi."></textarea></div>
+    <p class="tiny muted">Người báo lỗi sẽ nhận thông báo kèm lý do này.</p>
+    <div class="btns"><button type="button" class="btn" data-close>Hủy</button><button class="btn danger" id="rjsend">Từ chối</button></div></form>`);
+  $('[data-close]', m).onclick = closeModal;
+  $('#rjr').focus();
+  $('#rjf').onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = $('#rjsend');
+    btn.disabled = true;
+    try {
+      await api('PATCH', `/admin/bugs/${el.dataset.id}`, { status: 'rejected', reason: $('#rjr').value.trim() });
+      closeModal(); toast('Đã từ chối và báo cho người báo lỗi'); renderBugs($('#view'));
+    } catch (er) { btn.disabled = false; fail(er); }
+  };
 };
 
 // Hộp thoại: soạn prompt, xem trước đúng nội dung sẽ gửi, rồi gửi hoặc sao chép

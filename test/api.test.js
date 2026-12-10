@@ -326,6 +326,26 @@ test('xóa tài khoản: mọi tin và bình luận của người đó bị xó
   assert.ok(list.some((m) => m.id === mB.id), 'tin B vẫn còn');
   assert.equal(list.find((m) => m.id === mB.id).user.country, 'VN', 'tin có mã nước của người gửi để hiện cờ');
 });
+test('chống gửi trùng khi mạng lag: gửi lại cùng mã cid trả về tin đã lưu, không tạo tin mới; mã khác thì là tin mới', async () => {
+  const { db } = await import('../server/db.js');
+  const u = await signup('cidUser', 1);
+  const vn = (await call('GET', '/groups/mine', null, u.token)).data.groups.find((x) => x.type === 'country');
+  await call('POST', `/groups/${vn.id}/rules-ack`, {}, u.token);
+  const send = (cid) => call('POST', `/groups/${vn.id}/messages`, { body: 'gửi khi mạng lag', cid }, u.token);
+  const a = await send('cid-test-0001'), b = await send('cid-test-0001');
+  assert.equal(a.status, 201);
+  assert.equal(b.status, 200);
+  assert.equal(b.data.message.id, a.data.message.id, 'lần gửi lại trả về đúng tin cũ');
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM messages WHERE user_id = ? AND body = 'gửi khi mạng lag'").get(u.id).n, 1, 'chỉ lưu một tin');
+  const c = await send('cid-test-0002');
+  assert.equal(c.status, 201);
+  assert.notEqual(c.data.message.id, a.data.message.id, 'mã khác = tin mới (người dùng cố ý gửi lại)');
+  // mã của người khác không dùng chung
+  const v = await signup('cidUser2', 1);
+  await call('POST', `/groups/${vn.id}/rules-ack`, {}, v.token);
+  const d = await call('POST', `/groups/${vn.id}/messages`, { body: 'gửi khi mạng lag', cid: 'cid-test-0001' }, v.token);
+  assert.equal(d.status, 201);
+});
 test('tên hiển thị phải duy nhất (không phân biệt hoa/thường), kể cả khi đổi tên', async () => {
   const reg = (email, displayName) => call('POST', '/auth/register', { email, password: 'password1', acceptCommunity: true, displayName, provinceId: 1 });
   assert.equal((await reg('u1@t.com', 'Hoa Mai')).status, 201);
@@ -428,6 +448,28 @@ test('báo lỗi: người dùng gửi; chỉ admin xem/giao cho agent qua webho
   assert.equal((await call('PATCH', `/admin/bugs/${id}`, { status: 'fixed' }, admin.token)).status, 200);
   delete process.env.AGENT_WEBHOOK_URL;
   hook.close();
+});
+
+test('từ chối báo lỗi: phải có lý do, lưu lý do, người báo lỗi nhận thông báo kèm lý do theo ngôn ngữ của họ; mở lại thì xoá lý do', async () => {
+  const adm = (await call('POST', '/auth/login', { email: 'admin@jkr.local', password: 'admin12345' })).data;
+  const u = await signup('bugRejectU', 1);
+  await call('PATCH', '/me', { language: 'en' }, u.token);
+  const id = (await call('POST', '/bugs', { title: 'Đổi tên nước', description: 'Xin đổi tên một nước trong danh sách chọn nước' }, u.token)).data.id;
+  assert.equal((await call('PATCH', `/admin/bugs/${id}`, { status: 'rejected' }, adm.token)).status, 400, 'thiếu lý do');
+  assert.equal((await call('PATCH', `/admin/bugs/${id}`, { status: 'rejected', reason: 'x' }, adm.token)).status, 400, 'lý do quá ngắn');
+  assert.equal((await call('PATCH', `/admin/bugs/${id}`, { status: 'rejected', reason: 'Tên nước theo chuẩn quốc tế' }, u.token)).status, 403, 'người thường không từ chối được');
+  assert.equal((await call('PATCH', `/admin/bugs/${id}`, { status: 'rejected', reason: 'Tên nước theo chuẩn quốc tế' }, adm.token)).status, 200);
+  const list = (await call('GET', '/admin/bugs?status=rejected', null, adm.token)).data;
+  const b = list.bugs.find((x) => x.id === id);
+  assert.equal(b.status, 'rejected');
+  assert.equal(b.rejectReason, 'Tên nước theo chuẩn quốc tế');
+  assert.ok(list.counts.rejected >= 1);
+  const n = (await call('GET', '/notifications', null, u.token)).data.notifications.find((x) => x.text.includes('Đổi tên nước'));
+  assert.ok(n, 'người báo lỗi được báo');
+  assert.match(n.text, /^Your bug report "Đổi tên nước" was declined\. Reason: Tên nước theo chuẩn quốc tế$/);
+  // mở lại: xoá lý do
+  await call('PATCH', `/admin/bugs/${id}`, { status: 'new' }, adm.token);
+  assert.equal((await call('GET', '/admin/bugs?status=new', null, adm.token)).data.bugs.find((x) => x.id === id).rejectReason, null);
 });
 
 test('Đẩy trend: ai cũng vào sẵn và đọc được, chỉ admin/mod được đăng, không rời được', async () => {
@@ -2634,9 +2676,19 @@ test('đa quốc gia: mở cho mọi người; tỉnh/thành từng nước, nh�
   assert.equal((await call('POST', '/me/home', { country: 'VN', provinceId: 1, leaveOld: true }, adm.token)).status, 200, 'admin quay lại Việt Nam, không bị giới hạn 30 ngày');
   // người thường tự chuyển nhà sang Thái Lan
   const u2 = await signup('nguoivn2', 1);
+  // tài khoản vừa tạo: chưa đủ 3 tháng nên chưa đổi quốc gia được (tiếng Anh: lỗi được dịch)
+  const early = await call('POST', '/me/home', { country: 'TH', subdivision: 'chiang-mai', leaveOld: true }, u2.token);
+  assert.equal(early.status, 400);
+  assert.match(early.data.error, /3 tháng/);
+  const { db: hdb } = await import('../server/db.js');
+  hdb.prepare('UPDATE users SET created_at = ? WHERE id = ?').run(Date.now() - 91 * 86400_000, u2.id); // giả như tạo hơn 3 tháng trước
   const h2 = await call('POST', '/me/home', { country: 'TH', subdivision: 'chiang-mai', leaveOld: true }, u2.token);
   assert.equal(h2.status, 200, JSON.stringify(h2.data));
   assert.equal(h2.data.user.country, 'TH');
+  assert.ok(h2.data.user.countryChangeFrom > Date.now() + 89 * 86400_000, 'vừa đổi: 3 tháng sau mới đổi tiếp được');
+  // đổi quốc gia lần nữa ngay: bị chặn (dù đã qua 30 ngày của luật đổi vị trí)
+  hdb.prepare('UPDATE users SET home_changed_at = ? WHERE id = ?').run(Date.now() - 31 * 86400_000, u2.id);
+  assert.equal((await call('POST', '/me/home', { country: 'VN', provinceId: 1, leaveOld: true }, u2.token)).status, 400);
   assert.equal((await geo()).find((c) => c.code === 'ID').subdivisions.length, 38);
   assert.equal((await call('GET', `/groups/${th.id}`, null, u.token)).status, 200);
   assert.ok((await pubGroups('zh')).some((g) => g.name === '泰国'), 'tên theo ngôn ngữ khách');
@@ -3709,7 +3761,7 @@ test('nhóm châu lục: tự vào theo nước đã chọn, tên theo ngôn ng�
   assert.ok((await call('POST', `/groups/${cont[0].id}/messages`, { body: 'Olá América do Sul' }, tok)).data.message);
   // đổi sang Pháp, rời nhà cũ: sang nhóm Châu Âu
   const uid = r.data.user.id;
-  db.prepare('UPDATE users SET home_changed_at = NULL WHERE id = ?').run(uid);
+  db.prepare('UPDATE users SET home_changed_at = NULL, created_at = ? WHERE id = ?').run(Date.now() - 91 * 86400_000, uid); // tài khoản đã tạo hơn 3 tháng
   assert.equal((await call('POST', '/me/home', { country: 'FR', leaveOld: true }, tok)).status, 200);
   const after = (await call('GET', '/groups/mine', null, tok)).data.groups.filter((g) => g.type === 'continent').map((g) => g.name);
   assert.deepEqual(after, ['Europa']);
