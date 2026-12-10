@@ -98,7 +98,35 @@ export function dedupeTrendLinks(uploadDir) {
   return { messages: dup.length, files: dropFiles(dup, uploadDir) };
 }
 
+// Người dùng xóa tài khoản: xóa hẳn mọi tin họ đã gửi (mọi nhóm, chủ đề, Đẩy trend, tin riêng), bình luận của họ,
+// tim/bản dịch của các tin đó (ON DELETE CASCADE) và ảnh không còn nơi nào dùng; báo cho các máy đang mở để tin biến mất ngay.
+export function purgeUserMessages(uid, uploadDir) {
+  const rows = db.prepare('SELECT id, group_id, image_url, images, preview FROM messages WHERE user_id = ?').all(uid);
+  db.prepare('UPDATE groups SET pinned_message_id = NULL WHERE pinned_message_id IN (SELECT id FROM messages WHERE user_id = ?)').run(uid);
+  db.prepare('DELETE FROM messages WHERE user_id = ?').run(uid);
+  db.prepare('DELETE FROM comments WHERE user_id = ?').run(uid);
+  db.prepare("DELETE FROM comments WHERE kind = 'msg' AND target_id NOT IN (SELECT id FROM messages)").run();
+  try { db.prepare("DELETE FROM trend_submissions WHERE user_id = ? AND status = 'pending'").run(uid); } catch { /* chưa có bảng */ }
+  const byGroup = new Map();
+  for (const m of rows) { if (!byGroup.has(m.group_id)) byGroup.set(m.group_id, []); byGroup.get(m.group_id).push(m.id); }
+  for (const [gid, ids] of byGroup) {
+    const members = memberIds(gid);
+    for (const id of ids) hub.sendMany(members, { type: 'message_deleted', groupId: gid, messageId: id });
+  }
+  return { messages: rows.length, files: rows.length ? dropFiles(rows, uploadDir) : 0 };
+}
+
+// Một lần: dọn tin của các tài khoản đã xóa từ trước khi có luật trên
+function purgeDeletedUsersOnce(uploadDir) {
+  if (db.prepare("SELECT 1 FROM app_kv WHERE key = 'deleted_users_msgs_purged'").get()) return;
+  let n = 0;
+  for (const u of db.prepare("SELECT id FROM users WHERE status = 'deleted'").all()) n += purgeUserMessages(u.id, uploadDir).messages;
+  db.prepare("INSERT OR REPLACE INTO app_kv (key, value) VALUES ('deleted_users_msgs_purged', ?)").run(String(n));
+  if (n) console.log(`[retention] đã xóa ${n} tin của các tài khoản đã xóa`);
+}
+
 export function startRetention(uploadDir) {
+  try { purgeDeletedUsersOnce(uploadDir); } catch (e) { console.error('[retention] lỗi dọn tin tài khoản đã xóa', e.message); }
   const run = () => {
     try {
       purgeStats();

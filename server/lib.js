@@ -120,6 +120,7 @@ export function publicUser(u, viewerId) {
     level: u.lvl || 0, // cấp bậc (0 = chưa có cấp)
     frame: u.frame || null, // khung avatar đang dùng ('shop:3', 'title:1'...)
     nameColor: u.name_color || null, // màu tên đang dùng
+    country: u.country || null, // nước chọn lúc đăng ký: hiện cờ cạnh tên trong chat (chỉ cấp nước, không có tỉnh/thành)
   };
   if (viewerId) out.online = presenceVisible(u, viewerId) ? isOnline(u.id) : undefined;
   return out;

@@ -17,6 +17,7 @@ import { firstUrl, buildPreview, xPostText } from './preview.js';
 import { scheduleTranslate, newsTexts, isLang, pingAi, sweepUntranslated, effectiveModel, autoModelInfo, scheduleMsgTranslate, msgTexts, scheduleTopicTranslate, topicTexts, translateText, translateMany, guessLang, aiReady, llmGenerate } from './translate.js';
 import { aiConfig, saveAi, clearAiKey, aiUpdatedAt, AI_DEFAULT_MODEL, maskKey, shareKeyOk } from './secrets.js';
 import { track, statsReport, linkVisitor, VID_RE, liveSnapshot } from './stats.js';
+import { purgeUserMessages } from './retention.js';
 import { digestMessage, digestAll, digestSeen } from './digest.js';
 import { mountMuayThai } from './muaythai.js';
 import { mountPvp } from './pvp.js';
@@ -856,6 +857,7 @@ api.delete(
         `DELETE FROM messages WHERE group_id IN (SELECT id FROM groups WHERE type = 'dm' AND key LIKE 'dm:%'
           AND id IN (SELECT group_id FROM members WHERE user_id = ?))`
       ).run(id);
+      purgeUserMessages(id, UPLOAD_DIR); // mọi tin, bình luận và ảnh họ đã gửi ở mọi nhóm
       db.prepare("UPDATE users SET status='deleted', email=?, display_name='Người dùng đã xóa', name_key=NULL, pass_hash='', avatar_url=NULL, verify_token=NULL WHERE id=?").run(`deleted-${id}@deleted.invalid`, id);
       db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
       db.prepare('DELETE FROM members WHERE user_id = ?').run(id);

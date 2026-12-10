@@ -302,6 +302,26 @@ test('khóa tài khoản & xóa tài khoản', async () => {
   assert.equal((await call('DELETE', '/me', { password: 'sai' }, khoa.token)).status, 400);
   assert.equal((await call('DELETE', '/me', { password: 'password1' }, khoa.token)).status, 200);
 });
+test('xóa tài khoản: mọi tin và bình luận của người đó bị xóa theo, tin của người khác còn nguyên', async () => {
+  const { db } = await import('../server/db.js');
+  const a = await signup('xoaTinA', 1), b = await signup('xoaTinB', 1);
+  const vn = (await call('GET', '/groups/mine', null, a.token)).data.groups.find((x) => x.type === 'country');
+  for (const u of [a, b]) await call('POST', `/groups/${vn.id}/rules-ack`, {}, u.token);
+  const mA = (await call('POST', `/groups/${vn.id}/messages`, { body: 'tin của A sẽ bị xóa' }, a.token)).data.message;
+  const mB = (await call('POST', `/groups/${vn.id}/messages`, { body: 'tin của B ở lại' }, b.token)).data.message;
+  await call('POST', `/messages/${mA.id}/heart`, {}, b.token);
+  assert.equal((await call('POST', `/comments/msg/${mB.id}`, { body: 'bình luận của A' }, a.token)).status, 201);
+  assert.equal((await call('POST', `/comments/msg/${mA.id}`, { body: 'bình luận của B dưới tin A' }, b.token)).status, 201);
+  assert.equal((await call('DELETE', '/me', { password: 'password1' }, a.token)).status, 200);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM messages WHERE user_id = ?').get(a.id).n, 0, 'không còn tin của A');
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM comments WHERE user_id = ?').get(a.id).n, 0, 'không còn bình luận của A');
+  assert.equal(db.prepare("SELECT COUNT(*) n FROM comments WHERE kind = 'msg' AND target_id = ?").get(mA.id).n, 0, 'bình luận dưới tin A cũng đi theo');
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM reactions WHERE message_id = ?').get(mA.id).n, 0);
+  const list = (await call('GET', `/groups/${vn.id}/messages`, null, b.token)).data.messages;
+  assert.ok(!list.some((m) => m.id === mA.id), 'tin A không hiện nữa');
+  assert.ok(list.some((m) => m.id === mB.id), 'tin B vẫn còn');
+  assert.equal(list.find((m) => m.id === mB.id).user.country, 'VN', 'tin có mã nước của người gửi để hiện cờ');
+});
 test('tên hiển thị phải duy nhất (không phân biệt hoa/thường), kể cả khi đổi tên', async () => {
   const reg = (email, displayName) => call('POST', '/auth/register', { email, password: 'password1', acceptCommunity: true, displayName, provinceId: 1 });
   assert.equal((await reg('u1@t.com', 'Hoa Mai')).status, 201);

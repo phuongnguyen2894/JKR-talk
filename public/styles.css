@@ -129,6 +129,7 @@ textarea.input { padding: 12px 14px; min-height: 96px; resize: vertical; }
 .msg .body { min-width: 0; }
 .msg .meta { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .msg .meta .who { font-weight: 600; font-size: 14px; background: none; border: 0; padding: 0; }
+.msg-flag { font-size: 1em; line-height: 1; font-weight: 400; }
 .msg .meta .who:hover { text-decoration: underline; }
 .msg .text { font-size: 15px; line-height: 1.5; margin-top: 2px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .msg .text.gone { color: var(--muted); font-style: italic; }

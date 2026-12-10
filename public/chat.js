@@ -2,7 +2,7 @@ import { $, $$, esc, S, api, go, icon, locText, avatar, groupAvatar, fmtTime, fm
 import { maybeAskPush } from './push.js';
 import { rememberRx, reactsHtml, composerPanelHtml, wireEmojiSuggest, reactIcon } from './emoji.js';
 import { nameCls } from './frames.js';
-import { t as tr, getLang } from './i18n.js';
+import { t as tr, getLang, LOCALE } from './i18n.js';
 
 const PUBLIC = ['country', 'region', 'province', 'topic'];
 const EMOJI = ['😀','😂','🥹','😍','🥰','😭','😘','🤣','👍','🙏','👏','🔥','💜','💚','💙','💖','✨','🎉','😎','🤗','😅','🥺','😢','😡','🤔','🙌','💪','🌸','⭐','🎬','📺','🍿'];
@@ -259,9 +259,13 @@ function queueAutoTr(m) {
   clearTimeout(atrTimer);
   atrTimer = setTimeout(flushAutoTr, 250);
 }
+// Gửi hết hàng đợi, mỗi lần tối đa 30 tin (giới hạn của máy chủ), tin mới nhất trước vì đang hiện trên màn hình
 async function flushAutoTr() {
-  const batch = [...atrQ.values()].slice(-30);
+  const all = [...atrQ.values()].sort((a, b) => b.id - a.id);
   atrQ.clear();
+  for (let i = 0; i < all.length; i += 30) await translateBatch(all.slice(i, i + 30));
+}
+async function translateBatch(batch) {
   if (!batch.length) return;
   const lang = getLang();
   let items = [];
@@ -519,6 +523,20 @@ async function loadClicked() {
     if (C === mine) r.clicked.forEach(markDone);
   } catch { ids.forEach((id) => mine.clickAsked.delete(id)); }
 }
+// Cờ nước cạnh tên người gửi (theo nước chọn lúc đăng ký). Nhóm nước/vùng/tỉnh thì ai cũng cùng nước nên không hiện.
+let regionNames = null, regionLang = '';
+const countryName = (code) => {
+  try {
+    if (regionLang !== getLang()) { regionLang = getLang(); regionNames = new Intl.DisplayNames([LOCALE[regionLang] || 'en'], { type: 'region' }); }
+    return regionNames.of(code) || code;
+  } catch { return code; }
+};
+const flagEmoji = (code) => String.fromCodePoint(...[...code].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65));
+function flagHtml(code) {
+  if (!/^[A-Z]{2}$/.test(code || '') || ['country', 'region', 'province'].includes(C?.group?.type)) return '';
+  const n = esc(countryName(code));
+  return ` <span class="msg-flag" role="img" title="${n}" aria-label="${n}">${flagEmoji(code)}</span>`;
+}
 function msgHtml(m) {
   const own = mine(m);
   const quote = m.reply && !m.reply.deleted ? `<button type="button" class="quote" data-act="goto-msg" data-id="${m.reply.id}" aria-label="${tr('ch.gotoReplied')}">↪ ${esc(m.reply.displayName)}: ${m.reply.deleted ? tr('ch.deleted') : m.reply.body ? esc(m.reply.body) : m.reply.hasImage ? tr('a.photoTag') : ''}</button>` : '';
@@ -545,7 +563,7 @@ function msgHtml(m) {
       </div></div>`;
   const who = m.user.deleted
     ? `<span class="who muted">${esc(m.user.displayName)}</span>`
-    : `<button class="who${roleClass(rr)}${nameCls(m.user)}" data-act="profile" data-id="${m.user.id}">${esc(m.user.displayName)}${roleSr(rr)}${lvBadge(m.user.level)}</button>`;
+    : `<button class="who${roleClass(rr)}${nameCls(m.user)}" data-act="profile" data-id="${m.user.id}">${esc(m.user.displayName)}${flagHtml(m.user.country)}${roleSr(rr)}${lvBadge(m.user.level)}</button>`;
   return `<div class="msg ${own ? 'own' : ''}" data-mid="${m.id}" data-uid="${m.user.id}" data-t="${m.createdAt}" data-name="${esc(m.user.displayName)}">
     ${own ? '' : m.user.deleted ? avatar(m.user) : `<button class="av-btn" style="background:none;border:0;padding:0" data-act="profile" data-id="${m.user.id}" aria-label="${tr('ch.viewProfile', { n: esc(m.user.displayName) })}">${avatarR(m.user, rr)}</button>`}
     <div class="body">
@@ -792,6 +810,7 @@ actions['load-more'] = async () => {
   const prevH = box.scrollHeight;
   const html = messages.map((m) => { C.seen.add(m.id); return msgHtml(m); }).join('');
   $('#more').insertAdjacentHTML('afterend', html);
+  for (const m of messages) if (!m.deleted) queueAutoTr(m); // tin cũ vừa tải thêm cũng được tự động dịch
   C.first = messages[0].id;
   box.scrollTop += box.scrollHeight - prevH;
   $('#more').hidden = !hasMore;
