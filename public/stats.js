@@ -1,10 +1,21 @@
 // Trang Thống kê cho Admin hệ thống: DAU, trang xem nhiều nhất, thời gian trên app
 import { $, $$, S, api, esc, fail } from './core.js';
+import { getLang } from './i18n.js';
+
+// tên nước theo ngôn ngữ trang Quản trị (tiếng Việt, hoặc tiếng Anh cho mọi ngôn ngữ khác, giống admin-en.js); máy chủ gửi tên tiếng Việt
+let cnLang = '', cnFmt = null;
+const cname = (code, fallback) => {
+  try {
+    const l = getLang() === 'vi' ? 'vi-VN' : 'en';
+    if (cnLang !== l) { cnLang = l; cnFmt = new Intl.DisplayNames([l], { type: 'region' }); }
+    return (/^[A-Z]{2}$/.test(code || '') && cnFmt.of(code)) || fallback || code;
+  } catch { return fallback || code; }
+};
 
 const PAGE_NAMES = {
   chat: 'Chat nhóm', news: 'Bản tin', hot: 'Chủ đề nóng', level: 'Thăng cấp', shop: 'Cửa hàng xu tím', titles: 'Danh hiệu', settings: 'Cài đặt',
   admin: 'Quản trị', topics: 'Tất cả chủ đề', discover: 'Khám phá nhóm', friends: 'Bạn bè', tools: 'Công cụ', bugs: 'Danh sách lỗi',
-  welcome: 'Chào thành viên mới', games: 'Game', muaythai: 'Muay Thai', pets: 'Nuôi thú', tree: 'Cây Tình Yêu LingOrm', join: 'Tham gia bằng link', other: 'Khác',
+  welcome: 'Chào thành viên mới', games: 'Game', muaythai: 'Muay Thai', pets: 'Nuôi thú', tree: 'Cây Tình Yêu LingOrm', join: 'Tham gia bằng link', login: 'Đăng nhập', register: 'Đăng ký tài khoản', map: 'Bản đồ JKR', other: 'Khác',
 };
 const fmt = (n) => Number(n).toLocaleString('vi-VN');
 const fpct = (n) => `${String(n ?? 0).replace('.', ',')}%`;
@@ -74,11 +85,12 @@ const MAP_VIEWS = { world: 'Thế giới', asia: 'Châu Á', sea: 'Đông Nam Á
 const dotR = () => (mapView === 'world' ? 3 : 1.6);
 function mapBlock(m, list) {
   if (!m || !list) return '';
+  list = list.map((c) => ({ ...c, name: cname(c.code, c.name) }));
   const by = Object.fromEntries(list.map((c) => [c.code, c]));
   const max = Math.max(1, ...list.map((c) => c.n));
   const total = list.reduce((a, c) => a + c.n, 0);
   const vb = m.views[mapView] || [0, 0, m.w, m.h];
-  const lbl = (code) => { const c = by[code]; return c ? `${c.name}: ${fmt(c.n)} JKR` : `${code}: 0 JKR`; };
+  const lbl = (code) => { const c = by[code]; return c ? `${c.name}: ${fmt(c.n)} JKR` : `${cname(code, code)}: 0 JKR`; };
   const shapes = Object.entries(m.c).filter(([, v]) => v.d).map(([code, v]) => `<path d="${v.d}" data-c="${code}" fill="${jkrColor(by[code]?.n, max)}"><title>${esc(lbl(code))}</title></path>`).join('');
   // nước/vùng quá nhỏ để thấy trên bản đồ: chấm tròn nếu có JKR
   const dots = Object.entries(m.c).filter(([code, v]) => v.s && by[code]?.n).map(([code, v]) => `<circle cx="${v.x}" cy="${v.y}" r="${dotR()}" data-c="${code}" fill="${jkrColor(by[code].n, max)}" class="jm-dot"><title>${esc(lbl(code))}</title></circle>`).join('');
@@ -96,7 +108,7 @@ function mapBlock(m, list) {
     <p class="tiny muted" style="margin:0">Tính theo nước mỗi người chọn khi đăng ký (không tính tài khoản đã xóa). Màu đậm dần theo số JKR, thang logarit để các nước ít người vẫn phân biệt được. Nước quá nhỏ trên bản đồ được đánh dấu bằng chấm tròn.</p></section>`;
 }
 function bindMap(body, m, list) {
-  const by = Object.fromEntries((list || []).map((c) => [c.code, c]));
+  const by = Object.fromEntries((list || []).map((c) => [c.code, { ...c, name: cname(c.code, c.name) }]));
   const svg = body.querySelector('.jkr-map');
   if (!svg) return;
   svg.onclick = (e) => {
@@ -105,7 +117,7 @@ function bindMap(body, m, list) {
     for (const x of svg.querySelectorAll('.on')) x.classList.toggle('on', false);
     for (const x of svg.querySelectorAll(`[data-c="${code}"]`)) x.classList.toggle('on', true);
     const c = by[code];
-    $('#jm-info', body).innerHTML = c ? `<b>${esc(c.name)}</b>: ${fmt(c.n)} JKR` : `<b>${esc(code)}</b>: chưa có JKR`;
+    $('#jm-info', body).innerHTML = c ? `<b>${esc(c.name)}</b>: ${fmt(c.n)} JKR` : `<b>${esc(cname(code, code))}</b>: chưa có JKR`;
   };
   $$('[data-mv]', body).forEach((b) => (b.onclick = () => {
     mapView = b.dataset.mv;
@@ -188,7 +200,7 @@ export async function renderStats(body, d = days) {
   const dc = raw.dauCountries;
   const dcRows = dc ? dc.rows.filter((c) => c.range > 0) : [];
   const dcTop = 10;
-  const dcRow = (c, i) => `<div class="stat-row cmp" role="row"><span role="cell">${i + 1}. ${esc(c.name)}</span><b role="cell">${fpct(c.d7Pct)}</b><span role="cell">${fmt(c.today)}<span class="tiny muted"> · ${fpct(c.todayPct)}</span></span><span role="cell">${fpct(c.rangePct)}</span></div>`;
+  const dcRow = (c, i) => `<div class="stat-row cmp" role="row"><span role="cell">${i + 1}. ${esc(cname(c.code, c.name))}</span><b role="cell">${fpct(c.d7Pct)}</b><span role="cell">${fmt(c.today)}<span class="tiny muted"> · ${fpct(c.todayPct)}</span></span><span role="cell">${fpct(c.rangePct)}</span></div>`;
   const countryBlock = dc ? `<section class="card col"><div class="h2" style="margin:0">DAU theo nước</div>
       ${dcRows.length ? `<div class="stat-table" role="table" aria-label="Tỷ lệ người dùng hoạt động mỗi ngày theo nước">
         <div class="stat-row cmp head" role="row"><span role="columnheader">Nước</span><span role="columnheader">${dc.days7} ngày</span><span role="columnheader">Hôm nay</span><span role="columnheader">${days} ngày</span></div>

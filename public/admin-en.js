@@ -7,7 +7,7 @@ const EXACT = {
   // --- khung trang, các tab ---
   'Quản trị': 'Admin', 'Báo cáo trong nhóm của bạn': 'Reports in your groups',
   'Báo cáo': 'Reports', 'Chủ đề chờ duyệt': 'Topics pending approval', 'Người dùng': 'Users', 'Mod': 'Mods', 'Quốc gia': 'Countries',
-  'Dịch tự động': 'Auto translation', 'Thống kê': 'Statistics', 'Nhật ký': 'Activity log',
+  'Dịch tự động': 'Auto translation', 'Thống kê': 'Statistics', 'Nhật ký': 'Activity log', 'Lời chào': 'Greetings',
   // --- hành động xử lý báo cáo, nhật ký ---
   'Bỏ qua (không vi phạm)': 'Dismiss (no violation)', 'Xóa tin nhắn': 'Delete message', 'Tắt tiếng 24 giờ trong nhóm': 'Mute for 24 hours in the group',
   'Xóa khỏi nhóm': 'Remove from group', 'Cảnh cáo': 'Warn', 'Khóa tài khoản tạm thời': 'Temporarily lock account', 'Khóa tài khoản vĩnh viễn': 'Permanently lock account',
@@ -124,6 +124,31 @@ const EXACT = {
   'Nhóm và chủ đề xem nhiều nhất': 'Most viewed groups and topics', 'Nhóm': 'Group', 'Số liệu theo ngày': 'Daily figures', 'Ngày': 'Day', 'Mới': 'New', 'TB/người': 'Avg/user',
   'T2': 'Mon', 'T3': 'Tue', 'T4': 'Wed', 'T5': 'Thu', 'T6': 'Fri', 'T7': 'Sat', 'CN': 'Sun',
   'hôm qua': 'yesterday', '7 ngày trước đó': 'the previous 7 days', '30 ngày trước đó': 'the previous 30 days', 'khi bật tính năng': 'the feature was turned on',
+  // --- thống kê: Bản đồ JKR, DAU theo nước ---
+  'Bản đồ JKR': 'JKR map', 'Vùng bản đồ': 'Map region', 'Đăng nhập': 'Log in', 'Đăng ký tài khoản': 'Sign up', 'Thế giới': 'World', 'Châu Á': 'Asia', 'Đông Nam Á': 'Southeast Asia',
+  'Số JKR theo nước': 'JKRs by country', 'Nước': 'Country', 'chưa có JKR': 'no JKRs yet', 'Không tải được bản đồ': 'Could not load the map',
+  'Tính theo nước mỗi người chọn khi đăng ký (không tính tài khoản đã xóa). Màu đậm dần theo số JKR, thang logarit để các nước ít người vẫn phân biệt được. Nước quá nhỏ trên bản đồ được đánh dấu bằng chấm tròn.':
+    'Based on the country each person picked at sign-up (deleted accounts are not counted). The colour gets darker with more JKRs, on a logarithmic scale so countries with few people can still be told apart. Countries too small to see on the map are marked with a dot.',
+  'DAU theo nước': 'DAU by country', 'Tỷ lệ người dùng hoạt động mỗi ngày theo nước': 'Share of daily active users by country', 'Các nước còn lại': 'Other countries',
+  // --- thống kê: chuyển đổi ---
+  'Chuyển đổi: khách tạo tài khoản': 'Conversion: guests creating an account', 'Tỉ lệ chuyển đổi hôm nay': 'Conversion rate today',
+  'Khách mới': 'New guests', 'Khách đăng nhập tài khoản cũ': 'Guests who logged in to an existing account', 'không tính vào chuyển đổi': 'not counted as conversions',
+  'Tỉ lệ chuyển đổi theo ngày khách vào lần đầu': 'Conversion rate by day of first visit', 'Tỉ lệ chuyển đổi mỗi ngày': 'Conversion rate per day',
+  'Chuyển đổi theo ngày': 'Conversion by day', 'Tỉ lệ': 'Rate',
+  'Tính theo người: một người dùng nhiều trình duyệt (ví dụ Safari và app trên màn hình chính iPhone) chỉ tính một lần khi đã đăng nhập. Khách được tính vào ngày đầu tiên vào app; "đăng ký" là tạo tài khoản từ ngày đó trở đi, kể cả những ngày sau. Khách chưa đăng ký mà dùng nhiều trình duyệt có thể bị đếm nhiều lần.':
+    'Counted per person: someone using several browsers (for example Safari and the iPhone home-screen app) is counted once after logging in. A guest is counted on their first day in the app; "registered" means they created an account on that day or later. A guest who has not registered and uses several browsers may be counted more than once.',
+  // --- thống kê: game Cây Tình Yêu ---
+  'Game Cây Tình Yêu': 'Love Tree game', 'Mở game hôm nay (DAU)': 'Opened the game today (DAU)', 'Thả tim hôm nay': 'Gave a heart today',
+  'Mở game trong 7 ngày': 'Opened the game in 7 days', 'Mở game trong 30 ngày': 'Opened the game in 30 days',
+  'Người mở game mỗi ngày': 'People opening the game per day', 'Người mở game Cây Tình Yêu mỗi ngày': 'People opening the Love Tree game per day',
+  'Người thả tim mỗi ngày': 'People giving a heart per day', 'Cây Tình Yêu theo ngày': 'Love Tree by day', 'Mở game': 'Opened', 'Thả tim': 'Hearts', 'Lượt mở': 'Opens',
+  'Tính theo người, ngày theo giờ Bangkok (GMT+7). "Mở game" = có vào trang Cây Tình Yêu trong ngày; "Thả tim" = có thả tim trong ngày. Ghi chính xác từ 5/12/2026; số liệu trước đó dựng lại từ dữ liệu cây nên chỉ là ước tính.':
+    'Counted per person; days follow Bangkok time (GMT+7). "Opened" = visited the Love Tree page that day; "Hearts" = gave a heart that day. Recorded exactly since 5/12/2026; earlier figures are rebuilt from tree data, so they are only estimates.',
+  // --- thống kê: tỉ lệ thoát ---
+  'Tỉ lệ thoát hôm nay': 'Bounce rate today', 'Thoát hoặc không thao tác hôm nay': 'Bounced or no interaction today',
+  'Tỉ lệ thoát mỗi ngày (chỉ xem 1 trang)': 'Bounce rate per day (viewed only 1 page)', 'Tỉ lệ thoát mỗi ngày': 'Bounce rate per day', 'Thoát': 'Bounce',
+  'Tỉ lệ thoát = số người cả ngày chỉ xem 1 trang chia cho số người hoạt động trong ngày. "Thoát hoặc không thao tác" tính thêm người mở nhiều trang nhưng không chạm, cuộn hay gõ gì (có thể chỉ đọc). Khách đăng ký hoặc đăng nhập trong ngày được tính ở nhóm đăng ký.':
+    'Bounce rate = people who viewed only 1 page all day, divided by the people active that day. "Bounced or no interaction" also counts people who opened several pages but never tapped, scrolled or typed (they may just be reading). Guests who register or log in during the day are counted as registered.',
 };
 const DAYS = { 'Thứ hai': 'Monday', 'Thứ ba': 'Tuesday', 'Thứ tư': 'Wednesday', 'Thứ năm': 'Thursday', 'Thứ sáu': 'Friday', 'Thứ bảy': 'Saturday', 'Chủ nhật': 'Sunday' };
 const DAY_RE = Object.keys(DAYS).join('|');
@@ -192,6 +217,26 @@ const RULES = [
   [/^Lượt xem \((\d+) ngày\)$/, 'Views ($1 days)'],
   [/^Tổng thời gian trên app \((\d+) ngày\)$/, 'Total time on the app ($1 days)'],
   [/^(\d+) ngày$/, '$1 days'],
+  // Bản đồ JKR, DAU theo nước
+  [/^Bản đồ số JKR theo nước: ([\d.,]+) nước có JKR, nhiều nhất (.*)$/, (_m, n, x) => `Map of JKRs by country: ${n} countries with JKRs, the most: ${x === 'chưa có' ? 'none yet' : x}`],
+  [/^([\d.,]+) nước có JKR, tổng ([\d.,]+) tài khoản\. Chạm vào một nước để xem số JKR\.$/, '$1 countries with JKRs, $2 accounts in total. Tap a country to see its number of JKRs.'],
+  [/^Xếp hạng các nước \((\d+)\)$/, 'Country ranking ($1)'],
+  [/^Xem thêm (\d+) nước$/, 'Show $1 more countries'],
+  [/^Chỉ tính người dùng đã đăng ký, theo nước chọn khi đăng ký; khách không có thông tin nước nên không tính\. Tỷ lệ = phần trăm của tổng lượt "một người trong một ngày" trong khoảng đó \(hôm nay: ([\d.,]+), (\d+) ngày: ([\d.,]+), (\d+) ngày: ([\d.,]+)\)\. Cột "Hôm nay" là số người và tỷ lệ\. Ngày theo giờ Bangkok \(GMT\+7\)\.$/,
+    'Registered users only, by the country picked at sign-up; guests have no country, so they are not counted. Share = percentage of all "one person on one day" counts in that period (today: $1, $2 days: $3, $4 days: $5). The "Today" column shows the number of people and the share. Days follow Bangkok time (GMT+7).'],
+  // chuyển đổi, Cây Tình Yêu, tỉ lệ thoát
+  [/^Tỉ lệ chuyển đổi \((\d+) ngày\)$/, 'Conversion rate ($1 days)'],
+  [/^([\d.,]+) \/ ([\d.,]+) khách đã tạo tài khoản$/, '$1 / $2 guests created an account'],
+  [/^([\d.,]+) \/ ([\d.,]+) khách mới hôm nay$/, '$1 / $2 new guests today'],
+  [/^lần đầu vào app trong (\d+) ngày$/, 'first visit within $1 days'],
+  [/^hôm qua ([\d.,]+)$/, 'yesterday $1'],
+  [/^([\d.,]+) người đã từng chơi$/, '$1 people have played'],
+  [/^Tỉ lệ thoát \((\d+) ngày\)$/, 'Bounce rate ($1 days)'],
+  [/^Thoát hoặc không thao tác \((\d+) ngày\)$/, 'Bounced or no interaction ($1 days)'],
+  [/^chỉ xem 1 trang · (.+) trong (\d+) ngày$/, 'viewed only 1 page · $1 over $2 days'],
+  [/^1 trang hoặc không chạm, cuộn, gõ · (.+) trong (\d+) ngày$/, '1 page, or no tap, scroll or typing · $1 over $2 days'],
+  [/^Thống kê tính từ (.*), gồm cả khách và người dùng đã đăng ký\. Thời gian chỉ tính khi bạn đang mở app và có thao tác, ngừng tính sau 3 phút không thao tác\. Giờ theo múi giờ Việt Nam\.$/,
+    (_m, d) => `Statistics counted since ${tx(d)}, for both guests and registered users. Time is only counted while the app is open and in use, and stops after 3 minutes without activity. Times are in Vietnam time (UTC+7).`],
   [/^Thống kê tính từ (.*), chỉ gồm người đã đăng nhập \(chưa tính khách\)\. Thời gian chỉ tính khi bạn đang mở app và có thao tác, ngừng tính sau 3 phút không thao tác\. Giờ theo múi giờ Việt Nam\.$/,
     (_m, d) => `Statistics counted since ${tx(d)}, only for logged-in users (guests are not counted yet). Time is only counted while the app is open and in use, and stops after 3 minutes without activity. Times are in Vietnam time (UTC+7).`],
 ];
